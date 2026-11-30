@@ -187,15 +187,19 @@ interface GuildBatchUpdateStats {
   raidingStatusChanged: number;
 }
 
+// Polling needs only identity and schedule; full guild documents carry megabytes of pull history.
+const GUILD_POLLING_FIELDS = "name raidSchedule lastFetched";
+type GuildPollingCandidate = Pick<IGuild, "_id" | "name" | "raidSchedule" | "lastFetched">;
+
 interface HotActiveGuildBuckets {
-  scheduledWindow: IGuild[];
-  scheduledWindowDeferred: IGuild[];
-  scheduledTodayOutsideWindowDue: IGuild[];
-  scheduledTodayOutsideWindowDeferred: IGuild[];
-  unknownSchedule: IGuild[];
-  unknownScheduleDeferred: IGuild[];
-  knownScheduleNotTodayDue: IGuild[];
-  knownScheduleNotTodayDeferred: IGuild[];
+  scheduledWindow: GuildPollingCandidate[];
+  scheduledWindowDeferred: GuildPollingCandidate[];
+  scheduledTodayOutsideWindowDue: GuildPollingCandidate[];
+  scheduledTodayOutsideWindowDeferred: GuildPollingCandidate[];
+  unknownSchedule: GuildPollingCandidate[];
+  unknownScheduleDeferred: GuildPollingCandidate[];
+  knownScheduleNotTodayDue: GuildPollingCandidate[];
+  knownScheduleNotTodayDeferred: GuildPollingCandidate[];
 }
 
 interface TierTransitionContext {
@@ -303,7 +307,7 @@ class UpdateScheduler {
     }
   }
 
-  private async updateGuildProgressBatch(guilds: IGuild[], logPrefix: string, throttleMs: number, yieldEvery: number = 1): Promise<GuildBatchUpdateStats> {
+  private async updateGuildProgressBatch(guilds: Array<Pick<IGuild, "_id" | "name">>, logPrefix: string, throttleMs: number, yieldEvery: number = 1): Promise<GuildBatchUpdateStats> {
     const stats: GuildBatchUpdateStats = {
       attempted: 0,
       skipped: 0,
@@ -368,24 +372,24 @@ class UpdateScheduler {
     };
   }
 
-  private hasKnownSchedule(guild: IGuild): boolean {
+  private hasKnownSchedule(guild: GuildPollingCandidate): boolean {
     return (guild.raidSchedule?.days?.length ?? 0) > 0;
   }
 
-  private isScheduledOnDay(guild: IGuild, dayName: string): boolean {
+  private isScheduledOnDay(guild: GuildPollingCandidate, dayName: string): boolean {
     return guild.raidSchedule?.days?.some((day) => day.day === dayName) ?? false;
   }
 
-  private isWithinSchedulePollingWindow(guild: IGuild, weekday: string, hour: number): boolean {
+  private isWithinSchedulePollingWindow(guild: GuildPollingCandidate, weekday: string, hour: number): boolean {
     return isWithinRaidSchedulePollingWindow(guild.raidSchedule, weekday, hour);
   }
 
-  private isDueForUpdate(guild: IGuild, intervalMs: number): boolean {
+  private isDueForUpdate(guild: GuildPollingCandidate, intervalMs: number): boolean {
     if (!guild.lastFetched) return true;
     return guild.lastFetched.getTime() <= Date.now() - intervalMs;
   }
 
-  private bucketHotActiveGuilds(guilds: IGuild[], currentTime: { weekday: string; hour: number }): HotActiveGuildBuckets {
+  private bucketHotActiveGuilds(guilds: GuildPollingCandidate[], currentTime: { weekday: string; hour: number }): HotActiveGuildBuckets {
     const buckets: HotActiveGuildBuckets = {
       scheduledWindow: [],
       scheduledWindowDeferred: [],
@@ -523,9 +527,10 @@ class UpdateScheduler {
     }, 2 * 60 * 1000);
 
     void this.refreshMechanicCache();
+    // Snapshots live 30 minutes and refresh 10 minutes early; each check reads every stored snapshot.
     this.mechanicCacheInterval = setInterval(() => {
       void this.refreshMechanicCache();
-    }, 2 * 60 * 1000);
+    }, 5 * 60 * 1000);
 
     this.characterRankingRecoveryInterval = setInterval(() => {
       void this.resumeCharacterRankingBackfill("watchdog");
@@ -1657,7 +1662,7 @@ class UpdateScheduler {
       const scheduledPool = await Guild.find({
         ...wclCandidateFilter,
         "raidSchedule.days.0": { $exists: true },
-      });
+      }).select(GUILD_POLLING_FIELDS).lean<GuildPollingCandidate[]>();
       const scheduledCandidates = selectTierTransitionScheduledCandidates(
         scheduledPool,
         currentTime,
@@ -1666,7 +1671,7 @@ class UpdateScheduler {
         TIER_TRANSITION_SCHEDULED_LIMIT,
       );
 
-      let unscheduledCandidates: IGuild[] = [];
+      let unscheduledCandidates: GuildPollingCandidate[] = [];
       if (now.getTime() - this.lastTierTransitionUnscheduledSampleTime >= POLLING_TIER_TRANSITION_UNSCHEDULED_MS) {
         this.lastTierTransitionUnscheduledSampleTime = now.getTime();
         const unscheduledDueBefore = new Date(now.getTime() - POLLING_TIER_TRANSITION_UNSCHEDULED_MS);
@@ -1676,7 +1681,9 @@ class UpdateScheduler {
           $or: [{ lastFetched: { $exists: false } }, { lastFetched: null }, { lastFetched: { $lte: unscheduledDueBefore } }],
         })
           .sort({ lastFetched: 1 })
-          .limit(TIER_TRANSITION_UNSCHEDULED_LIMIT);
+          .limit(TIER_TRANSITION_UNSCHEDULED_LIMIT)
+          .select(GUILD_POLLING_FIELDS)
+          .lean<GuildPollingCandidate[]>();
       }
 
       const positiveProgress = [
@@ -1684,7 +1691,7 @@ class UpdateScheduler {
         { heroicBossesKilled: { $gt: 0 } },
         { mythicBossesKilled: { $gt: 0 } },
       ];
-      let rioCandidates: IGuild[] = [];
+      let rioCandidates: Array<Pick<IGuild, "_id" | "name">> = [];
       if (now.getTime() - this.lastTierTransitionRioSampleTime >= POLLING_TIER_TRANSITION_RIO_MS) {
         this.lastTierTransitionRioSampleTime = now.getTime();
         const rioDueBefore = new Date(now.getTime() - POLLING_TIER_TRANSITION_RIO_MS);
@@ -1711,7 +1718,9 @@ class UpdateScheduler {
           $or: [{ lastRioUpdate: { $exists: false } }, { lastRioUpdate: null }, { lastRioUpdate: { $lte: rioDueBefore } }],
         })
           .sort({ lastRioUpdate: 1 })
-          .limit(TIER_TRANSITION_RIO_LIMIT);
+          .limit(TIER_TRANSITION_RIO_LIMIT)
+          .select("name")
+          .lean<Array<Pick<IGuild, "_id" | "name">>>();
       }
 
       const wclCandidates = [...scheduledCandidates, ...unscheduledCandidates];
@@ -1806,7 +1815,7 @@ class UpdateScheduler {
         isCurrentlyRaiding: { $ne: true },
         wclStatus: { $ne: "not_found" },
         excludedRaidIds: { $nin: CURRENT_RAID_IDS },
-      });
+      }).select(GUILD_POLLING_FIELDS).lean<GuildPollingCandidate[]>();
 
       if (activeGuilds.length === 0) {
         logger.info("[Hot/Active] No active guilds to update");
@@ -1920,7 +1929,7 @@ class UpdateScheduler {
         activityStatus: "active",
         isCurrentlyRaiding: { $ne: true },
         wclStatus: { $ne: "not_found" },
-      });
+      }).select("name").lean<Array<Pick<IGuild, "_id" | "name">>>();
 
       if (guilds.length === 0) {
         logger.info("[Off/Active] No active guilds to update");
@@ -2456,7 +2465,7 @@ class UpdateScheduler {
       // Get all guilds that have streamers
       const guilds = await Guild.find({
         streamers: { $exists: true, $ne: [] },
-      });
+      }).select("name realm streamers").lean<Array<Pick<IGuild, "_id" | "name" | "realm" | "streamers">>>();
 
       if (guilds.length === 0) {
         this.isUpdatingTwitchStreams = false;
@@ -2580,7 +2589,7 @@ class UpdateScheduler {
       // Get all guilds that have streamers
       const guilds = await Guild.find({
         streamers: { $exists: true, $ne: [] },
-      });
+      }).select("name realm streamers").lean<Array<Pick<IGuild, "_id" | "name" | "realm" | "streamers">>>();
 
       if (guilds.length === 0) {
         return;

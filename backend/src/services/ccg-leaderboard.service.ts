@@ -53,6 +53,17 @@ type SeriesRow = {
   cards: Array<{ tierGrade: CcgTierGrade; creatorFinish?: CcgCustomFinish | null; availabilityStatus?: CcgCardAvailabilityStatus | null }>;
 };
 
+type SeriesCard = {
+  setId: mongoose.Types.ObjectId;
+  characterId: mongoose.Types.ObjectId;
+  snapshotVersion: number;
+  tierGrade: CcgTierGrade;
+  creatorFinish?: CcgCustomFinish | null;
+  availabilityStatus?: CcgCardAvailabilityStatus | null;
+};
+
+const seriesKey = (setId: unknown, characterId: unknown) => `${String(setId)}:${String(characterId)}`;
+
 type MutableScore = {
   userId: mongoose.Types.ObjectId;
   firstCollectedAt: Date;
@@ -439,6 +450,73 @@ class CcgLeaderboardService {
     }
   }
 
+  /**
+   * Yields each collector's scorable series with its owned finishes and unlocked cards.
+   * Collectors are read one at a time with index range scans. A correlated $lookup per
+   * series ran two sub-queries for every row and dominated the database's read load.
+   */
+  private async *seriesRows(
+    setIds: mongoose.Types.ObjectId[],
+    ownerIds?: mongoose.Types.ObjectId[],
+  ): AsyncGenerator<SeriesRow> {
+    const owners = ownerIds
+      ?? await CcgSeriesOwnership.distinct("ownerId", { ownerType: "user", setId: { $in: setIds } }) as mongoose.Types.ObjectId[];
+    // Cards are shared by every collector, so each character's cards are read once per run.
+    const cardsBySeries = new Map<string, SeriesCard[]>();
+    const loadedCharacters = new Set<string>();
+    for (const ownerId of owners) {
+      const [series, ownerships] = await Promise.all([
+        CcgSeriesOwnership.find({ ownerType: "user", ownerId, setId: { $in: setIds } })
+          .select("-_id setId characterId firstAcquiredAt unlockedSnapshotVersions")
+          .lean<Array<Pick<SeriesRow, "setId" | "firstAcquiredAt" | "unlockedSnapshotVersions"> & { characterId: mongoose.Types.ObjectId }>>(),
+        // Covered by the owner/series partial index; the $type terms make that index eligible.
+        CcgOwnership.find({ ownerType: "user", ownerId, setId: { $in: setIds, $type: "objectId" }, characterId: { $type: "objectId" } })
+          .select("-_id setId characterId finish")
+          .lean<Array<{ setId: mongoose.Types.ObjectId; characterId: mongoose.Types.ObjectId; finish: CcgFinish }>>(),
+      ]);
+      const finishesBySeries = new Map<string, SeriesRow["finishes"]>();
+      for (const ownership of ownerships) {
+        const key = seriesKey(ownership.setId, ownership.characterId);
+        const finishes = finishesBySeries.get(key) ?? [];
+        finishes.push({ finish: ownership.finish });
+        finishesBySeries.set(key, finishes);
+      }
+      const scorable = series.filter((row) => finishesBySeries.has(seriesKey(row.setId, row.characterId)));
+      const missingCharacters = new Map(scorable
+        .filter((row) => !loadedCharacters.has(String(row.characterId)))
+        .map((row) => [String(row.characterId), row.characterId]));
+      if (missingCharacters.size > 0) {
+        const cards = await CcgCard.find({ setId: { $in: setIds }, characterId: { $in: [...missingCharacters.values()] } })
+          .select("-_id setId characterId snapshotVersion tierGrade creatorFinish availabilityStatus")
+          .lean<SeriesCard[]>();
+        // Supporter scoring reads the first card's creator finish; keep the lowest version first.
+        for (const card of cards.sort((a, b) => a.snapshotVersion - b.snapshotVersion)) {
+          const key = seriesKey(card.setId, card.characterId);
+          const seriesCards = cardsBySeries.get(key) ?? [];
+          seriesCards.push(card);
+          cardsBySeries.set(key, seriesCards);
+        }
+        for (const characterId of missingCharacters.keys()) loadedCharacters.add(characterId);
+      }
+      for (const row of scorable) {
+        const key = seriesKey(row.setId, row.characterId);
+        const versions = new Set(row.unlockedSnapshotVersions);
+        const cards = (cardsBySeries.get(key) ?? [])
+          .filter((card) => versions.has(card.snapshotVersion))
+          .map((card) => ({ tierGrade: card.tierGrade, creatorFinish: card.creatorFinish, availabilityStatus: card.availabilityStatus ?? "active" }));
+        if (cards.length === 0) continue;
+        yield {
+          ownerId,
+          setId: row.setId,
+          firstAcquiredAt: row.firstAcquiredAt,
+          unlockedSnapshotVersions: row.unlockedSnapshotVersions,
+          finishes: finishesBySeries.get(key)!,
+          cards,
+        };
+      }
+    }
+  }
+
   private async calculateEntries(
     sets: EnabledSet[],
     ownerIds?: mongoose.Types.ObjectId[],
@@ -448,62 +526,6 @@ class CcgLeaderboardService {
       String(set._id), getCcgPackFinishOrder(set.kind, set.customFinish?.key ?? null),
     ]));
     const scores = new Map<string, MutableScore>();
-    const seriesMatch: Record<string, unknown> = {
-      ownerType: "user",
-      setId: { $in: sets.map((set) => set._id) },
-    };
-    if (ownerIds) seriesMatch.ownerId = { $in: ownerIds };
-    const cursor = CcgSeriesOwnership.aggregate<SeriesRow>([
-      { $match: seriesMatch },
-      {
-        $lookup: {
-          from: CcgOwnership.collection.name,
-          let: { ownerId: "$ownerId", setId: "$setId", characterId: "$characterId" },
-          pipeline: [
-            {
-              $match: {
-                ownerType: "user",
-                // Make the owner/series partial index eligible for this correlated lookup.
-                setId: { $type: "objectId" },
-                characterId: { $type: "objectId" },
-                $expr: {
-                  $and: [
-                    { $eq: ["$ownerId", "$$ownerId"] },
-                    { $eq: ["$setId", "$$setId"] },
-                    { $eq: ["$characterId", "$$characterId"] },
-                  ],
-                },
-              },
-            },
-            { $project: { _id: 0, finish: 1 } },
-          ],
-          as: "finishes",
-        },
-      },
-      {
-        $lookup: {
-          from: CcgCard.collection.name,
-          let: { setId: "$setId", characterId: "$characterId", versions: "$unlockedSnapshotVersions" },
-          pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $and: [
-                    { $eq: ["$setId", "$$setId"] },
-                    { $eq: ["$characterId", "$$characterId"] },
-                    { $in: ["$snapshotVersion", "$$versions"] },
-                  ],
-                },
-              },
-            },
-            { $project: { _id: 0, tierGrade: 1, creatorFinish: 1, availabilityStatus: { $ifNull: ["$availabilityStatus", "active"] } } },
-          ],
-          as: "cards",
-        },
-      },
-      { $match: { "finishes.0": { $exists: true }, "cards.0": { $exists: true } } },
-      { $project: { _id: 0, ownerId: 1, setId: 1, firstAcquiredAt: 1, unlockedSnapshotVersions: 1, finishes: 1, cards: 1 } },
-    ]).allowDiskUse(true).cursor({ batchSize: 500 });
 
     const scanStartedMs = Date.now();
     let seriesScanned = 0;
@@ -512,7 +534,7 @@ class CcgLeaderboardService {
     }, PROGRESS_LOG_INTERVAL_MS);
     progressLog.unref();
     try {
-      for await (const row of cursor) {
+      for await (const row of this.seriesRows(sets.map((set) => set._id), ownerIds)) {
         seriesScanned += 1;
         const requiredFinishes = setById.get(String(row.setId))?.kind === "supporter"
           ? getCcgPackFinishOrder("supporter", row.cards[0]?.creatorFinish)

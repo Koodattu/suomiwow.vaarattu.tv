@@ -127,10 +127,10 @@ test("the transition scheduler queries raid 46 candidates without including Spor
   });
   guildModel.find = (filter: any) => {
     filters.push(filter);
-    if (filter.activityStatus === "inactive") return Promise.resolve([candidate]);
+    if (filter.activityStatus === "inactive") return { select: () => ({ lean: async () => [candidate] }) };
     return {
       sort: () => ({
-        limit: async () => [],
+        limit: () => ({ select: () => ({ lean: async () => [] }) }),
       }),
     };
   };

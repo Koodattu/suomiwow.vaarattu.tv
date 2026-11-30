@@ -9,7 +9,8 @@ services:
         max-size: "50m"
         max-file: "3"
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "1"]
-    mem_limit: 2g
+    # The 1 GB cache plus query memory and allocator free lists exceeded 2 GB and got mongod OOM-killed.
+    mem_limit: 3g
     ulimits:
       nofile:
         soft: 64000
@@ -22,10 +23,12 @@ services:
       - app-network
     healthcheck:
       test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep 1"]
-      interval: 5s
+      # Each check starts a Node-based mongosh inside this memory limit, so check rarely once started.
+      interval: 30s
       timeout: 5s
-      retries: 30
-      start_period: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
 
   mongo-init:
     image: mongo:7.0.48

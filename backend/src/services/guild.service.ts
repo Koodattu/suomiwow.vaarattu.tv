@@ -2141,7 +2141,9 @@ class GuildService {
       }
     }
     // Exclude guilds that have this raid in their excludedRaidIds
-    const guilds = previewGuilds?.filter(g => !g.excludedRaidIds?.includes(raidId)) ?? await Guild.find({ excludedRaidIds: { $ne: raidId } });
+    // Ranking never reads pull history, which is nearly all of a guild document's size.
+    const guilds = previewGuilds?.filter(g => !g.excludedRaidIds?.includes(raidId))
+      ?? await Guild.find({ excludedRaidIds: { $ne: raidId } }).select("-progress.bosses.pullHistory").lean<IGuild[]>();
 
     if (guilds.length === 0) {
       logger.info("No guilds found, skipping ranking calculation");
@@ -6476,8 +6478,9 @@ class GuildService {
   }
 
   // Get guilds that are currently raiding (for frequent polling)
-  async getGuildsCurrentlyRaiding(): Promise<IGuild[]> {
-    return await Guild.find({ isCurrentlyRaiding: true });
+  async getGuildsCurrentlyRaiding(): Promise<Array<Pick<IGuild, "_id" | "name" | "wclStatus">>> {
+    // Pollers need only identity; full documents carry megabytes of pull history.
+    return await Guild.find({ isCurrentlyRaiding: true }).select("name wclStatus").lean<Array<Pick<IGuild, "_id" | "name" | "wclStatus">>>();
   }
 
   // Generate WarcraftLogs URL for a specific kill

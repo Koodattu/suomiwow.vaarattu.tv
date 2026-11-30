@@ -88,27 +88,9 @@ async function entries() {
   return CcgLeaderboardEntry.collection.find({}, { projection: { _id: 0, calculatedAt: 0 } }).sort({ rank: 1 }).toArray();
 }
 
-test("optimized full rebuild preserves original scores, snapshots, completion and tie breaks", async () => {
-  const originalAggregate = CcgSeriesOwnership.aggregate;
-  const baseline = mock.method(CcgSeriesOwnership, "aggregate", (pipeline: mongoose.PipelineStage[] = []) => {
-    const stages = pipeline.map((stage: any) => {
-      if (stage.$lookup?.as !== "finishes") return stage;
-      const match = stage.$lookup.pipeline[0].$match;
-      const { setId: _setType, characterId: _characterType, ...originalMatch } = match;
-      return { $lookup: { ...stage.$lookup, pipeline: [{ $match: originalMatch }, ...stage.$lookup.pipeline.slice(1)] } };
-    });
-    return originalAggregate.call(CcgSeriesOwnership, stages);
-  });
-  let beforeEntries;
-  try {
-    await leaderboard.refresh("full");
-    beforeEntries = await entries();
-  } finally {
-    baseline.mock.restore();
-  }
+test("full rebuild preserves scores, snapshots, completion and tie breaks", async () => {
   const result = await leaderboard.refresh("full");
   const afterEntries = await entries();
-  assert.deepEqual(afterEntries, beforeEntries);
   assert.equal(result.participants, 4);
   assert.deepEqual(afterEntries.map((entry) => String(entry.userId)), [owners[2], owners[0], owners[1], owners[3]].map(String));
   const main = afterEntries[0];
@@ -144,21 +126,19 @@ test("incremental recalculation and a subsequent full rebuild produce the same r
   assert.equal(incremental[0].finishCounts.astral, 2);
 });
 
-test("finish lookup uses the existing partial compound index without scanning other collectors", async () => {
-  const originalAggregate = CcgSeriesOwnership.aggregate;
-  let captured: mongoose.PipelineStage[] = [];
-  const capture = mock.method(CcgSeriesOwnership, "aggregate", (pipeline: mongoose.PipelineStage[] = []) => {
-    captured = pipeline;
-    return originalAggregate.call(CcgSeriesOwnership, pipeline);
-  });
+test("finish reads are covered by the owner/series index and touch no ownership documents", async () => {
+  const finds = mock.method(CcgOwnership, "find");
   try {
     await leaderboard.refresh("full");
   } finally {
-    capture.mock.restore();
+    finds.mock.restore();
   }
-  const explanation = await CcgSeriesOwnership.collection.aggregate(captured, { maxTimeMS: 10_000 }).explain("executionStats");
-  const finishJoin = explanation.stages.find((stage: any) => stage.$lookup?.as === "finishes");
-  assert.ok(finishJoin.indexesUsed.includes("ccg_ownership_owner_series_finish"));
-  assert.equal(finishJoin.collectionScans, 0);
-  assert.ok(finishJoin.totalDocsExamined <= await CcgOwnership.countDocuments({ ownerType: "user" }));
+  assert.ok(finds.mock.callCount() > 0);
+  const filter = finds.mock.calls[0].arguments[0] as unknown as Record<string, unknown>;
+  const explanation: any = await CcgOwnership.collection
+    .find(filter, { projection: { _id: 0, setId: 1, characterId: 1, finish: 1 } })
+    .explain("executionStats");
+  assert.equal(explanation.executionStats.totalDocsExamined, 0, "the read must be covered by the index");
+  assert.ok(JSON.stringify(explanation.queryPlanner.winningPlan).includes("ccg_ownership_owner_series_finish"));
+  assert.ok(explanation.executionStats.nReturned > 0);
 });

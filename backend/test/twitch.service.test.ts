@@ -113,7 +113,7 @@ test("scheduler preserves stored live status and records failure when Twitch is 
     "../utils/logger": logger,
     "./twitch.service": service,
     "../models/Guild": {
-      find: async () => [{ _id: "guild", streamers: [streamer] }],
+      find: () => ({ select: () => ({ lean: async () => [{ _id: "guild", streamers: [streamer] }] }) }),
       updateOne: async () => { writes++; },
     },
     "./task-tracker.service": {

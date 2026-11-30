@@ -8,12 +8,14 @@ import express from "express";
 import { activeAvoidableMechanics, AvoidableMechanic } from "../src/config/avoidable-mechanics";
 import service from "../src/services/avoidable-damage.service";
 import router from "../src/routes/avoidable-damage";
+import Character from "../src/models/Character";
+import Guild from "../src/models/Guild";
 import type { MechanicSnapshot } from "../src/utils/mechanic-leaderboard";
 import { deferred, mockSnapshotStorage } from "./helpers/snapshot-cache";
 
 const builder = service as unknown as {
   buildOptions: typeof service.getOptions;
-  buildLeaderboardSnapshot(mechanic: AvoidableMechanic): Promise<MechanicSnapshot>;
+  buildLeaderboardSnapshot(mechanic: AvoidableMechanic, previous?: unknown, inputs?: () => Promise<unknown>): Promise<MechanicSnapshot>;
 };
 
 test("warming covers options and every enabled mechanic before the first HTTP visitor", async (t) => {
@@ -36,10 +38,14 @@ test("warming covers options and every enabled mechanic before the first HTTP vi
 
   // Several refresh cycles without a reader must keep all choices ready to serve.
   for (let cycle = 0; cycle < 4; cycle++) {
-    t.mock.timers.tick(4 * 60_000);
+    t.mock.timers.tick(20 * 60_000);
     await service.warmLeaderboardCaches();
   }
   assert.equal(optionBuilds, 5);
+  assert.equal(builds.length, mechanics.length * 5);
+  // Scheduled checks within a snapshot's lifetime must not rescan every pull again.
+  t.mock.timers.tick(15 * 60_000);
+  await service.warmLeaderboardCaches();
   assert.equal(builds.length, mechanics.length * 5);
   const app = express();
   app.use("/mechanics", router);
@@ -112,4 +118,20 @@ test("scheduled mechanics warming avoids overlapping work, yields to maintenance
   warm.mock.mockImplementation(async () => { runs++; });
   await scheduling.refreshMechanicCache();
   assert.equal(runs, 3, "a failure must not disable later scheduled refreshes");
+});
+
+test("one warm pass loads guild names and hidden profiles once for every mechanic", async (t) => {
+  mockSnapshotStorage(t);
+  const mechanics = activeAvoidableMechanics().slice(0, 3);
+  t.mock.method(builder, "buildOptions", async () => ({ mechanics, raids: [], guilds: [] }));
+  const guildReads = t.mock.method(Guild, "find", () => ({ select: () => ({ lean: async () => [] }) }));
+  t.mock.method(Character, "find", () => ({ select: () => ({ lean: async () => [] }) }));
+  const loaded: unknown[] = [];
+  t.mock.method(builder, "buildLeaderboardSnapshot", async (mechanic: AvoidableMechanic, _previous: unknown, inputs: () => Promise<unknown>) => {
+    loaded.push(await inputs());
+    return { mechanic, rows: [], coverage: [] };
+  });
+  await service.warmLeaderboardCaches(mechanics.map((mechanic) => mechanic.key));
+  assert.equal(loaded.length, 3);
+  assert.equal(guildReads.mock.callCount(), 1);
 });

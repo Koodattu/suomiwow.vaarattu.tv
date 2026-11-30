@@ -2,7 +2,7 @@ import { groupPulls } from "../utils/fight-deduplication";
 import mongoose from "mongoose";
 import { activeAvoidableMechanics, AvoidableMechanic, findAvoidableMechanic } from "../config/avoidable-mechanics";
 import { mainRaidBosses } from "../config/raid-encounters";
-import { buildMechanicSnapshot, StoredMechanicSnapshot } from "./mechanic-snapshot";
+import { buildMechanicSnapshot, loadMechanicSnapshotInputs, MechanicSnapshotInputs, StoredMechanicSnapshot } from "./mechanic-snapshot";
 import AvoidableDamageFight, { MechanicPlayer } from "../models/AvoidableDamageFight";
 import CharacterReportAppearance from "../models/CharacterReportAppearance";
 import Fight from "../models/Fight";
@@ -26,7 +26,10 @@ import wclService from "./warcraftlogs.service";
 const RETRY_MS = 24 * 60 * 60 * 1000;
 const REPORTS_PER_TURN = 10;
 const FIGHTS_PER_REQUEST = 50;
-const LEADERBOARD_CACHE_MS = 5 * 60 * 1000;
+// Collection runs force a refresh of the mechanics they changed, so the periodic rebuild
+// only catches rarer inputs (privacy, exclusions, deleted fights). Each rebuild rereads
+// every pull and its fight roster, so it must stay infrequent.
+const LEADERBOARD_CACHE_MS = 30 * 60 * 1000;
 const OPTIONS_CACHE_KEY = "avoidable-damage:options:v4";
 const currentVersions = (mechanics = activeAvoidableMechanics()) => mechanics.map((entry) => ({ mechanicKey: entry.key, version: entry.version }));
 const queueMechanics = (queue: IGuildProcessingQueue) => activeAvoidableMechanics().filter((entry) =>
@@ -338,16 +341,16 @@ class AvoidableDamageService {
     };
   }
 
-  private buildLeaderboardSnapshot(mechanic: AvoidableMechanic, previous?: StoredMechanicSnapshot) {
-    return buildMechanicSnapshot(mechanic, previous);
+  private async buildLeaderboardSnapshot(mechanic: AvoidableMechanic, previous?: StoredMechanicSnapshot, inputs?: () => Promise<MechanicSnapshotInputs>) {
+    return buildMechanicSnapshot(mechanic, previous, await inputs?.());
   }
 
   private snapshotKey(mechanic: AvoidableMechanic): string {
     return `avoidable-damage:snapshot:v3:${mechanic.key}:${mechanic.version}`;
   }
 
-  private getSnapshot(mechanic: AvoidableMechanic, warm = false): Promise<MechanicSnapshot> {
-    return this.snapshotCache.get<StoredMechanicSnapshot>(this.snapshotKey(mechanic), previous => this.buildLeaderboardSnapshot(mechanic, previous), LEADERBOARD_CACHE_MS, warm);
+  private getSnapshot(mechanic: AvoidableMechanic, warm = false, inputs?: () => Promise<MechanicSnapshotInputs>): Promise<MechanicSnapshot> {
+    return this.snapshotCache.get<StoredMechanicSnapshot>(this.snapshotKey(mechanic), previous => this.buildLeaderboardSnapshot(mechanic, previous, inputs), LEADERBOARD_CACHE_MS, warm);
   }
 
   async warmLeaderboardCaches(mechanicKeys = activeAvoidableMechanics().map((entry) => entry.key), forceRefresh = false): Promise<void> {
@@ -357,12 +360,15 @@ class AvoidableDamageService {
 
     // Warm every enabled mechanic without traffic; fresh snapshots are cheap cache reads.
     // Sequential builds avoid flooding MongoDB during startup or a collection run.
+    // Guild names and hidden profiles are loaded once per pass, and only if something builds.
+    let inputs: Promise<MechanicSnapshotInputs> | undefined;
+    const sharedInputs = () => inputs ??= loadMechanicSnapshotInputs();
     for (const key of mechanicKeys) {
       const mechanic = findAvoidableMechanic(key);
       if (!mechanic) continue;
       try {
         if (forceRefresh) await this.snapshotCache.markStale(this.snapshotKey(mechanic));
-        await this.getSnapshot(mechanic, true);
+        await this.getSnapshot(mechanic, true, sharedInputs);
       }
       catch (error) { logger.error(`[AvoidableDamage] Cache refresh failed for ${key}`, error); }
     }
