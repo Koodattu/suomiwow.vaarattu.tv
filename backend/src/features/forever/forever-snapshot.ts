@@ -23,8 +23,18 @@ export class ForeverSnapshotCache<T> {
     // Never reuse a pre-moderation snapshot, including while an older build is in flight.
     const worker = await ForeverWorker.findById("armory").select(this.revisionField ? `leaderboardRevision ${this.revisionField}` : "leaderboardRevision").lean();
     const key = `${this.keyPrefix}:${worker?.leaderboardRevision || 0}`;
-    const freshAfter = Date.now() - (warm ? this.freshMs / 2 : this.freshMs);
-    if (this.local?.key === key && Date.parse(this.local.snapshot.generatedAt) > freshAfter) return this.local.snapshot.data;
+    const age = this.local?.key === key ? Date.now() - Date.parse(this.local.snapshot.generatedAt) : Infinity;
+    if (age < (warm ? this.freshMs / 2 : this.freshMs)) return this.local!.snapshot.data;
+    const promise = this.load(key, worker, warm);
+    // Readers keep the same public view while a refresh runs, unless it has been idle long enough to be outdated.
+    if (!warm && age < 2 * this.freshMs) {
+      promise.catch(error => { logger.error(`[Forever] ${this.keyPrefix} refresh failed`, error); });
+      return this.local!.snapshot.data;
+    }
+    return (await promise).data;
+  }
+
+  private load(key: string, worker: { leaderboardRevision?: number; namegameRevision?: number } | null, warm: boolean) {
     let promise = this.pending.get(key);
     if (!promise) {
       const sourceRevision = this.revisionField ? worker?.[this.revisionField] ?? 0 : undefined;
@@ -41,7 +51,7 @@ export class ForeverSnapshotCache<T> {
       }).finally(() => { this.pending.delete(key); });
       this.pending.set(key, promise);
     }
-    return (await promise).data;
+    return promise;
   }
 
   start() {

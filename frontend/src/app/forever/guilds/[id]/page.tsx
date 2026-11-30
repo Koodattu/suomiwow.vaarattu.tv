@@ -8,19 +8,19 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useNow, useTranslations } from "next-intl";
 import { GuildDirectoryBackLink, GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait } from "@/components/forever/ForeverShared";
+import { classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, Skeleton, SkeletonLines } from "@/components/forever/ForeverShared";
 import { ClassIcon, GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
 import { KillFeed, KillTime, RaidOpens, RaidPips, raidStatus } from "@/components/forever/ForeverRaidParts";
 import { foreverApi, foreverCharacterPath, foreverGuildPath, foreverRace, foreverRouteIdentity } from "@/lib/forever-api";
-import { filterForeverRoster, rosterSorts, type RosterSort, type PublicForeverGuildDetail } from "@/lib/forever-guilds";
+import { filterForeverRoster, rosterSorts, type ForeverGuildDirectory, type RosterSort, type PublicForeverGuildDetail } from "@/lib/forever-guilds";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/guilds.module.css";
 import boards from "@/components/forever/boards.module.css";
 
 type Overview = NonNullable<PublicForeverGuildDetail["overview"]>;
 
-/** One compact bar: back, crest, name and facts, key numbers, Armory. */
-function GuildHero({ guild, backId }: { guild: PublicForeverGuildDetail; backId: string }) {
+/** One compact bar: back, crest, name and facts, key numbers, Armory. While loading, unknown values are placeholders. */
+function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail; backId: string; loading: boolean }) {
   const t = useTranslations("forever"), locale = useLocale();
   const overview = guild.overview;
   const current = overview?.raids ?? [];
@@ -38,20 +38,20 @@ function GuildHero({ guild, backId }: { guild: PublicForeverGuildDetail; backId:
     </Suspense>
     <GuildBadge crest={guild.crest} faction={guild.faction} size={64} />
     <div className={styles.heroName}>
-      <h2 id="forever-guild-name">{guild.name}</h2>
+      <h2 id="forever-guild-name">{guild.name || <Skeleton width="8em" />}</h2>
       <p className={styles.heroMeta}>
         {guild.faction && <Faction name={guild.faction} />}
-        <span>{guild.ruleset || t("statistics.unknown")}</span>
+        <span>{guild.ruleset || (loading ? <Skeleton width="5em" /> : t("statistics.unknown"))}</span>
         {guild.foundedAt && <span>{t("guilds.founded")} <ForeverDate value={guild.foundedAt} compact /></span>}
         {guild.lastFetchedAt && <span>{t("checked")} <ForeverUpdated value={guild.lastFetchedAt} /></span>}
       </p>
     </div>
     <dl className={styles.heroStats}>{stats.map(stat => <div key={stat.label} title={stat.note}>
-      <dt>{stat.label}</dt><dd>{stat.value}</dd>
+      <dt>{stat.label}</dt><dd>{loading ? <Skeleton width="2.5em" /> : stat.value}</dd>
     </div>)}</dl>
-    <a className={styles.heroLink} href={guild.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
+    {!loading && <a className={styles.heroLink} href={guild.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
       <Image src="/wow_logo.png" alt="" width={28} height={28} />
-    </a>
+    </a>}
   </section>;
 }
 
@@ -166,25 +166,44 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
 export default function ForeverGuildPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: segment } = use(params), t = useTranslations("forever"), router = useRouter(), client = useQueryClient();
   const id = foreverRouteIdentity(segment);
-  const query = useQuery({
+  const query = useQuery<PublicForeverGuildDetail>({
     queryKey: ["forever", "guild", id],
     queryFn: ({ signal }) => foreverApi<PublicForeverGuildDetail>(`forever/guilds/${encodeURIComponent(id)}`, "GET", undefined, signal),
     staleTime: 30_000, refetchInterval: 60_000,
+    // The directory row, if loaded, fills the header while the roster and overview arrive.
+    placeholderData: () => {
+      const row = client.getQueryData<ForeverGuildDirectory>(["forever", "guilds"])?.guilds.find(guild => guild._id === id || (guild.region === "eu" && guild.slug === id));
+      return row && { ...row, armoryUrl: "", foundedAt: null, roster: [] };
+    },
   });
-  const guild = query.data;
+  const loading = query.isPending || query.isPlaceholderData;
+  const guild = query.data ?? (loading ? { _id: id, name: "", region: "eu", slug: id, rosterCount: 0, lastFetchedAt: null, faction: null, ruleset: null,
+    level60: 0, crest: null, armoryUrl: "", foundedAt: null, roster: [] } : undefined);
+  const loaded = query.isPlaceholderData ? undefined : query.data;
   // Old links used the guild's ID; EU guilds now live at their name.
   useEffect(() => {
+    const guild = loaded;
     if (guild?.region !== "eu" || id === guild.slug) return;
     client.setQueryData(["forever", "guild", guild.slug], guild);
     router.replace(`${foreverGuildPath(guild)}${window.location.search}`, { scroll: false });
-  }, [guild, id, router, client]);
+  }, [loaded, id, router, client]);
   return <div className={world.world}><div className={world.shell}>
     <GuildHeader />
     {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button>
       <Link className={world.backToBoard} href="/forever/guilds">{t("guilds.back")}</Link></div>}
-    {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
-    {guild && <>
-      <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} />
+    <p className="sr-only" role="status">{loading ? t("loading") : ""}</p>
+    {guild && loading && <div aria-busy="true">
+      <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} loading />
+      {/* The same panels as the loaded page, in the same order, with their content still to come. */}
+      <div className={styles.dashboard}>{[t("guilds.raidProgress"), t("guilds.classes60"), t("guilds.topGeared")].map(title =>
+        <section key={title} className={styles.panel} aria-label={title}><h3>{title}</h3><SkeletonLines lines={6} /></section>)}</div>
+      <section className={styles.rosterSection} aria-label={t("guilds.roster")}>
+        <h3 className={styles.rosterHeading}>{t("guilds.roster")}</h3>
+        <div className={world.board}><SkeletonLines lines={8} /></div>
+      </section>
+    </div>}
+    {guild && !loading && <>
+      <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} loading={false} />
       {guild.overview && <div className={styles.dashboard}>
         <RaidPanel raids={guild.overview.raids} />
         <ClassPanel overview={guild.overview} />

@@ -42,3 +42,5 @@
 .suggestPanel { width: min(100%, 560px); padding: 14px 18px 16px; border-radius: 12px; background: var(--surface); }
 .error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 @media (prefers-reduced-motion: reduce) { .list a { transition: none; } }
+/* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
+.field input:hover, .panel a[data-active], .note a:hover, .list a:hover { transition-duration: 0s; }

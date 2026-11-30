@@ -92,7 +92,6 @@ function boot(t: TestContext, mode: "api" | "both", failWarmup = false) {
     "./features/forever/forever-guild-language.worker": { start() {}, stop() {} },
     "./features/forever/forever-cache-warmer": { startForeverPageCaches() {}, stopForeverPageCaches() {} },
     "./features/forever/forever-twitch": { start() {}, stop() {} },
-    "./features/forever/forever-leaderboard": { startForeverLeaderboard() {}, stopForeverLeaderboard() {} },
     "./features/ai-usage/ai-usage.routes": { aiUsageRouter: express.Router() },
     "./features/forever/forever.routes": { foreverRouter: express.Router(), foreverAdminRouter: express.Router() },
     "./services/avoidable-damage.service": {

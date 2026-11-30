@@ -1,20 +1,14 @@
-import { SharedSnapshotCacheService } from "../../services/shared-snapshot-cache.service";
-import logger from "../../utils/logger";
 import { ForeverCharacter, ForeverWorker } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
 import { ForeverError } from "./forever-errors";
 import { compareForeverLevels } from "./forever-level60";
-import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "./forever-leaderboard.models";
 import { foreverRenderUrls } from "./forever-records";
+import { ForeverSnapshotCache } from "./forever-snapshot";
 
 export const FOREVER_PUBLIC_FIELDS = "region slug name level className race faction ruleset avatarUrl guild lastFetchedAt lastAttemptAt nextFetchAt sourceUpdatedAt lastLevelAt estimatedLevel60At errorCode twitchChannel twitchIsLive twitchCheckedAt";
-const FRESH_MS = 30_000;
 const fields = ["race", "className", "faction", "ruleset", "guild"] as const;
 const skyborneRaces = ["Skyborne", "Windshaper Skyborne", "High Order Skyborne"];
 const displayRace = (race: string) => skyborneRaces.includes(race) ? "Skyborne" : race;
-// The same cross-process snapshot/lease mechanism as M+, with no stale grace period.
-const shared = new SharedSnapshotCacheService("Forever leaderboard", () => 0, { cache: ForeverLeaderboardCache, leases: ForeverLeaderboardLease });
-
 async function buildSnapshot() {
   const visible = await foreverVisibility();
   const [characters, pending] = await Promise.all([
@@ -32,37 +26,17 @@ async function buildSnapshot() {
   return { generatedAt: new Date().toISOString(), characters: ranked, pending, filterOptions };
 }
 
-type Snapshot = Awaited<ReturnType<typeof buildSnapshot>>;
 type Query = { page?: unknown; race?: unknown; className?: unknown; faction?: unknown; ruleset?: unknown; guild?: unknown; twitch?: unknown; search?: unknown };
-let local: { key: string; data: Snapshot } | undefined;
-let pendingBuild: { key: string; promise: Promise<Snapshot> } | undefined;
-let timer: ReturnType<typeof setInterval> | undefined;
-
-async function snapshot(warm = false) {
-  // This small indexed read also prevents stale L1 data across API processes after moderation.
-  const worker = await ForeverWorker.findById("armory").select("leaderboardRevision lastTickAt lastSuccessAt nextRequestAt errorCode").lean();
-  const key = `forever:leaderboard:v2:${worker?.leaderboardRevision || 0}`;
-  const freshAfter = Date.now() - (warm ? FRESH_MS / 2 : FRESH_MS);
-  if (local?.key === key && Date.parse(local.data.generatedAt) > freshAfter) return { data: local.data, worker };
-  let promise = pendingBuild?.key === key ? pendingBuild.promise : undefined;
-  if (!promise) {
-    promise = shared.get(key, buildSnapshot, FRESH_MS, warm).then(data => {
-      local = { key, data };
-      return data;
-    }).finally(() => { if (pendingBuild?.promise === promise) pendingBuild = undefined; });
-    pendingBuild = { key, promise };
-  }
-  return { data: await promise, worker };
-}
+// Level changes show on the board within half a minute; moderation bumps the revision in the key.
+export const foreverLeaderboardCache = new ForeverSnapshotCache("forever:leaderboard:v3", buildSnapshot, undefined, 30_000);
 
 export async function invalidateForeverLeaderboard() {
   // Versioned keys prevent a pre-moderation build from publishing into the new view.
   await ForeverWorker.updateOne({ _id: "armory" }, { $inc: { leaderboardRevision: 1 } }, { upsert: true });
-  local = undefined;
 }
 
 export async function publicLeaderboardCharacters() {
-  return (await snapshot()).data.characters;
+  return (await foreverLeaderboardCache.get()).characters;
 }
 
 type Level60Row = { _id: unknown; rank: number; level?: number | null; estimatedLevel60At?: Date | string | null; lastLevelAt?: Date | string | null };
@@ -77,21 +51,6 @@ export function level60Placing(characters: Level60Row[], id: string) {
 
 export async function foreverLevel60Placing(id: string) {
   return level60Placing(await publicLeaderboardCharacters(), id);
-}
-
-export function startForeverLeaderboard() {
-  if (timer) return;
-  const warm = () => { void snapshot(true).catch(error => logger.error("[Forever] Leaderboard warm-up failed", error)); };
-  warm();
-  timer = setInterval(warm, FRESH_MS / 2);
-  timer.unref();
-}
-
-export async function stopForeverLeaderboard() {
-  if (timer) clearInterval(timer);
-  timer = undefined;
-  await pendingBuild?.promise.catch(() => undefined);
-  local = undefined;
 }
 
 function parseQuery(query: Query) {
@@ -115,7 +74,8 @@ const PODIUM = 3;
 
 export async function leaderboard(query: Query = {}) {
   const { page, filters, search, twitchOnly } = parseQuery(query);
-  const { data, worker } = await snapshot();
+  const [data, worker] = await Promise.all([foreverLeaderboardCache.get(),
+    ForeverWorker.findById("armory").select("lastTickAt lastSuccessAt nextRequestAt errorCode").lean()]);
   const matchesFilters = (character: (typeof data.characters)[number]) => {
     if (twitchOnly && !character.twitchChannel) return false;
     return fields.every(field => {

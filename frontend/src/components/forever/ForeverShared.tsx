@@ -11,6 +11,19 @@ import styles from "./forever.module.css";
 export const controlClass = styles.select;
 export const buttonClass = styles.button;
 
+/** Stands in for a value that is still loading. It takes the size of the text around it unless given a width,
+ * so any layout can show its real structure while data arrives. */
+export function Skeleton({ width, className }: { width?: string; className?: string }) {
+  return <span className={className ? `${styles.skeleton} ${className}` : styles.skeleton} style={width ? { width } : undefined} aria-hidden="true" />;
+}
+
+/** Placeholder lines for a panel whose content is still loading. */
+export function SkeletonLines({ lines = 4 }: { lines?: number }) {
+  return <span className={styles.skeletonLines} aria-hidden="true">
+    {Array.from({ length: lines }, (_, index) => <Skeleton key={index} width={`${[92, 74, 84, 58][index % 4]}%`} />)}
+  </span>;
+}
+
 /** Table rows open their page from anywhere on the row; links inside keep their own target, and Ctrl/Cmd opens a new tab. */
 export function openRow(event: MouseEvent, href: string, router: { push: (href: string) => void }) {
   if ((event.target as HTMLElement).closest("a,button,input,select")) return;

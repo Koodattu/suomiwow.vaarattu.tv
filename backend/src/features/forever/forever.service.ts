@@ -5,7 +5,7 @@ import { ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker } fr
 import { ArmoryError, armoryUrl, normalizeSlug, parseArmoryInput } from "./forever-armory";
 import { mayFetchProfile, mayRequestRefresh, MINUTE, profileFetchEligibility } from "./forever-policy";
 import { normalizeTwitchChannel } from "./forever-twitch";
-import { visibleForeverCharacters } from "./forever-visibility";
+import { foreverVisibility, visibleForeverCharacters } from "./forever-visibility";
 import foreverRunner from "./forever.worker";
 import { MIN_STATS_LEVEL } from "./forever-blizzard.worker";
 import { ForeverCharacterDetail } from "./forever-details.models";
@@ -201,8 +201,10 @@ export async function characterDetail(id: unknown) {
     try { identity = { region: "eu", slug: normalizeSlug(id) }; }
     catch { throw new ForeverError("not_found", 404); }
   }
-  const character = await ForeverCharacter.findOne({ ...await visibleForeverCharacters(), ...identity, status: "tracked" }).select(`${publicFields} history`).lean();
-  if (!character) throw new ForeverError("not_found", 404);
+  // One indexed lookup, then the visibility policy for this character alone: the full filter is far larger than the query.
+  const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked`).lean();
+  if (!found || !(await foreverVisibility([found])).includes(found)) throw new ForeverError("not_found", 404);
+  const { source: _source, independentlyTracked: _independent, ...character } = found;
   const [profile, guild, ranks, level60] = await Promise.all([characterProfile(character._id, character.level),
     character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
     foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id))]);

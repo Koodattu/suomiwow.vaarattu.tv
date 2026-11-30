@@ -5,8 +5,14 @@ import { ForeverGuild } from "./forever.models";
 type Candidate = { region?: string; slug?: string; source?: string; independentlyTracked?: boolean | null;
   guild?: { slug?: string } | null };
 
-export async function foreverVisibility() {
-  const hidden = await ForeverGuild.find({ hidden: true }).select("region slug roster.slug").lean();
+/** With `candidates`, reads only the hidden guilds that can affect those characters,
+ * so `includes` answers for them exactly as the full policy would. */
+export async function foreverVisibility(candidates?: Candidate[]) {
+  const scope = candidates && { $or: [
+    { slug: { $in: [...new Set(candidates.flatMap(row => row.guild?.slug ? [row.guild.slug] : []))] } },
+    { "roster.slug": { $in: [...new Set(candidates.flatMap(row => row.slug ? [row.slug] : []))] } },
+  ] };
+  const hidden = await ForeverGuild.find({ hidden: true, ...scope }).select("region slug roster.slug").lean();
   const imported = { source: { $nin: ["admin", "seed"] }, independentlyTracked: { $ne: true } };
   // Each region needs only two exclusions regardless of how many guilds are hidden.
   const regions = new Map<string, { guilds: Set<string>; members: Set<string> }>();

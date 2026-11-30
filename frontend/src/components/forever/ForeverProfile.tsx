@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useId, type CSSProperties } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
-import { ForeverDate } from "./ForeverShared";
+import { getRankColor } from "@/lib/utils";
+import { ForeverDate, Skeleton } from "./ForeverShared";
 import { CharacterRender, RaidIcon } from "./ForeverIcons";
 import { KillTime, RaidOpens, raidStatus, RaidPips } from "./ForeverRaidParts";
 import styles from "./profile.module.css";
@@ -34,8 +35,11 @@ function lineTone(line: string) {
   return undefined;
 }
 
-function GearSlot({ item, align }: { item?: ForeverGearItem; align: "left" | "right" }) {
+function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "left" | "right"; loading?: boolean }) {
   const t = useTranslations("forever.profile"), tooltip = useId();
+  if (loading) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
+    <span className={styles.slotIcon}><Skeleton className={styles.skeletonFill} /></span><span className={styles.slotText}><Skeleton width="9em" /></span>
+  </span></li>;
   if (!item) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
     <span className={styles.slotIcon} aria-hidden="true" /><span className={styles.slotText}><small>{t("emptySlot")}</small></span>
   </span></li>;
@@ -66,17 +70,19 @@ function GearSlot({ item, align }: { item?: ForeverGearItem; align: "left" | "ri
 }
 
 /** The Armory paperdoll: slot columns at the edges, the character standing between them, weapons at its feet. */
-export function ProfileGear({ profile }: { profile: ForeverProfile }) {
+/** Without a profile, the same paperdoll shows placeholder slots while it loads. */
+export function ProfileGear({ profile }: { profile?: ForeverProfile }) {
   const t = useTranslations("forever.profile");
-  const bySlot = new Map(profile.gear.map(item => [item.slot, item]));
+  const bySlot = new Map(profile?.gear.map(item => [item.slot, item]));
+  const loading = !profile;
   return <div className={styles.paperdoll}>
     <div className={styles.figure} aria-hidden="true">
-      {profile.renderUrl && <span className={styles.figureFit}><CharacterRender src={profile.renderUrl} priority /></span>}
+      {profile?.renderUrl && <span className={styles.figureFit}><CharacterRender src={profile.renderUrl} priority /></span>}
     </div>
-    {profile.gear.length ? <>
-      <ul className={styles.left} aria-label={t("gear")}>{LEFT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="left" />)}</ul>
-      <ul className={styles.right}>{RIGHT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="right" />)}</ul>
-      <ul className={styles.weapons}>{WEAPONS.map((slot, index) => <GearSlot key={slot} item={bySlot.get(slot)} align={index === 0 ? "right" : "left"} />)}</ul>
+    {loading || profile.gear.length ? <>
+      <ul className={styles.left} aria-label={t("gear")}>{LEFT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="left" loading={loading} />)}</ul>
+      <ul className={styles.right}>{RIGHT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="right" loading={loading} />)}</ul>
+      <ul className={styles.weapons}>{WEAPONS.map((slot, index) => <GearSlot key={slot} item={bySlot.get(slot)} align={index === 0 ? "right" : "left"} loading={loading} />)}</ul>
     </> : <p className={styles.empty}>{t("noGear")}</p>}
   </div>;
 }
@@ -136,13 +142,13 @@ export function RecordRanks({ character }: { character: ForeverCharacter }) {
   if (!ranks.length && !level60) return <p className={styles.empty}>{t("profile.noRanks")}</p>;
   return <ul className={styles.ranks}>
     {level60 && <li><Link href="/forever/characters">
-      <span className={styles.rankBadge} data-medal={level60.rank <= 3 ? level60.rank : undefined}>#{format.number(level60.rank)}</span>
+      <span className={styles.rankBadge} style={getRankColor(level60.rank, level60.total)}>#{format.number(level60.rank)}</span>
       <span className={styles.rankText}><span>{t("profile.level60Rank")}</span><small>{t("profile.rankOf", { total: level60.total })}</small></span>
       {level60.at && <b className={styles.rankDate}><ForeverDate value={level60.at} compact /></b>}
     </Link></li>}
     {ranks.map(entry => <li key={entry.board}>
     <Link href={`/forever/characters?board=${entry.board}&search=${encodeURIComponent(character.name || character.slug)}`}>
-      <span className={styles.rankBadge} data-medal={entry.rank <= 3 ? entry.rank : undefined}>#{format.number(entry.rank)}</span>
+      <span className={styles.rankBadge} style={getRankColor(entry.rank, entry.total)}>#{format.number(entry.rank)}</span>
       <span className={styles.rankText}><span>{t(`records.boards.${entry.board}`)}</span><small>{t("profile.rankOf", { total: entry.total })}</small></span>
       <b>{entry.board === "itemLevel" ? format.number(entry.value, { maximumFractionDigits: 1 }) : format.number(entry.value)}</b>
     </Link>

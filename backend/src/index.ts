@@ -77,7 +77,6 @@ import foreverLevel60Worker from "./features/forever/forever-level60.worker";
 import foreverBlizzardWorker from "./features/forever/forever-blizzard.worker";
 import guildLanguageWorker from "./features/forever/forever-guild-language.worker";
 import namegameWorker from "./features/forever/forever-namegame.worker";
-import { startForeverLeaderboard, stopForeverLeaderboard } from "./features/forever/forever-leaderboard";
 import { startForeverPageCaches, stopForeverPageCaches } from "./features/forever/forever-cache-warmer";
 
 // ============================================================================
@@ -592,7 +591,7 @@ const startServer = async () => {
     void apiCrawlerClassifier.refresh();
     crawlerRefresh = setInterval(() => void apiCrawlerClassifier.refresh(), 60 * 60_000).unref();
     await initializeForever();
-    if (isApiProcess) startForeverPageCaches();
+    if (isWorkerProcess) startForeverPageCaches();
     completeStartupTask("Connect to MongoDB");
 
     setStartupTask("Initialize Pickem streak rules");
@@ -646,7 +645,6 @@ const startServer = async () => {
     }
 
     if (isApiProcess) {
-      startForeverLeaderboard();
       httpServers.push(app.listen(PORT, () => {
         logger.info(`[Startup] Server running on port ${PORT}`);
         logger.info(`[Startup] API available at http://localhost:${PORT}/api`);
@@ -734,7 +732,7 @@ async function shutdown(): Promise<void> {
   clearInterval(crawlerRefresh);
   ingestionLeases.beginShutdown();
   for (const server of httpServers) server.close();
-  await Promise.all([stopForeverLeaderboard(), stopForeverPageCaches()]);
+  await stopForeverPageCaches();
   logger.info("Shutting down; draining active ingestion...");
   if (isWorkerProcess) {
     await Promise.all([foreverWorker.stop(), foreverTwitchWorker.stop(), foreverLevel60Worker.stop(), foreverBlizzardWorker.stop(), guildLanguageWorker.stop(), namegameWorker.stop()]);

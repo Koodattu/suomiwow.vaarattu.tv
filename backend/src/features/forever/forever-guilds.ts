@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { ForeverCharacter, ForeverGuild } from "./forever.models";
 import { confirmedGuildRuleset } from "./forever-guild-ruleset";
-import { visibleForeverCharacters } from "./forever-visibility";
+import { foreverVisibility } from "./forever-visibility";
 import { armoryUrl, normalizeSlug } from "./forever-armory";
 import { ForeverError } from "./forever-errors";
 import { ForeverSnapshotCache } from "./forever-snapshot";
@@ -82,10 +82,11 @@ export async function publicGuildDetail(id: Types.ObjectId | string) {
   }
   const guild = await ForeverGuild.findOne({ ...publicGuildFilter, ...identity }).select(guildFields).lean<Guild | null>();
   if (!guild) throw new ForeverError("not_found", 404);
-  const characters = await ForeverCharacter.find({
-    ...await visibleForeverCharacters(), status: "tracked", region: guild.region,
-    slug: { $in: guild.roster.map(member => member.slug) },
-  }).select(`${characterFields} avatarUrl`).lean();
+  const members = await ForeverCharacter.find({
+    status: "tracked", region: guild.region, slug: { $in: guild.roster.map(member => member.slug) },
+  }).select(`${characterFields} avatarUrl source independentlyTracked`).lean();
+  const visibility = await foreverVisibility(members);
+  const characters = members.filter(visibility.includes).map(({ source: _source, independentlyTracked: _independent, ...member }) => member);
   const tracked = new Map(characters.map(character => [character.slug, character]));
   const current = guild.roster.filter(member => !member.isOutdated);
   const classes = new Map<string, number>();

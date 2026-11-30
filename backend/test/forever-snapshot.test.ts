@@ -13,8 +13,10 @@ import { deferred, mockSnapshotStorage } from "./helpers/snapshot-cache";
 import { ForeverCharacterDetail, ForeverItem } from "../src/features/forever/forever-details.models";
 import { foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecordsCache } from "../src/features/forever/forever-records";
+import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderboard";
 
 let revision = 0, namegameRevision = 0;
+const settle = async () => { for (let i = 0; i < 10; i++) await nextTurn(); };
 function setup(t: TestContext) {
   revision = 0;
   namegameRevision = 0;
@@ -32,6 +34,7 @@ test("startup prepares all three public pages and refreshes them through an idle
   // Raids and records refresh on a five-minute cycle; their cadence has its own test below.
   t.mock.method(foreverRaidsCache, "start", () => {});
   t.mock.method(foreverRecordsCache, "start", () => {});
+  t.mock.method(foreverLeaderboardCache, "start", () => {}); // Same cache class, on a 30-second cycle.
   t.after(stopForeverPageCaches);
   let reads = 0, version = 1;
   const query = (rows: unknown[]) => ({
@@ -96,6 +99,8 @@ test("unchanged Name Game warming reuses the ranked population and observes scor
   revision++;
   assert.equal(await cache.get(), 3);
   t.mock.timers.tick(61_000);
+  assert.equal(await cache.get(), 3, "the reader is not held up by the refresh");
+  await settle();
   assert.equal(await cache.get(), 4, "hard expiry reconciles even out-of-band changes");
 });
 
@@ -190,14 +195,19 @@ test("moderation during an older build cannot republish into the new public view
   assert.equal(builds, 2);
 });
 
-test("expired snapshots wait for fresh data instead of retaining obsolete data indefinitely", async t => {
+test("readers get the last snapshot while it refreshes, but wait once it is outdated instead of retaining it indefinitely", async t => {
   setup(t);
   let builds = 0;
   const cache = new ForeverSnapshotCache("forever:test:v1", async () => ++builds);
   t.after(() => cache.stop());
   assert.equal(await cache.get(), 1);
   t.mock.timers.tick(60_001);
-  assert.equal(await cache.get(), 2);
+  assert.equal(await cache.get(), 1, "an expired snapshot is served while the refresh runs");
+  await settle();
+  assert.equal(await cache.get(), 2, "the refresh reaches the next reader");
+  t.mock.timers.tick(120_001);
+  assert.equal(await cache.get(), 3, "a snapshot past twice its lifetime is not served");
+  assert.equal(builds, 3);
 });
 
 test("a page with a five-minute freshness refreshes ahead of its own expiry, not every half minute", async t => {

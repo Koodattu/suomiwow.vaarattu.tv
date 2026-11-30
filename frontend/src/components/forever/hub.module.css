@@ -62,7 +62,7 @@
 .people a { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 8px; transition: background .15s; }
 .people a:hover { background: var(--row-hover); }
 .personText { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.people strong { overflow-wrap: anywhere; transition: filter .15s; }
+.people strong { overflow-wrap: anywhere; }
 .people a:hover strong { filter: brightness(1.2); }
 .people small { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .people b { color: #f2d498; font: 400 20px Georgia, serif; font-variant-numeric: tabular-nums; }
@@ -90,3 +90,5 @@
 @media (max-width: 360px) {
   .shortcuts { grid-template-columns: 1fr; }
 }
+/* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
+.more:hover, .more:hover svg, .suggestToggle:hover, .raids a:hover, .shortcuts a:hover, .shortcuts a:hover .cardTitle strong, .shortcuts a:hover .cardTitle > svg, .people a:hover { transition-duration: 0s; }

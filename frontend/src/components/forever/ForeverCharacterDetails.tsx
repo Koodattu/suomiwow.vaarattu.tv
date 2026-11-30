@@ -2,15 +2,21 @@
 
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/context/AuthContext";
 import { foreverApi, foreverHistory, formatForeverDate, type ForeverCharacter } from "@/lib/forever-api";
+import { foreverCharacterPreview } from "@/lib/forever-character-preview";
 import { classColor, ForeverDate, ForeverErrorMessage } from "./ForeverShared";
 import styles from "./forever.module.css";
 
+/** While the profile loads, the page shows what the list the visitor came from already knew. */
 export function useForeverCharacter(identity: string) {
-  return useQuery({ queryKey: ["forever", "character", identity], queryFn: () => foreverApi<ForeverCharacter>(`forever/characters/${encodeURIComponent(identity)}`), staleTime: 60_000, refetchInterval: 60_000 });
+  const client = useQueryClient();
+  return useQuery({ queryKey: ["forever", "character", identity], queryFn: () => foreverApi<ForeverCharacter>(`forever/characters/${encodeURIComponent(identity)}`), staleTime: 60_000, refetchInterval: 60_000,
+    // Public lists only: the analytics dataset holds no character rows, and admin lists include untracked characters.
+    placeholderData: () => foreverCharacterPreview(client.getQueriesData({ queryKey: ["forever"] })
+      .filter(([key]) => !["character", "analytics", "admin"].includes(String(key[1]))).map(([, data]) => data), identity) });
 }
 
 function ProgressChart({ character, points }: { character: ForeverCharacter; points: ReturnType<typeof foreverHistory> }) {

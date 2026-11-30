@@ -18,7 +18,7 @@
 .medal { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #1a1408; font: 700 13px Arial, sans-serif;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--medal) 40%, #fff), var(--medal) 70%); box-shadow: 0 2px 6px #0008; }
 .text { display: grid; gap: 2px; min-width: 0; }
-.text strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; transition: filter .15s; }
+.text strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .text small { overflow: hidden; color: #aaa898; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .value { display: grid; justify-items: end; gap: 1px; }
 .value b { color: #f2d498; font: 400 24px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
@@ -30,3 +30,5 @@
   .medal { position: absolute; top: 8px; left: 8px; z-index: 1; width: 22px; height: 22px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .podium a, .text strong { transition: none; } .podium a:hover { transform: none; } }
+/* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
+.podium a:hover { transition-duration: 0s; }
