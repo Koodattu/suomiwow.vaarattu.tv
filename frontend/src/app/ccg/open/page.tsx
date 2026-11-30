@@ -42,9 +42,12 @@ const CcgPackSetPicker = dynamic(() => import("@/components/ccg/CcgPackSetPicker
 
 type RevealPhase = "idle" | "holding" | "tearing" | "dealing" | "ready";
 type PackSelection = { type?: "supporter"; setId?: string; setIds?: string[] };
-type PackRequest = PackSelection & { idempotencyKey: string; count: number };
+// exitMs: how long the result waits, counted from the request start, before it replaces the cards on screen.
+type PackRequest = PackSelection & { idempotencyKey: string; count: number; exitMs: number };
 
 const MULTI_PACK_COUNT = 5;
+// Lets the previous cards finish floating away (revealStageCycling) before the next pack replaces them.
+const PACK_EXIT_MS = 470;
 const MULTI_FAN_DEAL_STAGGER_MS = 32;
 const MULTI_REVEAL_STAGGER_MS = 45;
 // Each cascading card plays its own flip sound, scaled down so 25 of them stay pleasant.
@@ -574,6 +577,7 @@ export default function CcgOpenPage() {
 
   const mutation = useMutation({
     mutationFn: async (request: PackRequest) => {
+      const showAfter = performance.now() + request.exitMs;
       packRequestStartedAtRef.current = request.count > 1 ? performance.now() : null;
       const packRequest = { idempotencyKey: request.idempotencyKey, type: request.type, setId: request.setId, setIds: request.setIds };
       let openings: CcgOpening[];
@@ -585,6 +589,8 @@ export default function CcgOpenPage() {
       } else {
         openings = [await api.openCcgPack(packRequest)];
       }
+      const exitRemainingMs = showAfter - performance.now();
+      if (exitRemainingMs > 0) await new Promise((resolve) => window.setTimeout(resolve, exitRemainingMs));
       for (const opened of openings) queryClient.setQueryData(queryKeys.ccg.opening(opened.id), opened);
       const result = combineCcgOpenings(openings);
       const url = new URL(window.location.href);
@@ -640,10 +646,10 @@ export default function CcgOpenPage() {
     },
   });
 
-  const submitPackOpening = (selection: PackSelection, packCount = 1): boolean => {
+  const submitPackOpening = (selection: PackSelection, packCount = 1, exitMs = 0): boolean => {
     if (packRequestPendingRef.current) return false;
     packRequestPendingRef.current = true;
-    const request: PackRequest = { ...selection, idempotencyKey: makeIdempotencyKey(), count: packCount };
+    const request: PackRequest = { ...selection, idempotencyKey: makeIdempotencyKey(), count: packCount, exitMs };
     mutation.mutate(request);
     return true;
   };
@@ -1175,7 +1181,9 @@ export default function CcgOpenPage() {
       return;
     }
     const selection: PackSelection = opening.selection.type === "supporter" ? { type: "supporter" } : opening.selection.type === "raid" ? { setId: opening.selection.setId } : { setIds: opening.selection.setIds };
-    if (!submitPackOpening(selection, multiPackActive ? MULTI_PACK_COUNT : 1)) {
+    // A pending batch replaces the cards with its sealed packs at once, so only single packs wait for the exit.
+    const exitMs = multiPackActive || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : PACK_EXIT_MS;
+    if (!submitPackOpening(selection, multiPackActive ? MULTI_PACK_COUNT : 1, exitMs)) {
       skipNextDesktopCardAutofocusRef.current = false;
       return;
     }
