@@ -106,7 +106,7 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .ranks b { color: #f2d498; font: 400 17px Georgia, serif; font-variant-numeric: tabular-nums; }
 
 /* Raids */
-.raidCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.raidCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); align-items: start; gap: 12px; }
 .raidCard { --banner: #2a3a2e; overflow: hidden; border-radius: 10px; background: var(--tile-inner); }
 .raidCard[data-raid="barrow-deeps"] { --banner: #1f4a57; }
 .raidCard[data-raid="hyjal-summit"] { --banner: #2f5a2c; }

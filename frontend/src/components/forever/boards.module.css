@@ -5,16 +5,18 @@
 
 /* Board tabs */
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.tabs a { min-height: 36px; padding: 8px 12px; border: 1px solid #4c4a3b; border-radius: 3px; background: #191d17; color: #c9c4b6; font: 600 13px/1.3 Arial, sans-serif; white-space: nowrap; transition: border-color .15s, color .15s, background .15s; }
-.tabs a:hover { border-color: #8d7545; color: #ffe4aa; background: #211f17; }
-.tabs a[aria-current="page"] { border-color: #d7b875; background: linear-gradient(#4a3b22, #352a18); color: #ffe4aa; box-shadow: 0 0 12px #d7b87526; }
+.tabs a { min-height: 36px; padding: 8px 12px; border-radius: 8px; background: var(--surface); color: #c9c4b6; font: 600 13px/1.3 Arial, sans-serif; white-space: nowrap; transition: color .15s, background .15s; }
+.tabs a:hover { color: #ffe4aa; background: #ffffff12; }
+.tabs a[aria-current="page"] { background: linear-gradient(#4a3b22, #352a18); color: #ffe4aa; }
 
 /* Leaderboard rows */
 .rows { min-width: 0; }
-.row { --class-color: #d5cbb5; display: grid; grid-template-columns: 52px minmax(0, 2fr) minmax(0, 1.4fr) 200px; align-items: center; gap: 14px; padding: 9px 16px;
-  border-bottom: 1px solid #ffffff09; box-shadow: inset 3px 0 var(--class-color); transition: background .15s; }
-.row:hover { background: #ddbd6c0d; }
-.row[data-medal] { background: linear-gradient(90deg, #d7b87512, transparent 45%); }
+.row { display: grid; grid-template-columns: 52px minmax(0, 2fr) minmax(0, 1.4fr) 200px; align-items: center; gap: 14px; padding: 8px 16px;
+  border-bottom: 1px solid var(--row-line); transition: background .15s; }
+.row:not(.rowHeadings):hover { background: var(--row-hover); }
+/* Column headings share the leaderboard tables' look. */
+.rowHeadings { padding-block: 9px; color: #aaa898; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; }
+.valueHeading { text-align: right; }
 .rank { color: #aaa898; font-variant-numeric: tabular-nums; text-align: right; }
 .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .who a { font-weight: 600; overflow-wrap: anywhere; transition: filter .15s; }
@@ -24,7 +26,7 @@
 .guildCell a { color: #ecd5a1; font-weight: 600; transition: color .15s; }
 .guildCell a:hover { color: #fff0cd; }
 .guildCell small { display: block; color: #aaa898; font-size: 11px; }
-.value { color: #f2d498; font: 400 22px/1.2 Georgia, serif; font-variant-numeric: tabular-nums; text-align: right; }
+.value { color: #f2d498; font: 400 20px/1.2 Georgia, serif; font-variant-numeric: tabular-nums; text-align: right; }
 .value small { display: block; color: #aaa898; font: 11px Arial, sans-serif; }
 
 /* Medals */
@@ -39,11 +41,12 @@
 .guildName:hover { color: #fff0cd; }
 
 /* Raid picker: one tab per raid, like an in-game raid browser. */
-.raidTabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-bottom: 16px; }
-.raidTabs a { --banner: #2a3a2e; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px; border: 1px solid #494338; border-radius: 4px;
-  background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--banner) 70%, transparent), transparent 75%), #141613; transition: border-color .15s, box-shadow .15s, background .15s; }
-.raidTabs a:hover { border-color: #8d7545; }
-.raidTabs a[aria-current="page"] { border-color: #d7b875; box-shadow: 0 0 0 1px #d7b87555, 0 0 18px #d7b87526; }
+.raidTabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-bottom: 12px; }
+.raidTabs a { --banner: #2a3a2e; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px; border-radius: 12px; opacity: .72;
+  background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--banner) 70%, transparent), transparent 75%), var(--surface); transition: opacity .15s, background-color .15s; }
+.raidTabs a:hover { opacity: 1; background-color: #ffffff12; }
+/* The open raid is the lit one; the others are dimmed. */
+.raidTabs a[aria-current="page"] { opacity: 1; background-color: #ffffff14; box-shadow: inset 0 -2px #d7b875; }
 .raidTabText { display: grid; gap: 3px; min-width: 0; }
 .raidTabText strong { color: #f1d49a; font: 400 19px/1.15 "Forever Display", Georgia, serif; overflow-wrap: anywhere; }
 .raidTabText small { color: #c0bba9; font-size: 12px; overflow-wrap: anywhere; }
@@ -53,28 +56,28 @@
 :is(.raidTabs a, .raidView)[data-raid="onyxias-lair"] { --banner: #6a2a1b; }
 
 /* Selected raid */
-.raidView { --banner: #2a3a2e; overflow: hidden; border: 1px solid #5c5039; border-radius: 4px; background: #121512; box-shadow: 0 10px 30px #0006, inset 0 1px #cdb47b22; }
-.raidHero { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 20px; min-height: 128px; padding: 22px; border-bottom: 1px solid #5c503999;
-  background: linear-gradient(0deg, #121512 0%, transparent 75%), radial-gradient(ellipse at 12% 0%, var(--banner) 0%, transparent 70%), linear-gradient(120deg, #1c1f19, #121512); }
+.raidView { --banner: #2a3a2e; overflow: hidden; border-radius: 12px; background: var(--surface); }
+.raidHero { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; padding: 16px 22px;
+  background: radial-gradient(ellipse at 12% 0%, var(--banner) 0%, transparent 70%); }
 .raidHeroText { flex: 1 1 260px; min-width: 0; }
-.raidHero h2 { font: 400 clamp(28px, 3.4vw, 42px)/1.05 "Forever Display", Georgia, serif; color: #f1d49a; text-shadow: 0 2px 8px #000; }
+.raidHero h2 { font: 400 clamp(26px, 3vw, 36px)/1.05 "Forever Display", Georgia, serif; color: #f1d49a; text-shadow: 0 2px 8px #000; }
 .raidMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; color: #d2cbb9; font-size: 13px; }
 .status { display: inline-block; padding: 3px 8px; border: 1px solid #8d7545; border-radius: 3px; background: #40331e99; color: #ffe4aa; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .firstClear { display: grid; justify-items: end; gap: 4px; font-size: 13px; }
 .firstClear > span:first-child { color: #d7b875; font: 600 11px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .raidColumns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-.raidColumns > section { min-width: 0; padding: 16px 22px 18px; }
-.raidColumns > section + section { border-left: 1px solid #ffffff0d; }
+.raidColumns { gap: 12px; padding: 0 12px 12px; }
+.raidColumns > section { min-width: 0; padding: 12px 14px 14px; border-radius: 10px; background: #0000002e; }
 .columnHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #d7b875; font: 600 11px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .columnHeading small { color: #aaa898; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
-.raidFeed { padding: 16px 22px 20px; border-top: 1px solid #ffffff0d; }
+.raidFeed { padding: 4px 26px 18px; }
 .emptyBoard { display: grid; justify-items: start; gap: 10px; padding: 18px 0; color: #c0bba9; font-size: 14px; }
 
-.standings li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #ffffff0b; }
+.standings li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--row-line); }
 .standings li[data-cleared] .pipRow i[data-on] { background: linear-gradient(#ffd27a, #e08a2a); }
 .standingGuild { display: grid; gap: 2px; min-width: 0; }
 .standingGuild small { color: #aaa898; font-size: 11px; padding-left: 38px; }
-.bossList li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid #ffffff0b; font-size: 14px; }
+.bossList li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid var(--row-line); font-size: 14px; }
 .bossNo { color: #8f8a78; font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
 .bossName { color: #d9d3c2; overflow-wrap: anywhere; }
 .bossList li[data-killed] .bossName { color: #f1e5c9; font-weight: 600; }
@@ -92,9 +95,9 @@
 .pips[data-compact] b { font-size: 14px; }
 
 /* Kill feed */
-.feed { display: grid; gap: 6px; }
-.kill { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 14px; padding: 10px 14px; border-left: 2px solid #d7b875; background: linear-gradient(110deg, #2a281d, #1a211b); }
-.kill[data-clear] { border-left-color: #ffb35c; background: linear-gradient(110deg, #3a2d1a, #1f251c); }
+.feed { display: grid; gap: 4px; }
+.kill { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 14px; padding: 9px 14px; border-radius: 10px; background: #0000002e; }
+.kill[data-clear] { background: linear-gradient(110deg, #ffb35c1f, #0000002e 60%); }
 .kill time { color: #c0bba9; font-size: 12px; font-variant-numeric: tabular-nums; }
 .killTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .killTitle strong { color: #f1e5c9; font: 400 16px Georgia, serif; }
@@ -112,17 +115,18 @@
 
 @media (max-width: 900px) {
   .raidColumns { grid-template-columns: 1fr; }
-  .raidColumns > section + section { border-left: 0; border-top: 1px solid #ffffff0d; }
   .firstClear { justify-items: start; }
 }
 @media (max-width: 700px) {
   .tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
-  .raidHero { padding: 16px 14px; min-height: 96px; }
-  .raidColumns > section, .raidFeed { padding: 12px 14px; }
+  .raidHero { padding: 14px; }
+  .raidColumns { padding: 0 8px 8px; gap: 8px; }
+  .raidColumns > section { padding: 12px; }
+  .raidFeed { padding: 4px 14px 14px; }
   .bossList li { grid-template-columns: 22px minmax(0, 1fr); }
   .bossList li > :last-child { grid-column: 2; justify-content: flex-start; text-align: left; }
   .row { grid-template-columns: 34px minmax(0, 1fr) minmax(64px, auto); gap: 10px; padding: 9px 10px; }
-  .guildCell { display: none; }
+  .guildCell, .rowHeadings > :nth-child(3) { display: none; }
   .value { font-size: 18px; }
   .kill { grid-template-columns: 1fr; }
   .participants { grid-column: 1; }

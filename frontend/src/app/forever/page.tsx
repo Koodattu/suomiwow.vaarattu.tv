@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { FiArrowRight, FiAward, FiBarChart2, FiFlag, FiShield, FiSmile, FiUsers } from "react-icons/fi";
+import { FiArrowRight, FiBarChart2, FiShield, FiSmile, FiUser, FiUsers } from "react-icons/fi";
 import { foreverApi, foreverCharacterPath, type ForeverPublicGuildRef, type ForeverSpec } from "@/lib/forever-api";
 import { classColor, ForeverDate, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
@@ -15,17 +15,17 @@ import world from "@/components/forever/forever.module.css";
 
 type Hub = {
   generatedAt: string; characters: number; guilds: number; levelsGained24h: number; featuredName: string | null;
-  topItemLevel: { name: string; value: number } | null; latestRaidKill: { boss: string; guild: string | null; at: string } | null;
+  latestRaidKill: { boss: string; guild: string | null; at: string } | null;
   milestones: { name: string; slug: string; className?: string; avatarUrl?: string | null; observedAt: string }[];
   topGeared: { name: string; slug: string; className: string | null; avatarUrl: string | null; spec: ForeverSpec | null; guild: { name: string; slug: string } | null; itemLevel: number }[];
   raids: { key: string; instance: string; icon: string | null; size: number | null; opensAt: string | null; bossCount: number;
     leader: { guild: ForeverPublicGuildRef; killed: number; clearedAt: string | null } | null }[];
 };
+// Same order as the section navigation.
 const destinations = [
-  { to: "characters", title: "title", description: "hubDescription", icon: FiFlag, field: "characters", unit: "hub.trackedUnit" },
-  { to: "characters?board=itemLevel", title: "records.title", description: "hub.recordsDescription", icon: FiAward, field: null, unit: null },
-  { to: "raids", title: "raids.title", description: "hub.raidsDescription", icon: FiShield, field: null, unit: null },
+  { to: "characters", title: "charactersPage", description: "hub.charactersDescription", icon: FiUser, field: "characters", unit: "hub.trackedUnit" },
   { to: "guilds", title: "guilds.title", description: "guilds.description", icon: FiUsers, field: "guilds", unit: "hub.guildUnit" },
+  { to: "raids", title: "raids.title", description: "hub.raidsDescription", icon: FiShield, field: null, unit: null },
   { to: "analytics", title: "analytics.title", description: "analytics.hubDescription", icon: FiBarChart2, field: "levelsGained24h", unit: "hub.levelsUnit" },
   { to: "namegame", title: "namegame.title", description: "namegame.description", icon: FiSmile, field: null, unit: null },
 ] as const;
@@ -83,9 +83,6 @@ export default function ForeverHub() {
           <p>{t(description)}</p>
           <div className={styles.metric}>{field && unit
             ? <><strong>{data ? format.number(data[field]) : "—"}</strong><span>{t(unit, { count: data?.[field] ?? 0 })}</span></>
-            : title === "records.title" ? data?.topItemLevel
-              ? <><span>{t("hub.topItemLevelLabel")}</span><strong className={styles.metricName}>{data.topItemLevel.name} · {format.number(data.topItemLevel.value, { maximumFractionDigits: 1 })}</strong></>
-              : <span>{t("hub.recordsSoon")}</span>
             : to === "raids" ? data?.latestRaidKill
               ? <><span>{t("hub.latestKillLabel")}</span><strong className={styles.metricName}>{data.latestRaidKill.boss}{data.latestRaidKill.guild ? ` · ${data.latestRaidKill.guild}` : ""}</strong></>
               : <span>{t("hub.raidsSoon")}</span>

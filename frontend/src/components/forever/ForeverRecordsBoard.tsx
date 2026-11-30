@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
@@ -10,6 +10,7 @@ import { classColor, ForeverErrorMessage, Portrait } from "@/components/forever/
 import { SpecIcon } from "@/components/forever/ForeverIcons";
 import ForeverPodium from "@/components/forever/ForeverPodium";
 import { guildPath } from "@/components/forever/ForeverRaidParts";
+import { getRankColor } from "@/lib/utils";
 import { foreverApi, foreverCharacterPath, foreverRecordBoards, type ForeverRecordBoard, type ForeverRecordsPage } from "@/lib/forever-api";
 import world from "@/components/forever/forever.module.css";
 import guildStyles from "@/components/forever/guilds.module.css";
@@ -82,16 +83,19 @@ export default function ForeverRecordsBoard() {
       {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
       {data && <div aria-busy={query.isPlaceholderData || undefined} className={styles.results}>
         <div className={guildStyles.resultCount} role="status">{t("records.count", { count: data.total, total: data.ranked })}</div>
-        {data.rows.length ? <ol className={styles.rows}>{data.rows.map(row => <li key={row.id} className={styles.row}
-          data-medal={row.rank <= 3 ? row.rank : undefined} style={{ "--class-color": classColor(row.className ?? undefined) } as CSSProperties}>
-          <span className={styles.rank} data-medal={row.rank <= 3 ? row.rank : undefined}>{row.rank}</span>
+        {data.rows.length ? <>
+        <div className={`${styles.row} ${styles.rowHeadings}`} aria-hidden="true">
+          <span className={styles.rank}>{t("rank")}</span><span>{t("character")}</span><span>{t("guild")}</span><span className={styles.valueHeading}>{t(`records.boards.${board}`)}</span>
+        </div>
+        <ol className={styles.rows}>{data.rows.map(row => <li key={row.id} className={styles.row}>
+          <span className={styles.rank} style={getRankColor(row.rank, data.ranked)}>{row.rank}</span>
           <div className={styles.who}><Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />
             <div><Link href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })} style={{ color: classColor(row.className ?? undefined) }}>{row.name}</Link>
               <small><SpecIcon spec={row.spec} size={14} />{[row.spec?.name, row.className].filter(Boolean).join(" ")} · {t("levelValue", { level: row.level ?? "—" })}</small></div></div>
           <div className={styles.guildCell}>{row.guild ? <Link href={guildPath(row.guild)}>‹{row.guild.name}›</Link> : "—"}<small>{row.ruleset}</small></div>
           <div className={styles.value}>{value(row.values[board] ?? 0)}
             {board === "itemLevel" && row.itemLevelUnknown ? <small>{t("profile.itemLevelPartial", { count: row.itemLevelUnknown })}</small> : null}</div>
-        </li>)}</ol> : <p className={world.empty}>{t(filtered ? "records.noMatches" : "records.empty")}</p>}
+        </li>)}</ol></> : <p className={world.empty}>{t(filtered ? "records.noMatches" : "records.empty")}</p>}
         {pages > 1 && <div className={world.boardFoot}><span /><nav className={world.pagination} aria-label={t("records.pages")}>
           <button className={world.button} disabled={data.page <= 1} onClick={() => router.replace(href({ page: data.page - 1 }), { scroll: false })}>{t("previous")}</button>
           <span>{t("page", { page: data.page })} / {pages}</span>

@@ -185,14 +185,15 @@ export function ProfileRaids({ profile }: { profile: ForeverProfile }) {
           ? <RaidOpens opensAt={raid.opensAt} />
           : <RaidPips killed={raid.bosses.map(boss => boss.killed)} total={raid.bosses.length} />}
       </header>
-      <ol>{raid.bosses.map(boss => <li key={boss.name} data-killed={boss.killed || undefined}>
+      {/* Bosses are listed once the character has a kill there; the pips already say 0/N. */}
+      {entered && <ol>{raid.bosses.map(boss => <li key={boss.name} data-killed={boss.killed || undefined}>
         <span aria-hidden="true">{boss.killed ? "✓" : "·"}</span>
         <span>{boss.name}{boss.count > 1 ? <small> ×{boss.count}</small> : null}</span>
         <span>{boss.firstKillAt ? <ForeverDate value={boss.firstKillAt} compact />
           : boss.seenAt ? <KillTime at={boss.seenAt} approximate after={boss.seenAfter} compact />
           : boss.beforeTracking ? <span className={styles.muted}>{t("profile.beforeTracking")}</span>
-          : entered ? <span className={styles.muted}>{t("profile.notKilledShort")}</span> : null}</span>
-      </li>)}</ol>
+          : <span className={styles.muted}>{t("profile.notKilledShort")}</span>}</span>
+      </li>)}</ol>}
     </section>; })}</div>
     {other.length > 0 && <><h4 className={styles.subheading}>{t("profile.otherRaids")}</h4><KillTable rows={other} /></>}
   </>;
