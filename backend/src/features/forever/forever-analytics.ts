@@ -134,6 +134,13 @@ export const foreverAnalyticsCache = new ForeverSnapshotCache("forever:analytics
     milestones: latestLevel60s(characters, now) };
 });
 
+/** Today's figures; small, so the page can show them before the timeline arrives. */
 export async function foreverAnalytics() {
-  return (await foreverAnalyticsCache.get()).analytics;
+  const { timeline: _timeline, ...analytics } = (await foreverAnalyticsCache.get()).analytics;
+  return analytics;
+}
+
+/** Every day's count buckets for the date and level sliders: by far the largest Forever response, fetched separately. */
+export async function foreverAnalyticsTimeline() {
+  return (await foreverAnalyticsCache.get()).analytics.timeline;
 }

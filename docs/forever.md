@@ -269,15 +269,16 @@ day and ends at the selected date. Levels 1–9 and 60 always count toward both 
 active and observed totals. At levels 10–59, a first sighting or level gain in the
 preceding 24 hours counts as active.
 
-The response includes sparse daily buckets keyed by level and a shared
+`GET /api/forever/analytics/timeline` returns sparse daily buckets keyed by level and a shared
 race/class/faction/ruleset dictionary. Each bucket stores count, active/new counts,
 observed gains and history coverage, with no character identities or raw histories.
 A single sweep through sorted histories builds every day; the 60-second shared
 snapshot and background warmer prepare that work before viewers arrive. Both controls
 fold cached buckets locally without requests or database aggregation per slider
-movement. The browser checks the dataset at most every 30 seconds and schedules
-the next check by its generation time, avoiding an extra minute of client staleness
-on top of the API cache. No 60-fold set of
+movement. Today's summary is a few kilobytes and renders first; the timeline
+(several hundred kilobytes compressed, growing by a day at a time) loads separately and
+brings the sliders. The browser checks the summary at most every 30 seconds, scheduled
+by its generation time, and the timeline every five minutes. No 60-fold set of
 precomputed minimum-level variants or separate historical snapshot collection is needed.
 The selected view's activity series uses daily samples; the legacy top-level API
 activity remains sampled every six hours. A level cutoff shows the population at

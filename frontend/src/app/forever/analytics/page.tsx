@@ -3,14 +3,14 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { foreverApi, type ForeverAnalytics } from "@/lib/forever-api";
+import { foreverApi, type ForeverAnalytics, type ForeverAnalyticsTimeline } from "@/lib/forever-api";
 import ForeverHeader from "@/components/forever/ForeverHeader";
 import ForeverAnalyticsCharts from "@/components/forever/ForeverAnalyticsCharts";
 import ForeverPopulation from "@/components/forever/ForeverPopulation";
 import ForeverAnalyticsControls, { analyticsDate } from "@/components/forever/ForeverAnalyticsControls";
 import { foreverDistributionMaximum, selectForeverAnalytics } from "@/lib/forever-analytics";
 import { foreverLevelingRefetchInterval } from "@/lib/forever-leveling-query";
-import { ForeverErrorMessage, ForeverUpdated } from "@/components/forever/ForeverShared";
+import { ForeverErrorMessage, ForeverUpdated, Skeleton } from "@/components/forever/ForeverShared";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/analytics.module.css";
 
@@ -22,7 +22,12 @@ export default function ForeverAnalyticsPage() {
   const [minimum, setMinimum] = useState(1);
   const query = useQuery({ queryKey: ["forever", "analytics"], queryFn: () => foreverApi<ForeverAnalytics>("forever/analytics"),
     staleTime: 15_000, refetchInterval: query => foreverLevelingRefetchInterval(query.state.data) });
-  const timeline = query.data?.timeline;
+  // Today's figures render from the small summary; the day-by-day buckets behind both sliders arrive after,
+  // and refresh less often because each copy is several hundred kilobytes.
+  const timelineQuery = useQuery({ queryKey: ["forever", "analytics", "timeline"],
+    queryFn: ({ signal }) => foreverApi<ForeverAnalyticsTimeline>("forever/analytics/timeline", "GET", undefined, signal),
+    staleTime: 60_000, refetchInterval: 5 * 60_000 });
+  const timeline = timelineQuery.data;
   const distributionMaximum = useMemo(() => foreverDistributionMaximum(query.data?.levels || [], timeline), [query.data, timeline]);
   const last = (timeline?.days.length || 1) - 1;
   const index = selectedDate && timeline ? Math.max(0, timeline.days.findIndex(day => day.date === selectedDate)) : last;
@@ -45,7 +50,10 @@ export default function ForeverAnalyticsPage() {
       </dl>
       {data.total > 0 && <ForeverPopulation statistics={data.statistics} total={data.total} loading={false} layout="analytics" />}
       <ForeverAnalyticsCharts data={data} distribution={population?.levels} distributionMaximum={distributionMaximum} minimumLevel={minimum}
-        controls={timeline && <ForeverAnalyticsControls timeline={timeline} index={index} minimum={minimum} onDate={setSelectedDate} onMinimum={setMinimum} />} />
+        controls={timeline ? <ForeverAnalyticsControls timeline={timeline} index={index} minimum={minimum} onDate={setSelectedDate} onMinimum={setMinimum} />
+          : timelineQuery.isPending && <div className={styles.controls} aria-hidden="true">{[0, 1].map(key => <div key={key} className={styles.control}>
+            <span className={styles.controlLabel}><Skeleton width="7em" /></span><Skeleton />
+          </div>)}</div>} />
     </>}
   </div></div>;
 }

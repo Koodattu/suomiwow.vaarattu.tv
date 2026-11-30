@@ -153,7 +153,6 @@ export interface ForeverBoard {
   page: number; pageSize: number; worker: ForeverWorker | null; enabled: boolean;
 }
 export interface ForeverAnalytics {
-  timeline?: ForeverAnalyticsTimeline;
   generatedAt: string; total: number; historyCharacters: number; averageLevel: number | null; medianLevel: number | null;
   atMaxLevel: number; active24h: number; coverageStart: string | null;
   new24h: number; levelsGained24h: number; statistics: ForeverStatistics;
