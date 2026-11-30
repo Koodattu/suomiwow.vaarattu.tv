@@ -34,7 +34,7 @@ function boot(t: TestContext, mode: "api" | "both", failWarmup = false) {
   let listeningWhenWarmupStarted = false;
   let warmupRuns = 0;
   let analyticsInitialized = false;
-  const foreverIndexSync: boolean[] = [];
+  const foreverMaintenance: boolean[] = [];
   const noop = async () => {};
   const middleware: RequestHandler = (_req, _res, next) => next();
   const expressFactory = Object.assign(() => {
@@ -87,7 +87,7 @@ function boot(t: TestContext, mode: "api" | "both", failWarmup = false) {
     "./middleware/analytics.middleware": { analyticsMiddleware: middleware, flushAnalytics: noop },
     "./routes/frontend-api": { frontendApiRouter: () => express.Router() },
     "./services/site-analytics.service": { async initializeSiteAnalytics() { analyticsInitialized = true; } },
-    "./features/forever/forever.worker": { initializeForever: async (options?: { syncIndexes?: boolean }) => { foreverIndexSync.push(options?.syncIndexes === true); }, start() {}, stop() {} },
+    "./features/forever/forever.worker": { initializeForever: async (options?: { maintenance?: boolean }) => { foreverMaintenance.push(options?.maintenance !== false); }, start() {}, stop() {} },
     "./features/forever/forever-level60.worker": { start() {}, stop() {} },
     "./features/forever/forever-blizzard.worker": { start() {}, stop() {} },
     "./features/forever/forever-namegame.worker": { start() {}, stop() {} },
@@ -159,7 +159,7 @@ function boot(t: TestContext, mode: "api" | "both", failWarmup = false) {
   });
   return {
     startup, warmup, warmupStarted, warmupFinished, backgroundFinished, errors,
-    drain, drainStarted, exited, lifecycle, foreverIndexSync,
+    drain, drainStarted, exited, lifecycle, foreverMaintenance,
     signal(name: string) { signalled = true; signals.get(name)!(); },
     get warmupRuns() { return warmupRuns; },
     get listeningWhenWarmupStarted() { return listeningWhenWarmupStarted; },
@@ -189,8 +189,8 @@ for (const mode of ["api", "both"] as const) {
     const completed = await fetch(`${server.url}/health/startup`).then((response) => response.json()) as { completedTasks: string[] };
     assert.ok(completed.completedTasks.includes("Warm mechanic caches"));
     assert.equal(server.warmupRuns, 1);
-    // Only the worker drops outdated Forever indexes, so two processes never race to drop the same one.
-    assert.deepEqual(server.foreverIndexSync, [mode === "both"]);
+    // Only the worker drops outdated Forever indexes and repairs queue state; an API query running during a drop would fail.
+    assert.deepEqual(server.foreverMaintenance, [mode === "both"]);
     assert.deepEqual(server.errors, []);
   });
 }

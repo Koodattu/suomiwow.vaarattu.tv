@@ -596,7 +596,7 @@ const startServer = async () => {
     await initializeSiteAnalytics();
     void apiCrawlerClassifier.refresh();
     crawlerRefresh = setInterval(() => void apiCrawlerClassifier.refresh(), 60 * 60_000).unref();
-    await initializeForever({ syncIndexes: isWorkerProcess });
+    await initializeForever({ maintenance: isWorkerProcess });
     if (isWorkerProcess) startForeverPageCaches();
     completeStartupTask("Connect to MongoDB");
 

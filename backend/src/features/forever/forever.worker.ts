@@ -14,11 +14,13 @@ const SPACING_MS = 500;
 const IDLE_MS = 5_000;
 const LEASE_MS = 90_000;
 const COVERAGE_SWEEP_MS = 30_000;
-/** One process (the worker) also drops indexes the schemas no longer define, so they cannot steer query plans.
- * Two processes dropping the same index at once would make one of them fail. */
-export async function initializeForever({ syncIndexes = false } = {}) {
+/** Only one process (the worker) does maintenance: it drops indexes the schemas no longer define, so they cannot
+ * steer query plans, and then repairs queue state. Another process querying while an index is dropped would fail,
+ * so API processes only ensure the indexes exist. */
+export async function initializeForever({ maintenance = true } = {}) {
   await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem]
-    .map(model => syncIndexes ? model.syncIndexes() : model.init()));
+    .map(model => maintenance ? model.syncIndexes() : model.init()));
+  if (!maintenance) return;
   for (const id of ["armory", "twitch", "level60", "namegame", "blizzard"]) {
     try { await ForeverWorker.updateOne({ _id: id }, { $setOnInsert: { nextRequestAt: new Date() } }, { upsert: true }); }
     catch (error) { if ((error as { code?: number }).code !== 11000) throw error; }
