@@ -167,6 +167,10 @@ export function getPageMetadata(
       : { title: copy.raids.title, description: copy.hub.raidsDescription };
     return withEmbedMetadata(pathname, { title: `Forever · ${page.title}`, description: page.description });
   }
+  if (pathname === "/forever/search") {
+    const copy = (isEnglish ? en : fi).forever;
+    return withEmbedMetadata(pathname, { title: `Forever · ${copy.search.title}`, description: copy.hub.intro });
+  }
   if (pathname.startsWith("/forever/characters/")) {
     const copy = (isEnglish ? en : fi).forever;
     return withEmbedMetadata(pathname, { title: `Forever · ${copy.profile.title}`, description: copy.hub.intro });

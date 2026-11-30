@@ -6,10 +6,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { FiArrowRight, FiBarChart2, FiShield, FiSmile, FiUser, FiUsers } from "react-icons/fi";
 import { foreverApi, foreverCharacterPath, type ForeverPublicGuildRef, type ForeverSpec } from "@/lib/forever-api";
-import { classColor, ForeverDate, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
+import { CharacterForm, classColor, ForeverDate, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
 import { RaidOpens, RaidPips, raidStatus } from "@/components/forever/ForeverRaidParts";
-import ForeverHubSearch from "@/components/forever/ForeverHubSearch";
+import ForeverSearch from "@/components/forever/ForeverSearch";
 import styles from "@/components/forever/hub.module.css";
 import world from "@/components/forever/forever.module.css";
 
@@ -61,7 +61,7 @@ export default function ForeverHub() {
         <Image className={styles.crest} src="/forever-logo.png" alt="" width={1353} height={1162} sizes="72px" priority />
         <div><h1>{t("brand")}</h1><p>{t("hub.intro")}</p></div>
       </div>
-      <ForeverHubSearch />
+      <ForeverSearch large />
     </header>
 
     {query.isError && <div className={styles.error}><ForeverErrorMessage error={query.error} />
@@ -119,5 +119,8 @@ export default function ForeverHub() {
           </Link></li>)}</ol> : <p className={styles.quiet}>{t("hub.recordsSoon")}</p>)}
       </section>
     </div>
+
+    {/* Search results link here when nothing matches. */}
+    <div id="forever-suggest" className={styles.suggest}><CharacterForm compact /></div>
   </div></div>;
 }

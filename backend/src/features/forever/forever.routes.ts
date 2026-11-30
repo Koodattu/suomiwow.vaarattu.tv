@@ -33,7 +33,7 @@ async function requireDiscord(req: Request, res: Response, next: NextFunction) {
 }
 export const foreverRouter = Router();
 foreverRouter.get("/hub", route(async () => foreverHub()));
-foreverRouter.get("/hub/search", route(async req => searchForeverHub(req.query.q)));
+foreverRouter.get("/hub/search", route(async req => searchForeverHub(req.query.q, req.query.limit)));
 foreverRouter.get("/leveling", route(async (req) => service.leaderboard(req.query)));
 foreverRouter.get("/analytics", route(async () => foreverAnalytics()));
 foreverRouter.get("/namegame", route(async (req) => namegameLeaderboard(req.query)));

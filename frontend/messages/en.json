@@ -147,6 +147,12 @@
       "allRaids": "All raids",
       "bestGeared": "Best geared"
     },
+    "search": {
+      "title": "Search results",
+      "seeAll": "Show all {count} results",
+      "refine": "Showing the first {shown}. Type more of the name to narrow the results.",
+      "suggestLink": "Suggest for tracking"
+    },
     "guilds": {
       "overview": "Overview",
       "level60": "Level 60 members",
@@ -289,7 +295,6 @@
     "rank": "Rank",
     "addTracking": "Add character or guild",
     "suggestionType": "Suggestion type",
-    "suggest": "Suggest",
     "proposeGuildTitle": "Suggest a guild",
     "characterInput": "First name Surname or Armory link",
     "guildInput": "Guild name or Armory link",
@@ -477,7 +482,6 @@
     "previewRoster": "Preview roster",
     "approveGuild": "Approve guild & track roster",
     "pauseGuild": "Pause roster imports",
-    "close": "Close",
     "rosterCount": "{count} roster members",
     "awaitingRoster": "The worker has not fetched this roster yet.",
     "statuses": {

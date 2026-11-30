@@ -517,13 +517,19 @@ identity, guild, level, a Blizzard portrait, source/check times, and a level his
 are outside this first version.
 
 The public UI follows the Forever Armory's dark earthy surfaces, gold accents,
-and class-colored names. The hub searches public characters and guilds by name,
-with a suggestion form for missing entries. Its summary uses the existing analytics,
+and class-colored names. The hub has the character and guild search and, at the bottom
+(`#forever-suggest`), the suggestion form for missing entries. Its summary uses the existing analytics,
 guild and Namegame snapshots. The three latest level-60 milestones require an earlier
 observation below 60 and are ordered by the first observation at 60. The subpages share a header with
-the brand and title, centered Leveling/Analytics/Namegame/Guilds navigation, and
-an inline character/guild suggestion form on desktop. On smaller screens,
-navigation occupies its own row and a Suggest button opens the form in a dialog.
+the brand and title, centered Characters/Guilds/Raids/Analytics/Namegame navigation, and
+the same search box. On phones the search takes its own row above the navigation.
+
+Search uses `GET /api/forever/hub/search?q=&limit=` (limit 1–50, default 6), which returns matching
+characters and guilds plus total counts. Each snapshot's names are normalized and sorted once, so a
+request is a single scan: exact names first, then names starting with the term, then the rest.
+Suggestions appear as you type; arrow keys pick one and Enter opens it. Without a pick, Enter opens the
+only match directly, or `/forever/search?q=` (the first 50 characters and guilds) when there are several or
+none. The results page offers the suggestion form when nothing matches.
 Sign-in returns to the current page,
 including its filters. The home card links to the Forever hub.
 The EU-only leaderboard spans the content width. Race, class, guild, faction, ruleset,

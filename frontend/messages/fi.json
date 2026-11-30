@@ -147,6 +147,12 @@
       "allRaids": "Kaikki raidit",
       "bestGeared": "Parhaiten varustetut"
     },
+    "search": {
+      "title": "Hakutulokset",
+      "seeAll": "Näytä kaikki {count} tulosta",
+      "refine": "Näytetään ensimmäiset {shown}. Kirjoita nimeä pidemmälle tarkentaaksesi hakua.",
+      "suggestLink": "Ehdota seurantaan"
+    },
     "guilds": {
       "overview": "Yleiskuva",
       "level60": "Tason 60 jäseniä",
@@ -289,7 +295,6 @@
     "rank": "Sija",
     "addTracking": "Lisää hahmo tai kilta",
     "suggestionType": "Ehdotuksen tyyppi",
-    "suggest": "Ehdota",
     "proposeGuildTitle": "Ehdota kiltaa",
     "characterInput": "Etunimi Sukunimi tai Armory-linkki",
     "guildInput": "Killan nimi tai Armory-linkki",
@@ -477,7 +482,6 @@
     "previewRoster": "Näytä jäsenet",
     "approveGuild": "Hyväksy kilta ja seuraa jäseniä",
     "pauseGuild": "Keskeytä jäsenten tuonti",
-    "close": "Sulje",
     "rosterCount": "{count} jäsentä",
     "awaitingRoster": "Taustatyö ei ole vielä hakenut jäsenlistaa.",
     "statuses": {
