@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import GuildCrest from "@/components/GuildCrest";
+import AlphaFittedCharacterRender from "@/components/ccg/AlphaFittedCharacterRender";
 import type { GuildCrest as GuildCrestData } from "@/types";
 import type { ForeverSpec } from "@/lib/forever-api";
 import styles from "./icons.module.css";
@@ -21,16 +22,30 @@ export function SpecIcon({ spec, size = 20 }: { spec: ForeverSpec | null | undef
   return <Image className={styles.icon} src={spec.icon} width={size} height={size} alt="" aria-hidden unoptimized />;
 }
 
+/**
+ * A full-body Armory render fitted like the collectible cards: the figure's measured top and feet fill the
+ * parent's height, centred on the figure. The parent must be positioned and should not clip its sides.
+ */
+export function CharacterRender({ src, priority = false }: { src: string; priority?: boolean }) {
+  return <AlphaFittedCharacterRender src={src} className={styles.render} priority={priority} />;
+}
+
 export function RaidIcon({ icon, size = 40 }: { icon: string | null | undefined; size?: number }) {
   return <span className={styles.raidIcon} style={{ width: size, height: size }} aria-hidden="true">
     {icon && <Image src={icon} width={size} height={size} alt="" unoptimized />}
   </span>;
 }
 
-/** The guild's in-game crest; guilds without one show their faction emblem. */
+const CREST_SIZE = 128;
+/**
+ * The guild's in-game crest; guilds without one show their faction emblem. As in the retail pages, the
+ * crest is always drawn at 128px, where its layer offsets are tuned, and scaled down to the requested size.
+ */
 export function GuildBadge({ crest, faction, size = 32 }: { crest?: GuildCrestData | null; faction?: string | null; size?: number }) {
   return <span className={styles.crest} style={{ width: size, height: size }} aria-hidden="true">
-    {crest ? <GuildCrest crest={crest} faction={faction ?? undefined} size={size} drawFactionCircle={size >= 64} />
+    {crest ? <span className={styles.crestScale} style={{ transform: `scale(${size / CREST_SIZE})` }}>
+      <GuildCrest crest={crest} faction={faction ?? undefined} size={CREST_SIZE} drawFactionCircle={size >= 64} />
+    </span>
       : faction === "Horde" || faction === "Alliance"
         ? <Image src={`/custom_components/${faction.toLowerCase()}_circle.png`} width={size} height={size} alt="" />
         : <span className={styles.crestEmpty} />}

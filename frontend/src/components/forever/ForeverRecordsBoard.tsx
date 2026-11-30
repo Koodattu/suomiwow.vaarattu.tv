@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -8,7 +7,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { FiSearch } from "react-icons/fi";
 import { classColor, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
-import { SpecIcon } from "@/components/forever/ForeverIcons";
+import { CharacterRender, SpecIcon } from "@/components/forever/ForeverIcons";
 import { guildPath } from "@/components/forever/ForeverRaidParts";
 import { foreverApi, foreverCharacterPath, foreverRecordBoards, type ForeverRecordBoard, type ForeverRecordsPage } from "@/lib/forever-api";
 import world from "@/components/forever/forever.module.css";
@@ -33,7 +32,7 @@ function Podium({ rows, board, value }: { rows: ForeverRecordsPage["podium"]; bo
     style={{ "--class-color": classColor(row.className ?? undefined) } as CSSProperties}>
     <Link href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })}>
       <span className={styles.figure} aria-hidden="true">
-        {row.renderUrl ? <Image src={row.renderUrl} alt="" width={1600} height={1200} unoptimized />
+        {row.renderUrl ? <span className={styles.figureFit}><CharacterRender src={row.renderUrl} priority={row.rank === 1} /></span>
           : <Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />}
       </span>
       <span className={styles.pedestal}>

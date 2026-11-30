@@ -130,16 +130,16 @@
 @media (prefers-reduced-motion: reduce) { .tabs a, .row, .raidTabs a, .guildName, .guildCell a, .who a, .participants a { transition: none; } }
 
 /* Records podium: Armory renders standing on pedestals, first in the middle and tallest. */
-.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); justify-content: center; align-items: end; gap: 12px; margin: 4px 0 18px; }
+.podium { overflow-x: clip; display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); justify-content: center; align-items: end; gap: 12px; margin: 4px 0 18px; }
 .podium li { --class-color: #d5cbb5; min-width: 0; }
 .podium a { display: grid; justify-items: center; }
-.figure { position: relative; width: 100%; height: 230px; overflow: hidden;
+.figure { position: relative; width: 100%; height: 230px;
   background: radial-gradient(ellipse at 50% 78%, color-mix(in srgb, var(--class-color) 30%, transparent), transparent 62%); }
 .podium li[data-place="1"] .figure { height: 270px; }
-/* Blizzard renders the figure a little left of centre and about half the frame's height. */
-.figure img { position: absolute; left: 50%; bottom: 0; width: auto; height: 150%; max-width: none; transform: translate(-46.5%, 15%); filter: drop-shadow(0 10px 14px #000c); transition: transform .2s; }
-.figure > span { position: absolute; left: 50%; bottom: 16px; width: 72px; height: 72px; transform: translateX(-50%); }
-.podium a:hover .figure img { transform: translate(-46.5%, 13.5%); }
+/* The fitted render stands on the pedestal with a little headroom; it is never clipped. */
+.figureFit { position: absolute; inset: 14px 0 4px; transition: transform .2s; }
+.podium a:hover .figureFit { transform: translateY(-3px); }
+.figure > span:not(.figureFit) { position: absolute; left: 50%; bottom: 16px; width: 72px; height: 72px; transform: translateX(-50%); }
 .pedestal { position: relative; display: grid; justify-items: center; gap: 2px; width: 100%; padding: 16px 10px 12px; border: 1px solid #6c5f43; border-radius: 4px 4px 2px 2px;
   background: linear-gradient(180deg, #3a3426, #1b1d16 70%); box-shadow: inset 0 1px #ffe4aa33, 0 8px 18px #0008; text-align: center; transition: border-color .15s; }
 .podium li[data-place="1"] .pedestal { padding-top: 22px; padding-bottom: 20px; border-color: #d7b875; background: linear-gradient(180deg, #4d4128, #211f15 70%); }
@@ -159,5 +159,5 @@
   .pedestal { padding: 14px 4px 8px; }
   .pedestal b { font-size: 18px; }
 }
-@media (prefers-reduced-motion: reduce) { .figure img, .pedestal, .results[aria-busy] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .figureFit, .pedestal, .results[aria-busy] { transition: none; } }
 .tabDivider { flex-shrink: 0; align-self: stretch; width: 1px; margin: 4px 4px; background: #5c5039; }

@@ -6,7 +6,7 @@ import { useId, type CSSProperties } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
 import { ForeverDate } from "./ForeverShared";
-import { RaidIcon } from "./ForeverIcons";
+import { CharacterRender, RaidIcon } from "./ForeverIcons";
 import { KillTime, RaidOpens, raidStatus, RaidPips } from "./ForeverRaidParts";
 import styles from "./profile.module.css";
 
@@ -62,30 +62,20 @@ function GearSlot({ item, align }: { item?: ForeverGearItem; align: "left" | "ri
   </li>;
 }
 
-/** The Armory paperdoll: slot columns fading toward a large character render, weapons beneath. */
-export function ProfileGear({ profile, classColor }: { profile: ForeverProfile; classColor: string }) {
+/** The Armory paperdoll: slot columns at the edges, the character standing between them, weapons at its feet. */
+export function ProfileGear({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever.profile");
   const bySlot = new Map(profile.gear.map(item => [item.slot, item]));
-  if (!profile.gear.length) return <p className={styles.empty}>{t("noGear")}</p>;
-  return <div className={styles.paperdoll} style={{ "--class-color": classColor } as CSSProperties}>
-    <ul className={styles.column} aria-label={t("gear")}>{LEFT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="left" />)}</ul>
-    <div className={styles.render} aria-hidden="true">
-      {profile.renderUrl && <Image src={profile.renderUrl} alt="" width={1600} height={1200} unoptimized priority />}
+  return <div className={styles.paperdoll}>
+    <div className={styles.figure} aria-hidden="true">
+      {profile.renderUrl && <span className={styles.figureFit}><CharacterRender src={profile.renderUrl} priority /></span>}
     </div>
-    <ul className={styles.column}>{RIGHT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="right" />)}</ul>
-    <ul className={styles.weapons}>{WEAPONS.map((slot, index) => <GearSlot key={slot} item={bySlot.get(slot)} align={index === 0 ? "right" : "left"} />)}</ul>
+    {profile.gear.length ? <>
+      <ul className={styles.left} aria-label={t("gear")}>{LEFT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="left" />)}</ul>
+      <ul className={styles.right}>{RIGHT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="right" />)}</ul>
+      <ul className={styles.weapons}>{WEAPONS.map((slot, index) => <GearSlot key={slot} item={bySlot.get(slot)} align={index === 0 ? "right" : "left"} />)}</ul>
+    </> : <p className={styles.empty}>{t("noGear")}</p>}
   </div>;
-}
-
-export function TalentSplit({ profile }: { profile: ForeverProfile }) {
-  const t = useTranslations("forever.profile");
-  const spent = profile.specs.reduce((sum, spec) => sum + spec.points, 0);
-  if (!spent) return <p className={styles.empty}>{t("noTalents")}</p>;
-  const top = Math.max(...profile.specs.map(spec => spec.points));
-  return <ul className={styles.split}>{profile.specs.map(spec => <li key={spec.name} data-main={spec.points === top || undefined} data-empty={spec.points === 0 || undefined}>
-    {spec.icon ? <Image src={spec.icon} alt="" width={32} height={32} unoptimized /> : <span className={styles.talentFallback} />}
-    <span>{spec.name}</span><b>{spec.points}</b>
-  </li>)}</ul>;
 }
 
 export function ProfileTalents({ profile }: { profile: ForeverProfile }) {
@@ -112,7 +102,7 @@ function Talent({ talent }: { talent: ForeverProfile["specs"][number]["talents"]
   </li>;
 }
 
-export function ProfileProfessions({ profile, compact = false }: { profile: ForeverProfile; compact?: boolean }) {
+export function ProfileProfessions({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever.profile");
   if (!profile.professions.length) return <p className={styles.empty}>{t("noProfessions")}</p>;
   const groups = [[t("primaryProfessions"), profile.professions.filter(entry => entry.primary)], [t("secondarySkills"), profile.professions.filter(entry => !entry.primary)]] as const;
@@ -121,7 +111,6 @@ export function ProfileProfessions({ profile, compact = false }: { profile: Fore
     <div><span>{profession.name}</span><strong>{profession.skill} / {profession.max}</strong>
       <meter min={0} max={profession.max} value={profession.skill} aria-label={profession.name} /></div>
   </li>)}</ul>;
-  if (compact) return list(profile.professions.filter(entry => entry.primary).length ? profile.professions.filter(entry => entry.primary) : profile.professions);
   return <div className={styles.professionGroups}>{groups.filter(([, rows]) => rows.length).map(([label, rows]) => <section key={label}>
     <h4 className={styles.subheading}>{label}</h4>{list(rows)}
   </section>)}</div>;
@@ -169,31 +158,25 @@ function KillTable({ rows }: { rows: ForeverBossKill[] }) {
   </table></div>;
 }
 
-export function ProfileAchievements({ profile, limit }: { profile: ForeverProfile; limit?: number }) {
+export function ProfileAchievements({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever.profile");
   if (!profile.statsFetchedAt) return <p className={styles.empty}>{t("noStats")}</p>;
   if (!profile.achievements.length) return <p className={styles.empty}>{t("noAchievements")}</p>;
-  return <ol className={styles.achievements}>{profile.achievements.slice(0, limit).map(achievement => <li key={achievement.id}>
+  return <ol className={styles.achievements}>{profile.achievements.map(achievement => <li key={achievement.id}>
     <span>{achievement.name}</span><ForeverDate value={achievement.completedAt} compact />
   </li>)}</ol>;
 }
 
 /** Raid cards per current raid, then kills in raids outside the catalog's current tier. */
-export function ProfileRaids({ profile, compact = false }: { profile: ForeverProfile; compact?: boolean }) {
+export function ProfileRaids({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
   const listed = new Set(profile.raids.map(raid => raid.instance));
   const other = profile.bosses.filter(row => !listed.has(row.instance));
-  if (compact) return <ul className={styles.raidSummary}>{profile.raids.map(raid => <li key={raid.key}>
-    <RaidIcon icon={raid.icon} size={32} />
-    <Link href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>{raid.instance}</Link>
-    {raidStatus(raid, now.getTime()) === "upcoming" && !raid.bosses.some(boss => boss.killed) && raid.opensAt
-      ? <RaidOpens opensAt={raid.opensAt} /> : <RaidPips killed={raid.bosses.map(boss => boss.killed)} total={raid.bosses.length} compact />}
-  </li>)}</ul>;
   return <>
     <div className={styles.raidCards}>{profile.raids.map(raid => { const entered = raid.bosses.some(boss => boss.killed); return <section key={raid.key} className={styles.raidCard} data-raid={raid.key} aria-label={raid.instance}>
       <header>
         <RaidIcon icon={raid.icon} size={44} />
-        <div><h4>{raid.instance}</h4>
+        <div><h4><Link href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>{raid.instance}</Link></h4>
           <small>{t("raids.players", { count: raid.size })}{raid.clearedAt ? <> · {t("profile.cleared")} <ForeverDate value={raid.clearedAt} compact /></> : null}</small></div>
         {raidStatus(raid, now.getTime()) === "upcoming" && !entered && raid.opensAt
           ? <RaidOpens opensAt={raid.opensAt} />

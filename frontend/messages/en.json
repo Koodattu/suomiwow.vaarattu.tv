@@ -49,7 +49,6 @@
       "cleared": "Cleared",
       "notKilledShort": "Not killed",
       "sections": "Profile sections",
-      "overview": "Overview",
       "tooltipItemLevel": "Item Level {level}",
       "talentSplit": "Talent points per tree",
       "noTreePoints": "No points in this tree.",
@@ -61,7 +60,9 @@
       "statistics": "Statistics",
       "recordRanks": "Record ranks",
       "rankOf": "Out of {total, number}",
-      "noRanks": "Ranks appear after the next profile check."
+      "noRanks": "Ranks appear after the next profile check.",
+      "elsewhere": "Other profiles",
+      "openArmory": "Open in Blizzard Armory"
     },
     "raids": {
       "bossCount": "{count, plural, one {# boss} other {# bosses}}",

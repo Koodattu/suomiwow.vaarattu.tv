@@ -27,7 +27,8 @@ talent tree (the tree with the most points) and item level, and can be filtered 
 Forever guilds have no realm). After its character and item work, each Blizzard worker turn reads
 at most one approved, visible EU guild whose crest is missing or older than a week, storing the
 crest and the guild's founding time. Failures retry after a day. Crest artwork names match the
-retail crest files the site already serves.
+retail crest files the site already serves. As on the retail pages, crests are drawn at 128px, where
+their layer offsets are tuned, and scaled down with CSS.
 
 ## Background page caches
 
@@ -94,8 +95,11 @@ can leave the same case with neither field set.
 
 ## Character profiles, records and raids
 
-Character pages show gear, raid progress, talents, professions, achievements, statistics and the
-character's rank on every records board, in tabs kept in the URL (`?tab=`). Guild pages add level 60
+Character pages are one page: the Armory-style gear and render first, then record ranks, raid progress,
+talents, professions, achievements, statistics and the leveling journey in a grid, with a section rail
+that follows the scroll. Older `?tab=` links scroll to the matching section. Renders use the collectible
+cards' alpha fitting, so each figure fills the space from head to feet without cropping. Raider.IO only
+indexes retail realms, so profiles link out to the Blizzard Armory alone. Guild pages add level 60
 counts, class mix, average item level and raid progress. `/forever/characters?board=…` ranks characters, with the
 top three under the current filters on a podium. Its name search keeps each character's global rank and
 does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,

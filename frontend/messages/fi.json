@@ -49,7 +49,6 @@
       "cleared": "Läpäisty",
       "notKilledShort": "Ei kaadettu",
       "sections": "Profiilin osiot",
-      "overview": "Yleiskatsaus",
       "tooltipItemLevel": "Esinetaso {level}",
       "talentSplit": "Kykypisteet puittain",
       "noTreePoints": "Ei pisteitä tässä puussa.",
@@ -61,7 +60,9 @@
       "statistics": "Tilastot",
       "recordRanks": "Ennätyssijoitukset",
       "rankOf": "{total, number} joukosta",
-      "noRanks": "Sijoitukset näkyvät seuraavan profiilitarkistuksen jälkeen."
+      "noRanks": "Sijoitukset näkyvät seuraavan profiilitarkistuksen jälkeen.",
+      "elsewhere": "Muut profiilit",
+      "openArmory": "Avaa Blizzard Armoryssa"
     },
     "raids": {
       "bossCount": "{count, plural, one {# pomo} other {# pomoa}}",

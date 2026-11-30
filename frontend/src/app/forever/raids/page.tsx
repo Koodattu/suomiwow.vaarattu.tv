@@ -59,8 +59,8 @@ function RaidView({ raid, kills }: { raid: ForeverRaidProgress; kills: ForeverRa
         <h2 id="forever-raid-name">{raid.instance}</h2>
         <RaidMeta raid={raid} />
       </div>
-      {raid.firstClear && <p className={styles.firstClear}><span>{raid.bosses.length === 1 ? t("firstKill") : t("firstClear")}</span>
-        <BossCredit credit={raid.firstClear} /></p>}
+      {raid.firstClear && <div className={styles.firstClear}><span>{raid.bosses.length === 1 ? t("firstKill") : t("firstClear")}</span>
+        <BossCredit credit={raid.firstClear} /></div>}
     </header>
     <div className={styles.raidColumns}>
       <section aria-labelledby="forever-raid-standings">
