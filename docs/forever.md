@@ -95,7 +95,8 @@ can leave the same case with neither field set.
 
 ## Character profiles, records and raids
 
-Character pages are one page: the Armory-style gear and render first, then record ranks, raid progress,
+Character pages are one page: the Armory-style gear and render first, then record ranks (led by the
+character's place in the race to level 60, in leveling leaderboard order), raid progress,
 talents, professions, achievements, statistics and the leveling journey in a grid, with a section rail
 that follows the scroll. Older `?tab=` links scroll to the matching section. Renders use the collectible
 cards' alpha fitting, so each figure fills the space from head to feet without cropping. Profiles link to
@@ -517,9 +518,9 @@ identity, guild, level, a Blizzard portrait, source/check times, and a level his
 are outside this first version.
 
 The public UI follows the Forever Armory's dark earthy surfaces, gold accents,
-and class-colored names. The hub has the character and guild search and, at the bottom
-(`#forever-suggest`), the suggestion form for missing entries. Its summary uses the existing analytics,
-guild and Namegame snapshots. The three latest level-60 milestones require an earlier
+and class-colored names. The hub has the character and guild search with a toggle
+under it that opens the suggestion form for missing entries; a search with no matches also offers it. Its summary uses the existing analytics,
+guild and Namegame snapshots. The five latest level-60 milestones require an earlier
 observation below 60 and are ordered by the first observation at 60. The subpages share a header with
 the brand and title, centered Characters/Guilds/Raids/Analytics/Namegame navigation, and
 the same search box. On phones the search takes its own row above the navigation.

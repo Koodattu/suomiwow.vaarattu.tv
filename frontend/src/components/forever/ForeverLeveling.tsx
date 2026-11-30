@@ -10,10 +10,11 @@ import { emptyForeverFilters as emptyFilters, foreverLevelingOptions } from "@/l
 import { getRankColor } from "@/lib/utils";
 import { ForeverBoardSummary } from "@/components/forever/ForeverPopulation";
 import ForeverPodium from "@/components/forever/ForeverPodium";
-import { classColor, Faction, ForeverUpdated, ForeverErrorMessage, Portrait, StreamerLink } from "@/components/forever/ForeverShared";
+import { classColor, Faction, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, openRow, Portrait, StreamerLink } from "@/components/forever/ForeverShared";
 import styles from "@/components/forever/forever.module.css";
 
-const filterFields = ["guild", "race", "className", "faction", "ruleset"] as const;
+// Same order as the records filters.
+const filterFields = ["className", "race", "guild", "ruleset", "faction"] as const;
 /** The leveling leaderboard section; rows open the character profile. */
 export default function ForeverLeveling({ initialData, now }: { initialData?: ForeverBoard; now: string }) {
   const locale = useLocale();
@@ -56,25 +57,24 @@ function ForeverLevelingBoard({ initialData }: { initialData?: ForeverBoard }) {
         note: finishAt ? formatForeverDate(finishAt, true) : undefined };
     })} />}
     <section className={styles.board} aria-label={t("title")} aria-busy={board.isFetching}>
-      <div className={styles.toolbar}>
-        <div className={styles.filters}>
-          {filterFields.map((field) => <label className={styles.filter} key={field}><span>{t(field)}</span>
-            <select className={styles.select} value={filters[field]} onChange={(event) => { setFilters({ ...filters, [field]: event.target.value }); setPage(1); }}>
-              <option value="">{t("all")}</option>
-              {Array.from(new Set([...(data?.filterOptions?.[field] || []), ...(filters[field] ? [filters[field]] : [])])).map((value) => <option key={value} value={value}>{field === "faction" && ["Horde", "Alliance"].includes(value) ? t(`factions.${value.toLowerCase()}`) : value}</option>)}
-            </select>
-          </label>)}
-          <label className={styles.filter}><span>{t("stream")}</span>
-            <select className={styles.select} value={filters.twitch} onChange={(event) => { setFilters({ ...filters, twitch: event.target.value }); setPage(1); }}>
-              <option value="">{t("all")}</option>
-              <option value="only">{t("twitchOnly")}</option>
-            </select>
-          </label>
-        </div>
-        <ForeverBoardSummary statistics={data?.statistics} total={data?.total} filtered={Object.values(filters).some(Boolean)} />
-        <div className={styles.boardSearch}>
-          <input className={styles.input} type="search" maxLength={100} aria-label={t("searchCharacters")} placeholder={t("searchCharacters")} value={filters.search} onChange={(event) => { setFilters({ ...filters, search: event.target.value }); setPage(1); }} />
-          {Object.values(filters).some(Boolean) && <button className={`${styles.button} ${styles.quietButton}`} onClick={() => { setFilters(emptyFilters); setPage(1); }}>{t("clearFilters")}</button>}
+      <div className={styles.filterBar}>
+        <FilterSearch label={t("records.search")} placeholder={t("searchCharacters")} value={filters.search} onChange={(search) => { setFilters({ ...filters, search }); setPage(1); }} />
+        {filterFields.map((field) => <label key={field}>{t(field)}
+          <select className={styles.select} value={filters[field]} onChange={(event) => { setFilters({ ...filters, [field]: event.target.value }); setPage(1); }}>
+            <option value="">{t("all")}</option>
+            {Array.from(new Set([...(data?.filterOptions?.[field] || []), ...(filters[field] ? [filters[field]] : [])])).map((value) => <option key={value} value={value}>{field === "faction" && ["Horde", "Alliance"].includes(value) ? t(`factions.${value.toLowerCase()}`) : value}</option>)}
+          </select>
+        </label>)}
+        <label>{t("stream")}
+          <select className={styles.select} value={filters.twitch} onChange={(event) => { setFilters({ ...filters, twitch: event.target.value }); setPage(1); }}>
+            <option value="">{t("all")}</option>
+            <option value="only">{t("twitchOnly")}</option>
+          </select>
+        </label>
+        {Object.values(filters).some(Boolean) && <button className={styles.clearButton} onClick={() => { setFilters(emptyFilters); setPage(1); }}>{t("clearFilters")}</button>}
+        <div className={styles.barEnd}>
+          <ForeverBoardSummary statistics={data?.statistics} total={data?.total} filtered={Object.values(filters).some(Boolean)} />
+          {data && <ForeverPager page={page} pages={Math.ceil(data.total / data.pageSize)} onPage={setPage} label={t("pagination")} />}
         </div>
       </div>
       {board.error && <ForeverErrorMessage error={board.error} />}
@@ -93,10 +93,7 @@ function ForeverLevelingBoard({ initialData }: { initialData?: ForeverBoard }) {
             const source = finishAt ? t(character.estimatedLevel60At ? "progress.legacyEstimate" : "progress.firstSeen60") : undefined;
             const profile = foreverCharacterPath(character);
             // The whole row opens the profile; the name is the real link for keyboards and new tabs.
-            return <tr key={character._id} className={styles.linkRow} onClick={(event) => {
-            if ((event.target as HTMLElement).closest("a,button,input,select")) return;
-            if (event.ctrlKey || event.metaKey) window.open(profile, "_blank", "noopener"); else router.push(profile);
-          }}>
+            return <tr key={character._id} className={styles.linkRow} onClick={(event) => openRow(event, profile, router)}>
             <td className={styles.rankCell} style={character.rank ? getRankColor(character.rank, data.totalRanked) : undefined}>{character.rank ?? "—"}</td>
             <td className={styles.characterCell}>
               <Link className={styles.identity} href={profile}>
@@ -120,7 +117,7 @@ function ForeverLevelingBoard({ initialData }: { initialData?: ForeverBoard }) {
       {data?.characters.length === 0 && <div className={styles.empty}><h2>{t(Object.values(filters).some(Boolean) ? "noMatches" : "emptyTitle")}</h2>{!Object.values(filters).some(Boolean) && <p>{t("emptyDescription")}</p>}</div>}
       <footer className={styles.boardFoot}>
         <span>{t("rankingShort")}</span>
-        {data && data.total > data.pageSize && <nav className={styles.pagination} aria-label={t("pagination")}><button className={styles.button} disabled={page === 1} onClick={() => setPage(page - 1)} aria-label={t("previous")}>←</button><span>{t("page", { page })}</span><button className={styles.button} disabled={page * data.pageSize >= data.total} onClick={() => setPage(page + 1)} aria-label={t("next")}>→</button></nav>}
+        {data && <ForeverPager page={page} pages={Math.ceil(data.total / data.pageSize)} onPage={setPage} label={t("pagination")} />}
       </footer>
     </section>
   </div>;

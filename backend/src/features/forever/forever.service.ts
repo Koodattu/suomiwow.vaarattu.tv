@@ -16,7 +16,7 @@ import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
 
 import { ForeverError } from "./forever-errors";
-import { FOREVER_PUBLIC_FIELDS as publicFields, invalidateForeverLeaderboard } from "./forever-leaderboard";
+import { FOREVER_PUBLIC_FIELDS as publicFields, foreverLevel60Placing, invalidateForeverLeaderboard } from "./forever-leaderboard";
 export { ForeverError } from "./forever-errors";
 export { leaderboard } from "./forever-leaderboard";
 export function objectId(value: unknown): mongoose.Types.ObjectId {
@@ -203,10 +203,10 @@ export async function characterDetail(id: unknown) {
   }
   const character = await ForeverCharacter.findOne({ ...await visibleForeverCharacters(), ...identity, status: "tracked" }).select(`${publicFields} history`).lean();
   if (!character) throw new ForeverError("not_found", 404);
-  const [profile, guild, ranks] = await Promise.all([characterProfile(character._id, character.level),
+  const [profile, guild, ranks, level60] = await Promise.all([characterProfile(character._id, character.level),
     character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
-    foreverCharacterRanks(String(character._id))]);
-  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks };
+    foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id))]);
+  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60 };
 }
 
 /** Gear, talents, professions, records, boss kills and achievements, each with the time Blizzard data was read. */

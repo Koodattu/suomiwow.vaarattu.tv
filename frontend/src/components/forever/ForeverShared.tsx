@@ -1,14 +1,40 @@
 "use client";
 
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties, type MouseEvent } from "react";
 import Image from "next/image";
 import { useNow, useTranslations } from "next-intl";
+import { FiChevronLeft, FiChevronRight, FiSearch } from "react-icons/fi";
 import { useAuth } from "@/context/AuthContext";
 import { foreverApi, foreverUpdateAge, formatForeverDate, ForeverApiError, ForeverWorker, isForeverStreamLive, type ForeverCharacter } from "@/lib/forever-api";
 import styles from "./forever.module.css";
 
 export const controlClass = styles.select;
 export const buttonClass = styles.button;
+
+/** Table rows open their page from anywhere on the row; links inside keep their own target, and Ctrl/Cmd opens a new tab. */
+export function openRow(event: MouseEvent, href: string, router: { push: (href: string) => void }) {
+  if ((event.target as HTMLElement).closest("a,button,input,select")) return;
+  if (event.ctrlKey || event.metaKey) window.open(href, "_blank", "noopener"); else router.push(href);
+}
+
+/** The labelled name search that starts every filter bar. */
+export function FilterSearch({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  return <label className={styles.barSearch}><span>{label}</span>
+    <span className={styles.searchField}><FiSearch aria-hidden="true" />
+      <input className={styles.input} type="search" maxLength={100} autoComplete="off" value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} /></span>
+  </label>;
+}
+
+/** Previous and next page arrows around "page / pages"; nothing when everything fits on one page. */
+export function ForeverPager({ page, pages, onPage, label, disabled = false }: { page: number; pages: number; onPage: (page: number) => void; label: string; disabled?: boolean }) {
+  const t = useTranslations("forever");
+  if (pages <= 1) return null;
+  return <nav className={styles.pagination} aria-label={label}>
+    <button className={styles.button} disabled={disabled || page <= 1} onClick={() => onPage(page - 1)} aria-label={t("previous")}><FiChevronLeft aria-hidden="true" /></button>
+    <span>{t("guilds.pageOf", { page, total: pages })}</span>
+    <button className={styles.button} disabled={disabled || page >= pages} onClick={() => onPage(page + 1)} aria-label={t("next")}><FiChevronRight aria-hidden="true" /></button>
+  </nav>;
+}
 
 export function StreamerLink({ character }: { character: ForeverCharacter }) {
   const t = useTranslations("forever"), now = useNow({ updateInterval: 30_000 });

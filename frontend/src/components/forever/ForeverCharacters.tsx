@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import type { IconType } from "react-icons";
+import { GiBreastplate, GiCrossedSwords, GiFlagObjective, GiGems, GiHorseHead, GiLaurelsTrophy, GiRibbonMedal, GiShakingHands, GiSkullCrossedBones, GiUpgrade } from "react-icons/gi";
 import ForeverHeader from "./ForeverHeader";
 import ForeverLeveling from "./ForeverLeveling";
 import ForeverRecordsBoard, { recordsHref } from "./ForeverRecordsBoard";
@@ -12,6 +14,10 @@ import world from "./forever.module.css";
 import styles from "./boards.module.css";
 
 export const FOREVER_CHARACTERS_PATH = "/forever/characters";
+const boardIcons: Record<ForeverRecordBoard, IconType> = {
+  itemLevel: GiBreastplate, epicsEquipped: GiGems, achievements: GiLaurelsTrophy, mounts: GiHorseHead, exalted: GiShakingHands,
+  battlegroundsWon: GiFlagObjective, honorableKills: GiRibbonMedal, duelsWon: GiCrossedSwords, totalKills: GiSkullCrossedBones,
+};
 
 /** Character leaderboards: leveling first, then each records board, as tabs of one page. */
 function Boards({ initialData, now }: { initialData?: ForeverBoard; now: string }) {
@@ -20,12 +26,13 @@ function Boards({ initialData, now }: { initialData?: ForeverBoard; now: string 
   const board = requested && foreverRecordBoards.includes(requested) ? requested : null;
   return <>
     <nav className={styles.tabs} aria-label={t("records.board")}>
-      <Link href={FOREVER_CHARACTERS_PATH} scroll={false} aria-current={board === null ? "page" : undefined}>{t("title")}</Link>
+      <Link href={FOREVER_CHARACTERS_PATH} scroll={false} aria-current={board === null ? "page" : undefined}>
+        <GiUpgrade aria-hidden="true" />{t("title")}</Link>
       <span className={styles.tabDivider} aria-hidden="true" />
-      {foreverRecordBoards.map(key => <Link key={key} scroll={false} aria-current={key === board ? "page" : undefined}
+      {foreverRecordBoards.map(key => { const Icon = boardIcons[key]; return <Link key={key} scroll={false} aria-current={key === board ? "page" : undefined}
         // Switching between record boards keeps the record filters; leaving leveling starts fresh.
         href={board ? recordsHref(FOREVER_CHARACTERS_PATH, params.toString(), { board: key, page: 1 }) : `${FOREVER_CHARACTERS_PATH}?board=${key}`}>
-        {t(`records.boards.${key}`)}</Link>)}
+        <Icon aria-hidden="true" />{t(`records.boards.${key}`)}</Link>; })}
     </nav>
     {board ? <ForeverRecordsBoard key="records" /> : <ForeverLeveling initialData={initialData} now={now} />}
   </>;

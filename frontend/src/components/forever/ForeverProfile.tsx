@@ -132,15 +132,22 @@ export function ProfileRecords({ profile }: { profile: ForeverProfile }) {
 /** Where the character stands on each SuomiWoW records board; each row opens the board at this character. */
 export function RecordRanks({ character }: { character: ForeverCharacter }) {
   const t = useTranslations("forever"), format = useFormatter();
-  const ranks = character.ranks ?? [];
-  if (!ranks.length) return <p className={styles.empty}>{t("profile.noRanks")}</p>;
-  return <ul className={styles.ranks}>{ranks.map(entry => <li key={entry.board}>
+  const ranks = character.ranks ?? [], level60 = character.level60;
+  if (!ranks.length && !level60) return <p className={styles.empty}>{t("profile.noRanks")}</p>;
+  return <ul className={styles.ranks}>
+    {level60 && <li><Link href="/forever/characters">
+      <span className={styles.rankBadge} data-medal={level60.rank <= 3 ? level60.rank : undefined}>#{format.number(level60.rank)}</span>
+      <span className={styles.rankText}><span>{t("profile.level60Rank")}</span><small>{t("profile.rankOf", { total: level60.total })}</small></span>
+      {level60.at && <b className={styles.rankDate}><ForeverDate value={level60.at} compact /></b>}
+    </Link></li>}
+    {ranks.map(entry => <li key={entry.board}>
     <Link href={`/forever/characters?board=${entry.board}&search=${encodeURIComponent(character.name || character.slug)}`}>
       <span className={styles.rankBadge} data-medal={entry.rank <= 3 ? entry.rank : undefined}>#{format.number(entry.rank)}</span>
       <span className={styles.rankText}><span>{t(`records.boards.${entry.board}`)}</span><small>{t("profile.rankOf", { total: entry.total })}</small></span>
       <b>{entry.board === "itemLevel" ? format.number(entry.value, { maximumFractionDigits: 1 }) : format.number(entry.value)}</b>
     </Link>
-  </li>)}</ul>;
+  </li>)}
+  </ul>;
 }
 
 function KillTable({ rows }: { rows: ForeverBossKill[] }) {

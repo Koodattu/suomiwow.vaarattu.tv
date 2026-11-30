@@ -65,6 +65,20 @@ export async function publicLeaderboardCharacters() {
   return (await snapshot()).data.characters;
 }
 
+type Level60Row = { _id: unknown; rank: number; level?: number | null; estimatedLevel60At?: Date | string | null; lastLevelAt?: Date | string | null };
+/** Where a level-60 character placed among everyone who reached 60, in leaderboard order; null below 60. */
+export function level60Placing(characters: Level60Row[], id: string) {
+  const character = characters.find(row => String(row._id) === id);
+  if (character?.level !== 60) return null;
+  const at = character.estimatedLevel60At ?? character.lastLevelAt;
+  // Level-60 characters lead the ranked list, so their count is the size of the race.
+  return { rank: character.rank, total: characters.filter(row => row.level === 60).length, at: at ? new Date(at).toISOString() : null };
+}
+
+export async function foreverLevel60Placing(id: string) {
+  return level60Placing(await publicLeaderboardCharacters(), id);
+}
+
 export function startForeverLeaderboard() {
   if (timer) return;
   const warm = () => { void snapshot(true).catch(error => logger.error("[Forever] Leaderboard warm-up failed", error)); };

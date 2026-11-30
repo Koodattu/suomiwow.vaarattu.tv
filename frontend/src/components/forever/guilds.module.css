@@ -1,9 +1,4 @@
-/* Guild directory, guild profile and shared filter controls. Links highlight on hover, never underline. */
-.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; padding: 14px 16px; }
-.controls label { display: flex; flex-direction: column; gap: 6px; color: #bdb6a3; font-size: 12px; min-width: 0; }
-.controls select { max-width: none; }
-.controls .search { flex: 1; min-width: 180px; max-width: 360px; }
-.resultCount { padding: 0 16px 8px; color: #aaa898; font-size: 12px; }
+/* Guild directory and guild profile. Links highlight on hover, never underline. */
 .error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; }
 .quiet { color: #c0bba9; font-size: 13px; }
 .gold { color: #f2d498; }
@@ -12,19 +7,8 @@
 /* Directory */
 /* Same surface, controls and rows as the character boards. */
 .directory { border-radius: 12px; background: var(--surface); }
-.directoryControls { display: grid; grid-template-columns: minmax(180px, 1fr) repeat(3, minmax(140px, 190px)); align-items: end; gap: 12px 16px; padding: 14px 16px; }
-.directoryControls label { display: grid; gap: 6px; min-width: 0; color: #bdb6a3; font-size: 12px; }
-.directoryControls .search { display: grid; gap: 6px; min-width: 0; }
-.searchHeading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
-.guildCount { color: #aaa99c; font-size: 11px; }
-.directoryControls :is(input, select) { width: 100%; max-width: none; }
-.directoryControls :is(input, select):hover { border-color: #a18b60; }
 .directoryResults { scroll-margin-top: 80px; }
 .directoryResults:focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; }
-.resultsBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 0 16px 6px; }
-.resultsBar .pagination { margin-left: auto; }
-.reset { min-height: 36px; padding: 4px 0; background: none; border: 0; color: #edcf8d; font-size: 12px; font-weight: 600; cursor: pointer; }
-.reset:hover { color: #fff0cd; }
 .columnHeadings, .guildRow { display: grid; grid-template-columns: minmax(200px, 2.4fr) minmax(90px, .9fr) 72px 72px 80px minmax(150px, 1.4fr); align-items: center; gap: 20px; padding: 8px 16px; }
 .columnHeadings { padding-block: 9px; color: #aaa898; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid var(--row-line); }
 .guildList { margin: 0; padding: 0; list-style: none; }
@@ -42,16 +26,11 @@
 .raidProgress { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #8f8a78; font-size: 12px; font-variant-numeric: tabular-nums; }
 .raidProgress > span { display: inline-flex; align-items: center; gap: 5px; }
 .raidProgress > span[data-done] { color: #f2d498; font-weight: 600; }
-.bottomPages { display: flex; justify-content: end; padding: 12px 16px; }
-.pagination { color: #bdb6a3; font-size: 12px; }
-.pagination button { min-height: 40px; }
-.directory button:active:not(:disabled), .pagination button:active:not(:disabled) { background: #d7b87522; color: #fff0cd; }
 .empty { padding: 48px 16px; text-align: center; }
 .empty h2 { color: #d4ccba; font-size: 16px; font-weight: 500; margin-bottom: 16px; }
 
 /* Guild profile: one compact bar with back, crest, name, key numbers and the Armory link. */
-.hero { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px 18px; padding: 12px 18px 12px 12px; border-radius: 12px;
-  background: radial-gradient(ellipse 50% 140% at 12% 0%, #3a4a3570, transparent 70%), linear-gradient(180deg, #20221a, #151813); }
+.hero { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px 18px; }
 .back { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: #c9c2af; transition: color .15s, background .15s; }
 .back:hover { color: #fff0cd; background: #ffffff12; }
 .back svg { width: 18px; height: 18px; }
@@ -102,14 +81,14 @@
 
 /* Roster */
 .rosterSection { margin-top: 22px; }
-.rosterHeading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; }
-.rosterHeading h3 { color: #ecd8aa; font: 400 22px Georgia, serif; }
-.rosterHeading span { color: #bdb6a3; font-size: 12px; }
+.rosterHeading { margin-bottom: 8px; color: #ecd8aa; font: 400 22px Georgia, serif; }
 .scroll { overflow: auto; scrollbar-color: #80704b #151c16; }
 .scroll:focus-visible { outline: 2px solid #efd58d; outline-offset: -2px; }
 .table { min-width: 760px; }
 .table td { vertical-align: middle; }
-.table th:first-child { width: 30%; }
+.table th:first-child { width: 32%; }
+.table th:is(:nth-child(2), :nth-child(3)) { width: 10%; }
+.table th:nth-child(4) { width: 30%; }
 .table tr[data-outdated] { opacity: .6; }
 .numberCell { text-align: right; font-variant-numeric: tabular-nums; }
 .member { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -117,6 +96,7 @@
 .level { color: #ecd49b; font: 20px/1 Georgia, serif; }
 .iconLabel { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .quietCell { color: #77735f; }
+.quietText { color: #c9c4b6; }
 
 @media (max-width: 1100px) {
   .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -127,8 +107,6 @@
   .columnHeadings > :nth-child(2), .guildFaction { display: none; }
 }
 @media (max-width: 800px) {
-  .directoryControls { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .directoryControls .search { grid-column: 1 / -1; }
   .columnHeadings { display: none; }
   .guildRow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 12px; }
   .guildIdentity, .raidProgress { grid-column: 1 / -1; }
@@ -140,15 +118,7 @@
 }
 @media (max-width: 640px) {
   .dashboard { grid-template-columns: 1fr; }
-  .hero { padding: 10px 12px 12px 8px; gap: 8px 12px; }
+  .hero { gap: 8px 12px; }
   .heroStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 540px) {
-  .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
-  .controls .search { grid-column: 1 / -1; max-width: none; min-width: 0; }
-  .controls select { width: 100%; }
-  .directoryControls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .directoryControls label:last-child { grid-column: 1 / -1; }
-  .resultsBar .pagination { width: 100%; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) { .guildRow, .guildIdentity strong, .raidName strong, .memberText a, .memberText strong, .panel > h3 a, .back, .heroLink, .raidRow, .gearRow { transition: none; } }

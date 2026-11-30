@@ -5,15 +5,13 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
-import { FiSearch } from "react-icons/fi";
-import { classColor, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
+import { classColor, FilterSearch, ForeverErrorMessage, ForeverPager, openRow, Portrait } from "@/components/forever/ForeverShared";
 import { SpecIcon } from "@/components/forever/ForeverIcons";
 import ForeverPodium from "@/components/forever/ForeverPodium";
 import { guildPath } from "@/components/forever/ForeverRaidParts";
 import { getRankColor } from "@/lib/utils";
 import { foreverApi, foreverCharacterPath, foreverRecordBoards, type ForeverRecordBoard, type ForeverRecordsPage } from "@/lib/forever-api";
 import world from "@/components/forever/forever.module.css";
-import guildStyles from "@/components/forever/guilds.module.css";
 import styles from "@/components/forever/boards.module.css";
 
 const filterKeys = ["className", "guild", "ruleset", "faction"] as const;
@@ -57,6 +55,7 @@ export default function ForeverRecordsBoard() {
   }, [input, search, pathname, router]);
   const data = query.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const goTo = (next: number) => router.replace(href({ page: next }), { scroll: false });
   const value = (amount: number) => board === "itemLevel" ? format.number(amount, { maximumFractionDigits: 1 }) : format.number(amount);
   const filtered = Object.values(filters).some(Boolean) || !!search;
   return <>
@@ -64,11 +63,8 @@ export default function ForeverRecordsBoard() {
       href: foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id }), renderUrl: row.renderUrl, avatarUrl: row.avatarUrl,
       detail: row.guild ? `‹${row.guild.name}›` : [row.spec?.name, row.className].filter(Boolean).join(" "), value: value(row.values[board] ?? 0) }))} />}
     <section className={world.board} aria-label={t(`records.boards.${board}`)}>
-      <div className={guildStyles.controls}>
-        <label className={guildStyles.search}>{t("records.search")}
-          <span className={styles.searchField}><FiSearch aria-hidden="true" />
-            <input className={world.input} type="search" maxLength={100} value={input} autoComplete="off" onChange={event => setInput(event.target.value)} /></span>
-        </label>
+      <div className={world.filterBar}>
+        <FilterSearch label={t("records.search")} value={input} onChange={setInput} />
         <label>{t("className")}<select className={world.select} value={filters.className} onChange={event => update({ className: event.target.value })}>
           <option value="">{t("records.allClasses")}</option>{data?.filterOptions.className.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
         <label>{t("guild")}<select className={world.select} value={filters.guild} onChange={event => update({ guild: event.target.value })}>
@@ -77,30 +73,30 @@ export default function ForeverRecordsBoard() {
           <option value="">{t("allRulesets")}</option>{data?.filterOptions.ruleset.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
         <label>{t("faction")}<select className={world.select} value={filters.faction} onChange={event => update({ faction: event.target.value })}>
           <option value="">{t("records.allFactions")}</option>{data?.filterOptions.faction.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
-        {filtered && <button className={world.button} onClick={() => { setInput(""); update({ className: "", guild: "", ruleset: "", faction: "", search: "" }); }}>{t("clearFilters")}</button>}
+        {filtered && <button className={world.clearButton} onClick={() => { setInput(""); update({ className: "", guild: "", ruleset: "", faction: "", search: "" }); }}>{t("clearFilters")}</button>}
+        {data && <div className={world.barEnd}>
+          <span role="status">{t("records.count", { count: data.total, total: data.ranked })}</span>
+          <ForeverPager page={data.page} pages={pages} onPage={goTo} label={t("records.pages")} />
+        </div>}
       </div>
-      {query.error && <div className={guildStyles.error}><ForeverErrorMessage error={query.error} /></div>}
+      {query.error && <div className={`${styles.errorRow} ${styles.boardError}`}><ForeverErrorMessage error={query.error} /></div>}
       {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
       {data && <div aria-busy={query.isPlaceholderData || undefined} className={styles.results}>
-        <div className={guildStyles.resultCount} role="status">{t("records.count", { count: data.total, total: data.ranked })}</div>
         {data.rows.length ? <>
         <div className={`${styles.row} ${styles.rowHeadings}`} aria-hidden="true">
           <span className={styles.rank}>{t("rank")}</span><span>{t("character")}</span><span>{t("guild")}</span><span className={styles.valueHeading}>{t(`records.boards.${board}`)}</span>
         </div>
-        <ol className={styles.rows}>{data.rows.map(row => <li key={row.id} className={styles.row}>
+        <ol className={styles.rows}>{data.rows.map(row => { const profile = foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id });
+          return <li key={row.id} className={`${styles.row} ${world.linkRow}`} onClick={event => openRow(event, profile, router)}>
           <span className={styles.rank} style={getRankColor(row.rank, data.ranked)}>{row.rank}</span>
           <div className={styles.who}><Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />
-            <div><Link href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })} style={{ color: classColor(row.className ?? undefined) }}>{row.name}</Link>
+            <div><Link href={profile} style={{ color: classColor(row.className ?? undefined) }}>{row.name}</Link>
               <small><SpecIcon spec={row.spec} size={14} />{[row.spec?.name, row.className].filter(Boolean).join(" ")} · {t("levelValue", { level: row.level ?? "—" })}</small></div></div>
           <div className={styles.guildCell}>{row.guild ? <Link href={guildPath(row.guild)}>‹{row.guild.name}›</Link> : "—"}<small>{row.ruleset}</small></div>
           <div className={styles.value}>{value(row.values[board] ?? 0)}
             {board === "itemLevel" && row.itemLevelUnknown ? <small>{t("profile.itemLevelPartial", { count: row.itemLevelUnknown })}</small> : null}</div>
-        </li>)}</ol></> : <p className={world.empty}>{t(filtered ? "records.noMatches" : "records.empty")}</p>}
-        {pages > 1 && <div className={world.boardFoot}><span /><nav className={world.pagination} aria-label={t("records.pages")}>
-          <button className={world.button} disabled={data.page <= 1} onClick={() => router.replace(href({ page: data.page - 1 }), { scroll: false })}>{t("previous")}</button>
-          <span>{t("page", { page: data.page })} / {pages}</span>
-          <button className={world.button} disabled={data.page >= pages} onClick={() => router.replace(href({ page: data.page + 1 }), { scroll: false })}>{t("next")}</button>
-        </nav></div>}
+        </li>; })}</ol></> : <p className={world.empty}>{t(filtered ? "records.noMatches" : "records.empty")}</p>}
+        {pages > 1 && <div className={world.boardFoot}><span /><ForeverPager page={data.page} pages={pages} onPage={goTo} label={t("records.pages")} /></div>}
       </div>}
     </section>
   </>;

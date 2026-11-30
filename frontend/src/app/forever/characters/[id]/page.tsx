@@ -104,7 +104,7 @@ function Tile({ id, title, label, span, children }: { id: string; title?: string
 function Profile({ character }: { character: ForeverCharacter }) {
   const t = useTranslations("forever");
   const profile = character.profile;
-  const ranked = !!character.ranks?.length;
+  const ranked = !!character.ranks?.length || !!character.level60;
   const sections: Section[] = [
     ...(profile ? [
       { key: "gear", label: t("profile.gear"), icon: FiUser },

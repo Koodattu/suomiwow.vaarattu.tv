@@ -2,8 +2,9 @@
 .search { position: relative; width: 100%; min-width: 0; }
 .field { position: relative; }
 .field > svg { position: absolute; top: 50%; left: 12px; color: var(--forever-gold); transform: translateY(-50%); pointer-events: none; }
-.field input { width: 100%; height: 40px; padding: 0 12px 0 36px; border: 0; border-radius: 10px; background: #0000004d; color: #f4efdf; font-size: 14px; color-scheme: dark; transition: background .15s; }
-.field input:hover { background: #00000070; }
+.field input { width: 100%; height: 40px; padding: 0 12px 0 36px; border: 1px solid #d7b87538; border-radius: 10px; background: #0000004d; color: #f4efdf; font-size: 14px; color-scheme: dark; transition: background .15s, border-color .15s; }
+.field input:hover { border-color: #d7b87566; background: #00000070; }
+.field input:focus { border-color: #d7b875b3; }
 .field input::placeholder { color: #aaa898; }
 .search[data-large] .field input { height: 48px; padding-left: 42px; font-size: 16px; }
 .search[data-large] .field > svg { left: 15px; }

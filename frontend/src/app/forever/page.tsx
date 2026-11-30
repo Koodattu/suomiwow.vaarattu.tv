@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { FiArrowRight, FiBarChart2, FiShield, FiSmile, FiUser, FiUsers } from "react-icons/fi";
+import { useState } from "react";
+import { FiArrowRight, FiBarChart2, FiPlus, FiShield, FiSmile, FiUser, FiUsers } from "react-icons/fi";
 import { foreverApi, foreverCharacterPath, type ForeverPublicGuildRef, type ForeverSpec } from "@/lib/forever-api";
 import { CharacterForm, classColor, ForeverDate, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
@@ -55,13 +56,19 @@ export default function ForeverHub() {
   const query = useQuery({ queryKey: ["forever", "hub"], queryFn: ({ signal }) =>
     foreverApi<Hub>("forever/hub", "GET", undefined, signal), staleTime: 15_000, refetchInterval: 30_000 });
   const data = query.data;
+  const [suggesting, setSuggesting] = useState(false);
   return <div className={world.world}><div className={styles.shell}>
     <header className={styles.hero}>
       <div className={styles.intro}>
         <Image className={styles.crest} src="/forever-logo.png" alt="" width={1353} height={1162} sizes="72px" priority />
         <div><h1>{t("brand")}</h1><p>{t("hub.intro")}</p></div>
       </div>
-      <ForeverSearch large />
+      <div className={styles.find}>
+        <ForeverSearch large />
+        <button type="button" className={styles.suggestToggle} aria-expanded={suggesting} aria-controls="forever-suggest"
+          onClick={() => setSuggesting(open => !open)}><FiPlus aria-hidden="true" />{t("search.suggestLink")}</button>
+      </div>
+      <div id="forever-suggest" className={styles.suggest} hidden={!suggesting}><CharacterForm compact /></div>
     </header>
 
     {query.isError && <div className={styles.error}><ForeverErrorMessage error={query.error} />
@@ -119,8 +126,5 @@ export default function ForeverHub() {
           </Link></li>)}</ol> : <p className={styles.quiet}>{t("hub.recordsSoon")}</p>)}
       </section>
     </div>
-
-    {/* Search results link here when nothing matches. */}
-    <div id="forever-suggest" className={styles.suggest}><CharacterForm compact /></div>
   </div></div>;
 }

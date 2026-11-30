@@ -60,6 +60,7 @@
       "statistics": "Statistics",
       "recordRanks": "Record ranks",
       "rankOf": "Out of {total, number}",
+      "level60Rank": "Reached level 60",
       "noRanks": "Ranks appear after the next profile check.",
       "elsewhere": "Other profiles",
       "openArmory": "Open in Blizzard Armory",
@@ -67,8 +68,7 @@
     },
     "raids": {
       "bossCount": "{count, plural, one {# boss} other {# bosses}}",
-      "title": "Raids",
-      "method": "Blizzard dates every boss kill in its character statistics to the second. When tracked guild members share a kill time, that's one group kill, and the guild gets credit when at least three of its tracked members, and half the tracked group, were there.",
+      "title": "Raids",
       "bosses": "{killed}/{total}",
       "recent": "Latest group kills",
       "noRecent": "No group kills recorded yet.",
@@ -85,9 +85,7 @@
       "standings": "Guild progress",
       "noGuilds": "No guild has a kill here yet.",
       "approximate": "Shown by Blizzard's achievement progress at this profile check. The exact kill time isn't published.",
-      "approximateBetween": "Killed between {after} and {at}. Blizzard's achievement progress shows the boss, but not its exact time.",
-      "methodTitle": "How kills are tracked",
-      "methodCriteria": "When a boss has no statistic, its raid achievement still shows who has killed it. A guild then gets credit once three tracked members show the boss, dated to the profile check that saw it (≈, within about 12 hours). Full clears and Onyxia are dated exactly by their achievements.",
+      "approximateBetween": "Killed between {after} and {at}. Blizzard's achievement progress shows the boss, but not its exact time.",
       "fullClear": "Full clear",
       "legacy": "Classic raid",
       "unknownBoss": "Unknown boss",
@@ -124,7 +122,7 @@
       "noMatches": "No characters match your search."
     },
     "hub": {
-      "intro": "Follow characters and guilds in the Finnish WoW Forever community on EU realms.",
+      "intro": "Finnish characters and guilds on WoW Forever.",
       "search": "Find a character or guild",
       "placeholder": "Character or guild name",
       "noMatches": "No matching characters or guilds. You can suggest one for tracking.",

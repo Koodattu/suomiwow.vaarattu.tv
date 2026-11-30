@@ -6,7 +6,7 @@ import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import ForeverHeader from "@/components/forever/ForeverHeader";
-import { ForeverErrorMessage } from "@/components/forever/ForeverShared";
+import { FilterSearch, ForeverErrorMessage } from "@/components/forever/ForeverShared";
 import { namegameOptions, namegameOverviewOptions } from "@/lib/forever-namegame-query";
 import world from "@/components/forever/forever.module.css";
 import styles from "./namegame.module.css";
@@ -75,16 +75,14 @@ function NamegameBoard() {
   const title = t(category ? `namegame.categories.${category}` : "namegame.overall");
   return <>
     <div className={styles.boardHeading}><Link href="/forever/namegame" className={styles.backLink}>← {t("namegame.leaderboards")}</Link><h2>{title}</h2></div>
-    <div className={styles.controls}>
-      <label className={`${world.filter} ${styles.search}`}><span>{t("namegame.search")}</span>
-        <input className={world.input} type="search" maxLength={100} value={search} placeholder={t("namegame.searchPlaceholder")} onChange={event => updateQuery({ search: event.target.value, page: "1" })} />
-      </label>
-      <label className={world.filter}>{t("namegame.sort")}
+    <div className={`${world.filterBar} ${styles.controls}`}>
+      <FilterSearch label={t("namegame.search")} value={search} placeholder={t("namegame.searchPlaceholder")} onChange={value => updateQuery({ search: value, page: "1" })} />
+      <label>{t("namegame.sort")}
         <select className={world.select} value={sort} onChange={event => updateQuery({ sort: event.target.value, page: "1" }, true)}>
           {["score-desc", "score-asc", "name"].map(value => <option key={value} value={value}>{t(`namegame.sorts.${value}`)}</option>)}
         </select>
       </label>
-      {(search || sort !== "score-desc") && <button className={`${world.button} ${world.quietButton}`} onClick={reset}>{t("clearFilters")}</button>}
+      {(search || sort !== "score-desc") && <button className={world.clearButton} onClick={reset}>{t("clearFilters")}</button>}
     </div>
     <div ref={results} tabIndex={-1} className={styles.results}>
       <div className={styles.summary}>

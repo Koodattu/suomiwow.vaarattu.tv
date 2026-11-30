@@ -121,7 +121,7 @@ export function latestLevel60s(characters: MilestoneCandidate[], now: number) {
     milestones.push({ slug: character.slug, name: character.name || character.slug, className: character.className,
       avatarUrl: character.avatarUrl, observedAt: new Date(first60).toISOString() });
   }
-  return milestones.sort((a, b) => b.observedAt.localeCompare(a.observedAt) || a.slug.localeCompare(b.slug, "fi")).slice(0, 3);
+  return milestones.sort((a, b) => b.observedAt.localeCompare(a.observedAt) || a.slug.localeCompare(b.slug, "fi")).slice(0, 5);
 }
 
 export const foreverAnalyticsCache = new ForeverSnapshotCache("forever:analytics:v2", async () => {

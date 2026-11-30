@@ -60,6 +60,7 @@
       "statistics": "Tilastot",
       "recordRanks": "Ennätyssijoitukset",
       "rankOf": "{total, number} joukosta",
+      "level60Rank": "Nousi tasolle 60",
       "noRanks": "Sijoitukset näkyvät seuraavan profiilitarkistuksen jälkeen.",
       "elsewhere": "Muut profiilit",
       "openArmory": "Avaa Blizzard Armoryssa",
@@ -67,8 +68,7 @@
     },
     "raids": {
       "bossCount": "{count, plural, one {# pomo} other {# pomoa}}",
-      "title": "Raidit",
-      "method": "Blizzard ajoittaa jokaisen pomotapon hahmotilastoissaan sekunnin tarkkuudella. Kun seurattujen kiltalaisten tappoaika on sama, se on yksi ryhmätappo, ja kilta saa tapon, kun paikalla oli vähintään kolme sen seurattua jäsentä ja puolet seuratusta ryhmästä.",
+      "title": "Raidit",
       "bosses": "{killed}/{total}",
       "recent": "Viimeisimmät ryhmätapot",
       "noRecent": "Ryhmätappoja ei ole vielä kirjattu.",
@@ -85,9 +85,7 @@
       "standings": "Kiltojen eteneminen",
       "noGuilds": "Yhdelläkään killalla ei ole vielä tappoa täällä.",
       "approximate": "Näkyi Blizzardin saavutusedistymisessä tässä profiilitarkistuksessa. Tarkkaa tappoaikaa ei julkaista.",
-      "approximateBetween": "Kaadettu välillä {after} – {at}. Blizzardin saavutusedistyminen näyttää pomon, mutta ei tarkkaa aikaa.",
-      "methodTitle": "Miten tappoja seurataan",
-      "methodCriteria": "Jos pomolla ei ole tilastoa, raidin saavutus näyttää silti, kuka sen on kaatanut. Kilta saa tapon, kun kolmella sen seuratulla jäsenellä näkyy pomo, ja ajaksi merkitään sen havainnut profiilitarkistus (≈, noin 12 tunnin tarkkuudella). Läpäisyt ja Onyxia ajoitetaan tarkasti saavutuksista.",
+      "approximateBetween": "Kaadettu välillä {after} – {at}. Blizzardin saavutusedistyminen näyttää pomon, mutta ei tarkkaa aikaa.",
       "fullClear": "Läpäisy",
       "legacy": "Klassinen raidi",
       "unknownBoss": "Tuntematon pomo",
@@ -124,7 +122,7 @@
       "noMatches": "Haulla ei löytynyt hahmoja."
     },
     "hub": {
-      "intro": "Seuraa suomalaisyhteisön hahmoja ja kiltoja WoW Foreverin EU-palvelimilla.",
+      "intro": "Suomalaiset hahmot ja killat WoW Foreverissa.",
       "search": "Etsi hahmoa tai kiltaa",
       "placeholder": "Hahmon tai killan nimi",
       "noMatches": "Haulla ei löytynyt hahmoja tai kiltoja. Voit ehdottaa puuttuvaa hahmoa tai kiltaa seurantaan.",

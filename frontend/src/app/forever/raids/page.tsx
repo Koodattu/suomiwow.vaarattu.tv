@@ -96,7 +96,6 @@ function RaidsBoard() {
   return <>
     <RaidTabs raids={data.raids} current={raid.key} />
     <RaidView raid={raid} kills={data.recent.filter(kill => kill.raidKey === raid.key)} />
-    <details className={styles.method}><summary>{t("raids.methodTitle")}</summary><p>{t("raids.method")}</p><p>{t("raids.methodCriteria")}</p></details>
   </>;
 }
 

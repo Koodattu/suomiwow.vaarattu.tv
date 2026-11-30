@@ -5,8 +5,8 @@ import { Suspense, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { GuildHeader, GuildPagination, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { Faction, ForeverErrorMessage } from "@/components/forever/ForeverShared";
+import { GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
+import { Faction, FilterSearch, ForeverErrorMessage, ForeverPager } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
 import { foreverApi, foreverGuildPath } from "@/lib/forever-api";
 import { emptyGuildFilters, filterForeverGuilds, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type ForeverGuildDirectory, type GuildSort } from "@/lib/forever-guilds";
@@ -27,7 +27,8 @@ function GuildDirectory() {
   });
   const raids = query.data?.raids ?? [];
   const guilds = useMemo(() => filterForeverGuilds(query.data?.guilds ?? [], state, state.sort, locale), [query.data, state, locale]);
-  const currentPage = Math.min(state.page, Math.max(1, Math.ceil(guilds.length / guildPageSize)));
+  const pageCount = Math.max(1, Math.ceil(guilds.length / guildPageSize));
+  const currentPage = Math.min(state.page, pageCount);
   const filtered = !!(state.search || state.faction || state.ruleset);
   const directoryQuery = guildDirectoryQuery({ ...state, page: currentPage });
   useEffect(() => {
@@ -48,13 +49,8 @@ function GuildDirectory() {
     results.current?.focus({ preventScroll: true });
   }
   return <section className={styles.directory} aria-label={t("guilds.title")}>
-    <div className={styles.directoryControls}>
-      <div className={styles.search}>
-        <div className={styles.searchHeading}><label htmlFor="forever-guild-search">{t("guilds.search")}</label>
-          {query.data && <span className={styles.guildCount} role="status">{t(filtered ? "guilds.count" : "guilds.totalCount", { count: guilds.length, total: query.data.guilds.length })}</span>}
-        </div>
-        <input id="forever-guild-search" className={world.input} type="search" maxLength={100} value={state.search} onChange={event => update({ search: event.target.value })} />
-      </div>
+    <div className={world.filterBar}>
+      <FilterSearch label={t("guilds.search")} value={state.search} onChange={search => update({ search })} />
       {(["ruleset", "faction"] as const).map(field => <label key={field}>{t(field)}
         <select className={world.select} value={state[field]} onChange={event => update({ [field]: event.target.value })}>
           <option value="">{t(field === "ruleset" ? "allRulesets" : "guilds.allFactions")}</option>
@@ -65,14 +61,15 @@ function GuildDirectory() {
       <label>{t("guilds.sort")}<select className={world.select} value={state.sort} onChange={event => update({ sort: event.target.value as GuildSort })}>
         {guildSorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
       </select></label>
+      {filtered && <button className={world.clearButton} onClick={() => update(emptyGuildFilters)}>{t("clearFilters")}</button>}
+      {query.data && <div className={world.barEnd}>
+        <span role="status">{t(filtered ? "guilds.count" : "guilds.totalCount", { count: guilds.length, total: query.data.guilds.length })}</span>
+        <ForeverPager page={currentPage} pages={pageCount} onPage={changePage} label={t("guilds.pages")} />
+      </div>}
     </div>
     {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} disabled={query.isFetching} onClick={() => void query.refetch()}>{t(query.isFetching ? "loading" : "progress.tryAgain")}</button></div>}
     {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
     {query.data && <div className={styles.directoryResults} ref={results} tabIndex={-1}>
-      {guilds.length > 0 && (filtered || guilds.length > guildPageSize) && <div className={styles.resultsBar}>
-        {filtered && <button className={styles.reset} onClick={() => update(emptyGuildFilters)}>{t("clearFilters")}</button>}
-        <GuildPagination page={currentPage} total={guilds.length} onPage={changePage} />
-      </div>}
       {guilds.length ? <>
         <div className={styles.columnHeadings} aria-hidden="true">
           <span>{t("guild")}</span><span>{t("faction")}</span><span className={styles.number}>{t("guilds.members")}</span>
@@ -95,7 +92,7 @@ function GuildDirectory() {
             </Link>
           </li>)}
         </ul>
-        {guilds.length > guildPageSize && <div className={styles.bottomPages}><GuildPagination page={currentPage} total={guilds.length} onPage={changePage} /></div>}
+        {pageCount > 1 && <div className={world.boardFoot}><span /><ForeverPager page={currentPage} pages={pageCount} onPage={changePage} label={t("guilds.pages")} /></div>}
       </> : <div className={styles.empty}><h2>{t(filtered ? "guilds.noMatches" : "guilds.empty")}</h2>
         {filtered && <button className={world.button} onClick={() => update(emptyGuildFilters)}>{t("clearFilters")}</button>}
       </div>}

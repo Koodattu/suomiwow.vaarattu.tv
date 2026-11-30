@@ -11,6 +11,8 @@ export interface ForeverCharacter {
   profile?: ForeverProfile | null;
   guildCrest?: GuildCrest | null;
   ranks?: { board: ForeverRecordBoard; rank: number; total: number; value: number }[];
+  /** Place among everyone who reached level 60, in leveling leaderboard order. */
+  level60?: { rank: number; total: number; at: string | null } | null;
 }
 export interface ForeverGearItem {
   slot: string; id: number; name: string; quality: string; icon: string | null; inventoryType: string | null;

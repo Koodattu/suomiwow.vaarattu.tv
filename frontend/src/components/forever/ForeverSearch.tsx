@@ -74,7 +74,7 @@ export default function ForeverSearch({ initial = "", large = false }: { initial
     <p className="sr-only" role="status">{expanded && data ? total ? t("hub.matchCount", { count: total }) : t("hub.noMatches") : ""}</p>
     {expanded && <div className={styles.panel}>
       {!data ? <div className={styles.note}>{query.isError ? <ForeverErrorMessage error={query.error} /> : t("loading")}</div>
-        : !total ? <p className={styles.note}>{t("hub.noMatches")} <Link href="/forever#forever-suggest" onClick={() => setOpen(false)}>{t("search.suggestLink")}</Link></p>
+        : !total ? <p className={styles.note}>{t("hub.noMatches")} <Link href={foreverSearchPage(trimmed)} onClick={() => setOpen(false)}>{t("search.suggestLink")}</Link></p>
         : <ul id={`${id}-list`} role="listbox" aria-label={t("hub.search")}>{options.map((option, index) =>
           <li key={option.key} id={`${id}-${index}`} role="option" aria-selected={index === current}>
             <Link href={option.href} tabIndex={-1} data-active={index === current || undefined} onMouseEnter={() => setActive(index)}
