@@ -5,14 +5,16 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { FiSearch } from "react-icons/fi";
-import { foreverApi, foreverCharacterPath } from "@/lib/forever-api";
+import { foreverApi, foreverCharacterPath, foreverGuildPath } from "@/lib/forever-api";
+import type { GuildCrest } from "@/types";
+import { GuildBadge } from "./ForeverIcons";
 import { CharacterForm, ForeverErrorMessage } from "./ForeverShared";
 import styles from "./hub.module.css";
 import world from "./forever.module.css";
 
 type Results = {
   characters: { name: string; slug: string; level: number }[];
-  guilds: { name: string; _id: string; region: string }[];
+  guilds: { name: string; _id: string; region: string; slug: string; crest: GuildCrest | null }[];
 };
 
 export default function ForeverHubSearch() {
@@ -46,10 +48,11 @@ export default function ForeverHubSearch() {
       {empty && <CharacterForm compact />}
       {data && !empty && <ul>{data.characters.map(character =>
         <li key={character.slug}><Link href={foreverCharacterPath(character.slug)}>
-          <strong>{character.name}</strong><span>{t("character")} · {t("levelValue", { level: character.level })}</span>
+          <span><strong>{character.name}</strong><small>{t("character")} · {t("levelValue", { level: character.level })}</small></span>
         </Link></li>)}{data.guilds.map(guild =>
-        <li key={guild._id}><Link href={`/forever/guilds/${encodeURIComponent(guild._id)}`}>
-          <strong>{guild.name}</strong><span>{t("guild")} · {t(guild.region === "eu" ? "eu" : "us")}</span>
+        <li key={guild._id}><Link href={foreverGuildPath(guild)}>
+          <GuildBadge crest={guild.crest} size={28} />
+          <span><strong>{guild.name}</strong><small>{t("guild")} · {t(guild.region === "eu" ? "eu" : "us")}</small></span>
         </Link></li>)}</ul>}
     </div>}
   </section>;

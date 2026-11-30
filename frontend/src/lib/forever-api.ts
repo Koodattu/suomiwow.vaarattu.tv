@@ -1,3 +1,5 @@
+import type { GuildCrest } from "@/types";
+
 export interface ForeverCharacter {
   _id: string; region: string; slug: string; status?: string; source?: string;
   rank?: number; name?: string; level?: number; className?: string; race?: string; faction?: string; ruleset?: string; avatarUrl?: string | null;
@@ -7,6 +9,8 @@ export interface ForeverCharacter {
   refreshRequestedAt?: string; lastFetchedAt?: string; lastAttemptAt?: string; nextFetchAt?: string; sourceUpdatedAt?: string; errorCode?: string; failures?: number;
   history?: { level: number; observedAt: string; sourceUpdatedAt?: string }[]; armoryUrl?: string;
   profile?: ForeverProfile | null;
+  guildCrest?: GuildCrest | null;
+  ranks?: { board: ForeverRecordBoard; rank: number; total: number; value: number }[];
 }
 export interface ForeverGearItem {
   slot: string; id: number; name: string; quality: string; icon: string | null; inventoryType: string | null;
@@ -14,7 +18,7 @@ export interface ForeverGearItem {
 }
 export type ForeverRecordKey = "epicsEquipped" | "epicsAcquired" | "mounts" | "exalted" | "battlegroundsPlayed" | "battlegroundsWon"
   | "duelsWon" | "duelsLost" | "totalKills" | "deathsFromPlayers" | "dungeonsEntered" | "raidsEntered";
-export interface ForeverBossKill { boss: string; instance: string; raid: boolean; count: number; lastKillAt: string; firstKillAt: string | null }
+export interface ForeverBossKill { boss: string; instance: string; count: number; lastKillAt: string; firstKillAt: string | null }
 export interface ForeverProfile {
   armoryFetchedAt: string | null; statsFetchedAt: string | null;
   gear: ForeverGearItem[]; itemLevel: { average: number; unknown: number } | null;
@@ -27,18 +31,18 @@ export interface ForeverProfile {
   raids: ForeverCharacterRaid[];
 }
 export interface ForeverCharacterRaid {
-  key: string; instance: string; size: number; opensAt: string | null; clearedAt: string | null;
+  key: string; instance: string; size: number; opensAt: string | null; icon: string | null; clearedAt: string | null;
   bosses: { name: string; killed: boolean; count: number; firstKillAt: string | null; seenAt: string | null; seenAfter: string | null; beforeTracking: boolean }[];
 }
 export interface ForeverKillEvent {
-  boss: string; instance: string; raid: boolean; clear: boolean; at: string;
-  guild: { id: string | null; name: string; slug: string } | null;
+  boss: string; instance: string; raidKey: string; clear: boolean; at: string;
+  guild: ForeverPublicGuildRef | null;
   participants: { id: string; slug: string; name: string; className: string | null }[];
 }
-export interface ForeverPublicGuildRef { id: string | null; name: string; slug: string }
+export interface ForeverPublicGuildRef { id: string | null; name: string; slug: string; crest: GuildCrest | null }
 export interface ForeverBossCredit { guild: ForeverPublicGuildRef; at: string; approximate: boolean; participants: number }
 export interface ForeverRaidProgress {
-  key: string; instance: string; size: number | null; opensAt: string | null; legacy: boolean; discovered: boolean; bossCount: number;
+  key: string; instance: string; size: number | null; opensAt: string | null; legacy: boolean; icon: string | null; bossCount: number;
   bosses: { name: string; first: ForeverBossCredit | null }[]; firstClear: ForeverBossCredit | null;
   guilds: { guild: ForeverPublicGuildRef; killed: number; reachedAt: string; approximate: boolean; clearedAt: string | null;
     bosses: { name: string; at: string; approximate: boolean }[] }[];
@@ -49,11 +53,20 @@ export type ForeverRecordBoard = typeof foreverRecordBoards[number];
 export interface ForeverRecordRow {
   id: string; region: string; slug: string; name: string; className: string | null; race: string | null; faction: string | null;
   ruleset: string | null; level: number | null; avatarUrl: string | null; guild: { name: string; slug: string } | null;
+  spec: ForeverSpec | null;
   values: Partial<Record<ForeverRecordBoard, number>>; itemLevelUnknown: number | null; rank: number;
 }
 export interface ForeverRecordsPage {
   board: ForeverRecordBoard; total: number; ranked: number; page: number; pageSize: number; rows: ForeverRecordRow[];
+  /** The top three under the current filters, unaffected by name search. */
+  podium: (ForeverRecordRow & { renderUrl: string | null })[];
   filterOptions: { className: string[]; ruleset: string[]; faction: string[]; guild: { slug: string; name: string }[] };
+}
+export interface ForeverSpec { name: string; icon: string | null }
+/** Forever has no active specialization; the tree with the most points stands in for it. */
+export function mainSpec(specs: { name: string; points: number; icon: string | null }[]): ForeverSpec | null {
+  const best = specs.reduce<(typeof specs)[number] | null>((top, spec) => spec.points > (top?.points ?? 0) ? spec : top, null);
+  return best ? { name: best.name, icon: best.icon } : null;
 }
 export function foreverRace(race?: string): string {
   return race === "Windshaper Skyborne" || race === "High Order Skyborne" ? "Skyborne" : race || "—";
@@ -61,6 +74,11 @@ export function foreverRace(race?: string): string {
 export function foreverCharacterPath(character: Pick<ForeverCharacter, "slug" | "region" | "_id"> | string): string {
   const identity = typeof character === "string" ? character : character.region === "eu" ? character.slug : character._id;
   return `/forever/characters/${encodeURIComponent(identity)}`;
+}
+/** EU guilds are addressed by name slug; other regions keep their ID. */
+export function foreverGuildPath(guild: { region?: string; slug: string; _id?: string; id?: string | null }): string {
+  const identity = (guild.region ?? "eu") === "eu" ? guild.slug : guild._id ?? guild.id ?? guild.slug;
+  return `/forever/guilds/${encodeURIComponent(identity)}`;
 }
 export function foreverRouteIdentity(segment: string): string {
   // Next's dynamic route segment may retain percent escapes; API callers use plain identities.

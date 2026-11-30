@@ -10,7 +10,7 @@ import foreverRunner from "./forever.worker";
 import { MIN_STATS_LEVEL } from "./forever-blizzard.worker";
 import { ForeverCharacterDetail } from "./forever-details.models";
 import { averageItemLevel, type ForeverGearItem, type StoredBoss } from "./forever-details";
-import { itemLevels } from "./forever-records";
+import { foreverCharacterRanks, itemLevels } from "./forever-records";
 import { characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
@@ -203,7 +203,10 @@ export async function characterDetail(id: unknown) {
   }
   const character = await ForeverCharacter.findOne({ ...await visibleForeverCharacters(), ...identity, status: "tracked" }).select(`${publicFields} history`).lean();
   if (!character) throw new ForeverError("not_found", 404);
-  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile: await characterProfile(character._id, character.level) };
+  const [profile, guild, ranks] = await Promise.all([characterProfile(character._id, character.level),
+    character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
+    foreverCharacterRanks(String(character._id))]);
+  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks };
 }
 
 /** Gear, talents, professions, records, boss kills and achievements, each with the time Blizzard data was read. */
@@ -213,9 +216,9 @@ async function characterProfile(id: unknown, level?: number | null) {
   const gear = (detail.armory?.gear ?? []) as ForeverGearItem[];
   const levels = await itemLevels(gear.map(item => item.id));
   const itemLevel = level === 60 ? averageItemLevel(gear, levels) : null;
-  const bosses = ((detail.blizzard?.bosses ?? []) as StoredBoss[]).map(boss => ({
-    boss: boss.boss, instance: boss.instance, raid: !!raidFor(boss.instance, boss.boss), count: boss.count,
-    lastKillAt: boss.lastKillAt, firstKillAt: boss.firstKillAt ?? null,
+  // Dungeon boss statistics are kept for kill tracking history, but profiles show raid bosses only.
+  const bosses = ((detail.blizzard?.bosses ?? []) as StoredBoss[]).filter(boss => raidFor(boss.instance, boss.boss)).map(boss => ({
+    boss: boss.boss, instance: boss.instance, count: boss.count, lastKillAt: boss.lastKillAt, firstKillAt: boss.firstKillAt ?? null,
   }));
   return {
     armoryFetchedAt: detail.armory?.fetchedAt ?? null, statsFetchedAt: detail.blizzard?.fetchedAt ?? null,

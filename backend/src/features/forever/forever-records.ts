@@ -17,6 +17,10 @@ export interface ForeverRecordRow {
   id: string; region: string; slug: string; name: string; className: string | null; race: string | null;
   faction: string | null; ruleset: string | null; level: number | null; avatarUrl: string | null;
   guild: { name: string; slug: string } | null;
+  /** The talent tree with the most points spent, as Forever has no active specialization. */
+  spec: { name: string; icon: string | null } | null;
+  /** Full-body Armory render; sent only for the podium. */
+  renderUrl: string | null;
   values: Partial<Record<RecordBoard, number>>; itemLevelUnknown: number | null;
 }
 
@@ -26,12 +30,18 @@ export async function itemLevels(ids: readonly number[]): Promise<Map<number, nu
   return new Map(rows.map(row => [row._id as number, row.level as number]));
 }
 
+type SpecPoints = { name?: string; points?: number; icon?: string | null };
+export function mainSpec(specs: SpecPoints[] | undefined): ForeverRecordRow["spec"] {
+  const best = (specs ?? []).reduce<SpecPoints | null>((top, spec) => (spec.points ?? 0) > (top?.points ?? 0) ? spec : top, null);
+  return best?.name ? { name: best.name, icon: best.icon ?? null } : null;
+}
+
 export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] }> {
   const visibility = await foreverVisibility();
   const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", level: { $gte: 40 } })
     .select("region slug name className race faction ruleset level avatarUrl guild source independentlyTracked").lean()).filter(visibility.includes);
   const details = await ForeverCharacterDetail.find({ _id: { $in: characters.map(character => character._id) } })
-    .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.honorableKills blizzard.records blizzard.achievementCount").lean();
+    .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.specs.name armory.specs.points armory.specs.icon armory.renderUrl armory.honorableKills blizzard.records blizzard.achievementCount").lean();
   const levels = await itemLevels(details.flatMap(detail => (detail.armory?.gear ?? []).map(item => (item as { id: number }).id)));
   const byId = new Map(details.map(detail => [String(detail._id), detail]));
   const rows = characters.flatMap(character => {
@@ -54,6 +64,7 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
       className: character.className ?? null, race: character.race ?? null, faction: character.faction ?? null,
       ruleset: character.ruleset ?? null, level: character.level ?? null, avatarUrl: character.avatarUrl ?? null,
       guild: character.guild?.name ? { name: character.guild.name, slug: character.guild.slug } : null,
+      spec: mainSpec(detail.armory?.specs as SpecPoints[] | undefined), renderUrl: detail.armory?.renderUrl ?? null,
       values, itemLevelUnknown: itemLevel?.unknown ?? null,
     }];
   });
@@ -61,7 +72,7 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
 }
 
 // Gear and statistics change with twice-daily profile checks; rebuild every five minutes.
-export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v1", buildForeverRecords, undefined, 5 * 60_000);
+export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v3", buildForeverRecords, undefined, 5 * 60_000);
 
 const filterValue = (value: unknown) => {
   if (value === undefined || value === "") return null;
@@ -69,41 +80,60 @@ const filterValue = (value: unknown) => {
   return value;
 };
 
-// Rankings depend only on the snapshot, so each board is sorted once per snapshot, not per request.
-const rankings = new WeakMap<ForeverRecordRow[], Map<RecordBoard, (ForeverRecordRow & { rank: number })[]>>();
-function ranking(rows: ForeverRecordRow[], board: RecordBoard) {
-  const boards = rankings.get(rows) ?? new Map<RecordBoard, (ForeverRecordRow & { rank: number })[]>();
+type RankedRow = ForeverRecordRow & { rank: number; search: string };
+type Board = { ranked: RankedRow[]; byId: Map<string, RankedRow> };
+const searchText = (value: string) => value.normalize("NFC").toLocaleLowerCase("fi");
+// Rankings depend only on the snapshot, so each board is sorted and indexed once per snapshot, not per request.
+const rankings = new WeakMap<ForeverRecordRow[], Map<RecordBoard, Board>>();
+function ranking(rows: ForeverRecordRow[], board: RecordBoard): Board {
+  const boards = rankings.get(rows) ?? new Map<RecordBoard, Board>();
   rankings.set(rows, boards);
   let ranked = boards.get(board);
   if (!ranked) {
-    ranked = rows.filter(row => row.values[board] !== undefined && row.values[board]! > 0)
+    const list = rows.filter(row => row.values[board] !== undefined && row.values[board]! > 0)
       .sort((a, b) => b.values[board]! - a.values[board]! || a.name.localeCompare(b.name, "fi") || a.id.localeCompare(b.id))
-      // Ranks stay global so a filtered view still shows each character's standing.
-      .map((row, index) => ({ ...row, rank: index + 1 }));
+      // Ranks stay global so a filtered or searched view still shows each character's standing.
+      .map((row, index) => ({ ...row, rank: index + 1, search: searchText(row.name) }));
+    ranked = { ranked: list, byId: new Map(list.map(row => [row.id, row])) };
     boards.set(board, ranked);
   }
   return ranked;
 }
+const PODIUM = 3;
+const publicRow = ({ search: _search, renderUrl: _render, ...row }: RankedRow) => row;
 
-export async function foreverRecords(query: { board?: unknown; className?: unknown; guild?: unknown; ruleset?: unknown; faction?: unknown; page?: unknown }) {
+export async function foreverRecords(query: { board?: unknown; className?: unknown; guild?: unknown; ruleset?: unknown; faction?: unknown; search?: unknown; page?: unknown }) {
   const board = (query.board ?? "itemLevel") as RecordBoard;
   if (!RECORD_BOARDS.includes(board)) throw new ForeverError("invalid_input");
   const filters = { className: filterValue(query.className), guild: filterValue(query.guild), ruleset: filterValue(query.ruleset), faction: filterValue(query.faction) };
+  const search = searchText(filterValue(query.search)?.trim() ?? "");
   const { rows } = await foreverRecordsCache.get();
-  const ranked = ranking(rows, board);
-  const filtered = ranked.filter(row => (!filters.className || row.className === filters.className)
+  const { ranked } = ranking(rows, board);
+  const matching = ranked.filter(row => (!filters.className || row.className === filters.className)
     && (!filters.guild || row.guild?.slug === filters.guild) && (!filters.ruleset || row.ruleset === filters.ruleset)
     && (!filters.faction || row.faction === filters.faction));
+  // The podium follows the filters but not the name search, so searching never moves the top three.
+  const podium = matching.slice(0, PODIUM).map(row => ({ ...publicRow(row), renderUrl: row.renderUrl }));
+  const filtered = search ? matching.filter(row => row.search.includes(search)) : matching;
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number.parseInt(String(query.page ?? 1), 10) || 1));
   const options = (key: "className" | "ruleset" | "faction") => [...new Set(ranked.map(row => row[key]).filter((value): value is string => !!value))].sort();
   const guilds = new Map(ranked.flatMap(row => row.guild ? [[row.guild.slug, row.guild.name] as const] : []));
   return {
     board, total: filtered.length, ranked: ranked.length, page, pageSize: PAGE_SIZE,
-    rows: filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    rows: filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(publicRow), podium,
     filterOptions: { className: options("className"), ruleset: options("ruleset"), faction: options("faction"),
       guild: [...guilds].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.name.localeCompare(b.name, "fi")) },
   };
+}
+
+/** A character's rank on every board it appears on, from the same snapshot as the records page. */
+export async function foreverCharacterRanks(id: string) {
+  const { rows } = await foreverRecordsCache.get();
+  return RECORD_BOARDS.flatMap(board => {
+    const { ranked, byId } = ranking(rows, board), row = byId.get(id);
+    return row ? [{ board, rank: row.rank, total: ranked.length, value: row.values[board]! }] : [];
+  });
 }
 
 /** Gear and record highlights for one guild's tracked members. */

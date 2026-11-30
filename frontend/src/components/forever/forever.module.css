@@ -44,11 +44,12 @@
 .table tbody tr:focus-within { background: #ddbd6c0d; }
 .characterCell { width: 22%; min-width: 210px; }
 .identity { display: flex; align-items: center; gap: 12px; min-width: 0; text-decoration: none; }
-.identity:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+.identity .name { transition: filter .15s; }
+.identity:hover .name { filter: brightness(1.25); }
 .identityText { min-width: 0; }
 .streamer { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 24px; font-size: 10px; color: #c3a7e9; text-decoration: none; }
 .streamer > span:first-of-type { overflow-wrap: anywhere; min-width: 0; }
-.streamer:hover { color: #ecd5ff; text-decoration: underline; text-underline-offset: 3px; }
+.streamer:hover { color: #ecd5ff; }
 .streamer strong { font-size: 9px; letter-spacing: .04em; color: #fff; border-radius: 2px; padding: 1px 4px; background: #a52a4e; }
 .streamerLive { color: #e7b6d9; }
 .twitchEditor { margin-top: 5px; font-size: 11px; color: #c3a7e9; }
@@ -259,8 +260,8 @@
 .progressDialogHeading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #a0894d33; }
 .progressDialogHeading h2 { font: 20px Georgia, serif; overflow-wrap: anywhere; }
 .progressDialogHeading > button { flex-shrink: 0; }
-.backToBoard { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; margin-bottom: 16px; color: #d5c394; font-size: 14px; text-decoration: none; }
-.backToBoard:hover { text-decoration: underline; }
+.backToBoard { display: inline-flex; gap: 8px; align-items: center; min-height: 36px; margin-bottom: 10px; color: #d5c394; font-size: 14px; text-decoration: none; transition: color .15s; }
+.backToBoard:hover { color: #fff0cd; }
 .characterHeader { display: flex; align-items: center; flex-wrap: wrap; gap: 20px 28px; margin-bottom: 20px; }
 .characterHeader .portrait { width: 56px; height: 56px; }
 .characterHeader h2 { font: 28px Georgia, serif; overflow-wrap: anywhere; }

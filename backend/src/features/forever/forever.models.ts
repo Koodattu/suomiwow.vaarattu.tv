@@ -64,6 +64,8 @@ const guildSchema = new Schema({
   profileComparisons: { type: Number, default: 0 }, profileAheadCount: { type: Number, default: 0 },
   rosterAheadCount: { type: Number, default: 0 }, lastComparedAt: Date,
   roster: { type: [member], default: [] },
+  // Guild crest and founding time from Blizzard's profile API, rechecked weekly.
+  crest: Schema.Types.Mixed, foundedAt: Date, crestCheckedAt: Date,
   languageDueAt: Date, languageLease: { type: String, select: false },
   languageAssessment: { type: new Schema({
     automationChecked: Boolean,

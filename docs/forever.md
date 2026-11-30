@@ -4,7 +4,9 @@
 
 The Forever hub and navigation link to `/forever/guilds`. The public directory at
 `GET /api/forever/guilds` includes every approved, non-hidden guild, including those
-waiting for their first roster. Search, faction/ruleset filters and name/size sorting
+waiting for their first roster, with its crest, level 60 count, average item level of ranked
+members and bosses killed in each current raid (from the record and raid snapshots). Search,
+faction/ruleset filters and sorting by size, level 60s, item level, raid progress or name
 run in the browser over the summaries; lists display 50 results per page.
 Browsing choices are kept in the URL. Returning from a roster restores the filtered
 page and focuses the guild's row. On phones, rows keep member counts visible without
@@ -16,6 +18,16 @@ tracked characters receive profile links. Neither endpoint exposes moderation da
 One verified current member can establish the guild's ruleset. Missing or conflicting
 evidence leaves it unknown. The directory summary uses a server-prepared shared snapshot;
 individual rosters still read the saved data directly. Neither adds external Armory requests.
+
+EU guild pages live at `/forever/guilds/<slug>`. Older links with the guild's ID still load and
+the page replaces the address with the slug. Rosters show each tracked member's portrait, main
+talent tree (the tree with the most points) and item level, and can be filtered by class.
+
+**Guild crests** come from the profile API (`/data/wow/guild/<slug>?namespace=profile-forever-eu`;
+Forever guilds have no realm). After its character and item work, each Blizzard worker turn reads
+at most one approved, visible EU guild whose crest is missing or older than a week, storing the
+crest and the guild's founding time. Failures retry after a day. Crest artwork names match the
+retail crest files the site already serves.
 
 ## Background page caches
 
@@ -82,9 +94,12 @@ can leave the same case with neither field set.
 
 ## Character profiles, records and raids
 
-Character pages show gear, talents, professions, records, boss kills and achievements. Guild pages add
-level 60 counts, class mix, average item level and raid progress. `/forever/records` ranks characters,
-and `/forever/raids` shows raid progress and recent group kills. Verified 28 November 2026.
+Character pages show gear, raid progress, talents, professions, achievements, statistics and the
+character's rank on every records board, in tabs kept in the URL (`?tab=`). Guild pages add level 60
+counts, class mix, average item level and raid progress. `/forever/records` ranks characters, with the
+top three under the current filters on a podium. Its name search keeps each character's global rank and
+does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
+first kills and that raid's recent group kills. Verified 30 November 2026.
 
 **Gear, talents and professions** come from the Armory page the worker already fetches
 (`characterProfileInitialState`), so they cost no extra requests. Each item carries its name, quality, icon,
@@ -110,15 +125,16 @@ Statistics with no kills are omitted by Blizzard, so new raids appear automatica
 
 **Group kills** are tracked players' kills of the same boss dated within two minutes of each other. Guild
 members who kill a boss together share the same second. A group kill is credited to a guild when at least
-three of its tracked members, and half the tracked group, were there. Dungeon groups need three tracked
-players.
+three of its tracked members, and half the tracked group, were there. Only catalog raids form group kills;
+dungeon boss statistics are kept but not shown.
 
 **Raids** are listed in `forever-raid-catalog.ts`, from Blizzard's static achievement data. Barrow Deeps
 (10 players, 8 bosses), Hyjal Summit (20 players, 13 bosses) and Onyxia's Lair (40 players) open on 9 December
 2026, per community guides. Each raid's "Conqueror" achievement names one criterion per encounter. The
 catalog keeps Blizzard's listing order, which is not a guaranteed kill order. Hyjal Summit's route can vary.
 Both achievement versions per raid map to the same bosses. Vanilla raids appear only once someone has a kill.
-An instance outside the catalog counts as a raid once a tracked group larger than five kills there.
+Instances outside the catalog are not raids: a new Forever raid needs a catalog entry. Each entry also
+carries its "Conqueror" achievement icon from Blizzard's achievement media.
 
 **Raid kills** use the best evidence available. A boss kill statistic gives exact times, grouped as above.
 When a boss has no statistic, each character's raid achievement still lists the encounters they have
@@ -137,11 +153,11 @@ icons. The average uses the 17 equipment slots: empty slots count as zero and a 
 Unknown items are left out of the average. Level 60 characters with at most two unknown items are ranked,
 and each row shows its unknown count.
 
-Raid and record pages use the shared page snapshots (`forever:raids:v2`, `forever:records:v1`) and are
+Raid and record pages use the shared page snapshots (`forever:raids:v3`, `forever:records:v3`) and are
 warmed with the other Forever pages. Their source data changes with twice-daily profile checks, so they have a
 five-minute lifetime and refresh ahead after half of it, instead of the other pages' 60 seconds. Each records
-board is sorted once per snapshot. Guild detail pages read the same snapshots. Guild pages also accept an
-EU guild slug in place of the ID, which character profiles use for their guild link.
+board is sorted and indexed once per snapshot, so searches, filters and character ranks scan memory only.
+Guild detail pages read the same snapshots.
 
 ## Guild language estimates
 

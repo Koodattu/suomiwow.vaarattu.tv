@@ -42,7 +42,7 @@ test("public directory requires approved visible guilds and returns only summari
   assert.equal(result.guilds[0].faction, "Alliance");
   assert.equal(result.guilds[0].rosterCount, 3);
   assert.equal(result.guilds[1].ruleset, null);
-  assert.deepEqual(Object.keys(result.guilds[0]).sort(), ["_id", "name", "region", "slug", "rosterCount", "lastFetchedAt", "faction", "ruleset"].sort());
+  assert.deepEqual(Object.keys(result.guilds[0]).sort(), ["_id", "name", "region", "slug", "rosterCount", "lastFetchedAt", "faction", "ruleset", "level60", "crest"].sort());
 });
 
 test("guilds without a verified profile retain known faction but unknown ruleset", async t => {

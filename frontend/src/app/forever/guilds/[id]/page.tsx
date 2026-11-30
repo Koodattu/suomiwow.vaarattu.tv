@@ -1,102 +1,184 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, use, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useLocale, useTranslations } from "next-intl";
+import { Suspense, use, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocale, useNow, useTranslations } from "next-intl";
 import { GuildDirectoryBackLink, GuildHeader, GuildPagination, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { classColor, Faction, ForeverDate, ForeverErrorMessage } from "@/components/forever/ForeverShared";
-import { foreverApi, foreverCharacterPath, foreverRace } from "@/lib/forever-api";
+import { classColor, Faction, ForeverDate, ForeverErrorMessage, ForeverUpdated, Portrait } from "@/components/forever/ForeverShared";
+import { ClassIcon, GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
+import { KillFeed, KillTime, RaidOpens, RaidPips, raidStatus } from "@/components/forever/ForeverRaidParts";
+import { foreverApi, foreverCharacterPath, foreverGuildPath, foreverRace, foreverRouteIdentity } from "@/lib/forever-api";
 import { filterForeverRoster, rosterSorts, type RosterSort, type PublicForeverGuildDetail } from "@/lib/forever-guilds";
-import { KillFeed, KillTime, RaidPips } from "@/components/forever/ForeverRaidParts";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/guilds.module.css";
 import boards from "@/components/forever/boards.module.css";
 
-function GuildOverview({ overview }: { overview: NonNullable<PublicForeverGuildDetail["overview"]> }) {
+type Overview = NonNullable<PublicForeverGuildDetail["overview"]>;
+
+function GuildHero({ guild }: { guild: PublicForeverGuildDetail }) {
   const t = useTranslations("forever"), locale = useLocale();
-  const total = overview.classes60.reduce((sum, row) => sum + row.count, 0);
-  return <section aria-labelledby="forever-guild-overview">
-    <h2 id="forever-guild-overview" className="sr-only">{t("guilds.overview")}</h2>
-    <div className={boards.overview}>
-      <div className={boards.tile}><h3>{t("guilds.level60")}</h3><p className={boards.big}>{overview.level60.toLocaleString(locale)}</p>
-        {total > 0 && <>
-          <div className={boards.classBar} aria-hidden="true">{overview.classes60.map(row =>
-            <span key={row.name} style={{ width: `${row.count / total * 100}%`, background: classColor(row.name) }} />)}</div>
-          <ul className={boards.classList} aria-label={t("guilds.classes60")}>{overview.classes60.map(row =>
-            <li key={row.name}><i style={{ background: classColor(row.name) }} />{row.name} {row.count}</li>)}</ul>
-        </>}
+  const overview = guild.overview;
+  const current = overview?.raids ?? [];
+  const stats = [
+    { label: t("guilds.members"), value: guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—" },
+    { label: t("guilds.level60"), value: overview ? overview.level60.toLocaleString(locale) : "—" },
+    { label: t("guilds.averageItemLevel"), value: overview?.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—",
+      note: overview?.gearedMembers ? t("guilds.geared", { count: overview.gearedMembers }) : null },
+    { label: t("guilds.bossesKilled"), value: current.length ? t("raids.bosses", { killed: current.reduce((sum, raid) => sum + raid.killed, 0),
+      total: current.reduce((sum, raid) => sum + raid.bossCount, 0) }) : "—" },
+  ];
+  return <section className={styles.hero} aria-labelledby="forever-guild-name">
+    <div className={styles.heroIdentity}>
+      <GuildBadge crest={guild.crest} faction={guild.faction} size={96} />
+      <div>
+        <h2 id="forever-guild-name">{guild.name}</h2>
+        <p className={styles.heroMeta}>
+          {guild.faction && <Faction name={guild.faction} />}
+          <span>{guild.ruleset || t("statistics.unknown")}</span>
+          {guild.foundedAt && <span>{t("guilds.founded")} <ForeverDate value={guild.foundedAt} compact /></span>}
+          {guild.lastFetchedAt && <span>{t("checked")} <ForeverUpdated value={guild.lastFetchedAt} /></span>}
+        </p>
       </div>
-      <div className={boards.tile}><h3>{t("guilds.averageItemLevel")}</h3>
-        <p className={boards.big}>{overview.averageItemLevel ?? "—"}{overview.gearedMembers > 0 && <small>{t("guilds.geared", { count: overview.gearedMembers })}</small>}</p>
-        {overview.topGeared.length > 0 && <ol className={boards.topList} aria-label={t("guilds.topGeared")}>{overview.topGeared.map(row => <li key={row.id}>
-          <Link href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })} style={{ color: classColor(row.className ?? undefined) }}>{row.name}</Link>
-          <b>{row.values.itemLevel}</b></li>)}</ol>}
-      </div>
-      <div className={boards.tile}><h3>{t("guilds.raidProgress")}</h3>
-        {overview.raids.length ? <ul className={boards.guildRaids}>{overview.raids.map(raid => <li key={raid.key}>
-          <div><Link href="/forever/raids">{raid.instance}</Link>
-            {raid.clearedAt && <small>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={false} /></small>}</div>
-          <RaidPips killed={raid.bosses.map(boss => !!boss.kill)} total={raid.bossCount} />
-        </li>)}</ul> : <p className={boards.quiet}>{t("guilds.noRaids")}</p>}
+      <div className={styles.heroActions}>
+        <a className={world.button} href={guild.armoryUrl} target="_blank" rel="noreferrer">{t("openArmory")}</a>
       </div>
     </div>
-    {overview.recentKills.length > 0 && <section className={boards.section} style={{ marginTop: 0, marginBottom: 26 }} aria-labelledby="forever-guild-kills">
-      <div className={boards.heading}><h2 id="forever-guild-kills">{t("guilds.recentKills")}</h2></div>
-      <KillFeed kills={overview.recentKills} />
-    </section>}
+    <dl className={styles.heroStats}>{stats.map(stat => <div key={stat.label}>
+      <dt>{stat.label}</dt><dd>{stat.value}</dd>{stat.note && <small>{stat.note}</small>}
+    </div>)}</dl>
+  </section>;
+}
+
+function RaidPanel({ raids }: { raids: Overview["raids"] }) {
+  const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
+  return <section className={styles.panel} aria-labelledby="forever-guild-raids">
+    <h3 id="forever-guild-raids">{t("guilds.raidProgress")}<Link href="/forever/raids">{t("guilds.allRaids")}</Link></h3>
+    {raids.length ? <ul className={styles.raidList}>{raids.map(raid => <li key={raid.key} data-cleared={raid.clearedAt ? true : undefined}>
+      <RaidIcon icon={raid.icon} size={40} />
+      <div className={styles.raidName}>
+        <Link href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>{raid.instance}</Link>
+        <small>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={false} compact /></>
+          : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
+          : raid.size ? t("raids.players", { count: raid.size }) : null}</small>
+      </div>
+      <RaidPips killed={raid.bosses.map(boss => !!boss.kill)} total={raid.bossCount} />
+    </li>)}</ul> : <p className={styles.quiet}>{t("guilds.noRaids")}</p>}
+  </section>;
+}
+
+function ClassPanel({ overview }: { overview: Overview }) {
+  const t = useTranslations("forever");
+  const max = Math.max(1, ...overview.classes60.map(row => row.count));
+  return <section className={styles.panel} aria-labelledby="forever-guild-classes">
+    <h3 id="forever-guild-classes">{t("guilds.classes60")}<small>{t("guilds.level60Count", { count: overview.level60 })}</small></h3>
+    {overview.classes60.length ? <ul className={styles.classes}>{overview.classes60.map(row => <li key={row.name} style={{ "--class-color": classColor(row.name) } as CSSProperties}>
+      <ClassIcon className={row.name} size={22} />
+      <span className={styles.className}>{row.name}</span>
+      <span className={styles.classBar} aria-hidden="true"><i style={{ width: `${row.count / max * 100}%` }} /></span>
+      <b>{row.count}</b>
+    </li>)}</ul> : <p className={styles.quiet}>{t("guilds.noLevel60")}</p>}
+  </section>;
+}
+
+function GearPanel({ overview, slug }: { overview: Overview; slug: string }) {
+  const t = useTranslations("forever"), locale = useLocale();
+  return <section className={styles.panel} aria-labelledby="forever-guild-gear">
+    <h3 id="forever-guild-gear">{t("guilds.topGeared")}<Link href={`/forever/records?board=itemLevel&guild=${encodeURIComponent(slug)}`}>{t("guilds.allRecords")}</Link></h3>
+    {overview.topGeared.length ? <ol className={styles.topGeared}>{overview.topGeared.map((row, index) => <li key={row.id}>
+      <span className={boards.rank} data-medal={index < 3 ? index + 1 : undefined}>{index + 1}</span>
+      <Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />
+      <span className={styles.memberText}>
+        <Link href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })} style={{ color: classColor(row.className ?? undefined) }}>{row.name}</Link>
+        <small><SpecIcon spec={row.spec} size={14} />{[row.spec?.name, row.className].filter(Boolean).join(" ")}</small>
+      </span>
+      <b>{row.values.itemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 })}</b>
+    </li>)}</ol> : <p className={styles.quiet}>{t("guilds.noGear")}</p>}
+  </section>;
+}
+
+function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
+  const t = useTranslations("forever"), locale = useLocale();
+  const [search, setSearch] = useState(""), [className, setClassName] = useState(""), [sort, setSort] = useState<RosterSort>("levelDesc"), [page, setPage] = useState(1);
+  const roster = useMemo(() => filterForeverRoster(guild.roster, search, sort, locale, className), [guild, search, sort, locale, className]);
+  const classes = useMemo(() => [...new Set(guild.roster.flatMap(member => member.className ? [member.className] : []))].sort(), [guild]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(roster.length / guildPageSize)));
+  const reset = () => { setSearch(""); setClassName(""); setPage(1); };
+  return <section className={styles.rosterSection} aria-labelledby="forever-guild-roster">
+    <div className={styles.rosterHeading}><h3 id="forever-guild-roster">{t("guilds.roster")}</h3>
+      <span role="status">{t("guilds.rosterCount", { count: roster.length, total: guild.rosterCount })}</span></div>
+    <div className={world.board}>
+      <div className={styles.controls}>
+        <label className={styles.search}>{t("guilds.searchRoster")}<input className={world.input} type="search" maxLength={100} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
+        <label>{t("className")}<select className={world.select} value={className} onChange={event => { setClassName(event.target.value); setPage(1); }}>
+          <option value="">{t("records.allClasses")}</option>{classes.map(name => <option key={name} value={name}>{name}</option>)}
+        </select></label>
+        <label>{t("guilds.sort")}<select className={world.select} value={sort} onChange={event => { setSort(event.target.value as RosterSort); setPage(1); }}>
+          {rosterSorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
+        </select></label>
+        {(search || className) && <button className={world.button} onClick={reset}>{t("clearFilters")}</button>}
+      </div>
+      {roster.length ? <div className={styles.scroll} tabIndex={0} role="region" aria-label={t("guilds.rosterScroll")}>
+        <table className={`${world.table} ${styles.table}`}>
+          <thead><tr>
+            <th scope="col">{t("character")}</th><th scope="col" className={styles.numberCell}>{t("level")}</th><th scope="col">{t("className")}</th>
+            <th scope="col">{t("guilds.spec")}</th><th scope="col" className={styles.numberCell}>{t("profile.itemLevel")}</th><th scope="col">{t("race")}</th>
+          </tr></thead>
+          <tbody>{roster.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(member => <tr key={`${member.region}/${member.slug}`} data-outdated={member.isOutdated || undefined}>
+            <td><span className={styles.member}>
+              <Portrait character={{ avatarUrl: member.avatarUrl, className: member.className ?? undefined }} />
+              <span className={styles.memberText}>
+                {member.characterId ? <Link href={foreverCharacterPath({ ...member, _id: member.characterId })} style={{ color: classColor(member.className ?? undefined) }}>{member.name}</Link>
+                  : <span style={{ color: classColor(member.className ?? undefined) }}>{member.name}</span>}
+                {member.isOutdated && <small>{t("guilds.outdated")}</small>}
+              </span>
+            </span></td>
+            <td className={styles.numberCell}><span className={styles.level}>{member.level ?? "—"}</span></td>
+            <td><span className={styles.iconLabel}><ClassIcon className={member.className} size={20} />{member.className || "—"}</span></td>
+            <td>{member.spec ? <span className={styles.iconLabel}><SpecIcon spec={member.spec} size={20} />{member.spec.name}</span> : <span className={styles.quietCell}>—</span>}</td>
+            <td className={styles.numberCell}>{member.itemLevel != null ? <span className={styles.gold}>{member.itemLevel.toLocaleString(locale, { maximumFractionDigits: 1 })}</span> : <span className={styles.quietCell}>—</span>}</td>
+            <td>{foreverRace(member.race ?? undefined)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <p className={world.empty}>{t(search || className ? "guilds.noMembers" : guild.lastFetchedAt ? "guilds.emptyRoster" : "guilds.awaitingRoster")}</p>}
+      {roster.length > guildPageSize && <div className={world.boardFoot}><span /><GuildPagination page={currentPage} total={roster.length} onPage={setPage} /></div>}
+    </div>
   </section>;
 }
 
 export default function ForeverGuildPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params), t = useTranslations("forever"), locale = useLocale();
-  const [search, setSearch] = useState(""), [sort, setSort] = useState<RosterSort>("levelDesc"), [page, setPage] = useState(1);
+  const { id: segment } = use(params), t = useTranslations("forever"), router = useRouter(), client = useQueryClient();
+  const id = foreverRouteIdentity(segment);
   const query = useQuery({
     queryKey: ["forever", "guild", id],
     queryFn: ({ signal }) => foreverApi<PublicForeverGuildDetail>(`forever/guilds/${encodeURIComponent(id)}`, "GET", undefined, signal),
     staleTime: 30_000, refetchInterval: 60_000,
   });
   const guild = query.data;
-  const roster = useMemo(() => filterForeverRoster(guild?.roster ?? [], search, sort, locale), [guild, search, sort, locale]);
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(roster.length / guildPageSize)));
+  // Old links used the guild's ID; EU guilds now live at their name.
+  useEffect(() => {
+    if (guild?.region !== "eu" || id === guild.slug) return;
+    client.setQueryData(["forever", "guild", guild.slug], guild);
+    router.replace(`${foreverGuildPath(guild)}${window.location.search}`, { scroll: false });
+  }, [guild, id, router, client]);
   return <div className={world.world}><div className={world.shell}>
-    <Suspense fallback={<Link className={world.backToBoard} href="/forever/guilds">← {t("guilds.back")}</Link>}><GuildDirectoryBackLink id={id} /></Suspense>
-    <GuildHeader name={guild?.name} />
+    <GuildHeader />
+    <Suspense fallback={<Link className={world.backToBoard} href="/forever/guilds">← {t("guilds.back")}</Link>}><GuildDirectoryBackLink id={guild ? (guild.region === "eu" ? guild.slug : guild._id) : id} /></Suspense>
     {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button></div>}
     {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
     {guild && <>
-      <dl className={styles.summary}>
-        <div><dt>{t("guilds.members")}</dt><dd>{guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—"}</dd></div>
-        <div><dt>{t("ruleset")}</dt><dd>{guild.ruleset || t("statistics.unknown")}</dd></div>
-        <div><dt>{t("faction")}</dt><dd>{guild.faction ? <Faction name={guild.faction} /> : t("statistics.unknown")}</dd></div>
-        <div><dt>{t("region")}</dt><dd>{t(guild.region === "eu" ? "eu" : "us")}</dd></div>
-        <div><dt>{t("checked")}</dt><dd><ForeverDate value={guild.lastFetchedAt} /></dd></div>
-      </dl>
-      {guild.overview && <GuildOverview overview={guild.overview} />}
-      <div className={styles.rosterHeading}><h2>{t("guilds.roster")}</h2><a className={world.button} href={guild.armoryUrl} target="_blank" rel="noreferrer">{t("openArmory")}</a></div>
-      <section className={world.board} aria-label={t("guilds.roster")}>
-        <div className={styles.controls}>
-          <label className={styles.search}>{t("guilds.searchRoster")}<input className={world.input} type="search" maxLength={100} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
-          <label>{t("guilds.sort")}<select className={world.select} value={sort} onChange={event => { setSort(event.target.value as RosterSort); setPage(1); }}>
-            {rosterSorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
-          </select></label>
-          {search && <button className={world.button} onClick={() => { setSearch(""); setPage(1); }}>{t("clearFilters")}</button>}
-        </div>
-        <div className={styles.resultCount} role="status">{t("guilds.rosterCount", { count: roster.length, total: guild.rosterCount })}</div>
-        {roster.length ? <div className={styles.scroll} tabIndex={0} role="region" aria-label={t("guilds.rosterScroll")}>
-          <table className={`${world.table} ${styles.table}`}>
-            <thead><tr>{["character", "level", "className", "race", "faction"].map(key => <th key={key} scope="col">{t(key)}</th>)}</tr></thead>
-            <tbody>{roster.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(member => <tr key={`${member.region}/${member.slug}`}>
-              <td style={{ color: classColor(member.className ?? undefined) }}>{member.characterId ?
-                <Link className={styles.memberLink} href={foreverCharacterPath({ ...member, _id: member.characterId })}>{member.name}</Link> : member.name}
-                {member.isOutdated && <span className={styles.meta}>{t("guilds.outdated")}</span>}</td>
-              <td className={styles.number}>{member.level ?? "—"}</td><td>{member.className || "—"}</td><td>{foreverRace(member.race ?? undefined)}</td>
-              <td>{member.faction ? <Faction name={member.faction} /> : "—"}</td>
-            </tr>)}</tbody>
-          </table>
-        </div> : <p className={world.empty}>{t(search ? "guilds.noMembers" : guild.lastFetchedAt ? "guilds.emptyRoster" : "guilds.awaitingRoster")}</p>}
-        <div className={world.boardFoot}><span>{t("guilds.rosterNote")}</span><GuildPagination page={currentPage} total={roster.length} onPage={setPage} /></div>
-      </section>
+      <GuildHero guild={guild} />
+      {guild.overview && <div className={styles.dashboard}>
+        <RaidPanel raids={guild.overview.raids} />
+        <ClassPanel overview={guild.overview} />
+        <GearPanel overview={guild.overview} slug={guild.slug} />
+      </div>}
+      {guild.overview && guild.overview.recentKills.length > 0 && <section className={styles.panel} aria-labelledby="forever-guild-kills">
+        <h3 id="forever-guild-kills">{t("guilds.recentKills")}</h3>
+        <KillFeed kills={guild.overview.recentKills} />
+      </section>}
+      <Roster guild={guild} />
     </>}
   </div></div>;
 }

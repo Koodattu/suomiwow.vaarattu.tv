@@ -5,14 +5,16 @@ import { visibleForeverCharacters } from "./forever-visibility";
 import { armoryUrl, normalizeSlug } from "./forever-armory";
 import { ForeverError } from "./forever-errors";
 import { ForeverSnapshotCache } from "./forever-snapshot";
-import { foreverGuildRecords } from "./forever-records";
-import { foreverGuildRaids } from "./forever-raids";
+import { foreverGuildRecords, foreverRecordsCache } from "./forever-records";
+import { foreverGuildRaids, foreverRaids } from "./forever-raids";
+import type { ForeverGuildCrest } from "./forever-armory";
 
 const publicGuildFilter = { status: "approved", hidden: { $ne: true } } as const;
-const guildFields = "name region slug lastFetchedAt roster";
+const guildFields = "name region slug lastFetchedAt roster crest foundedAt";
 const characterFields = "region slug guild faction ruleset rulesetInferredFromGuild sourceUpdatedAt";
 type Guild = {
   _id: Types.ObjectId; name: string; region: "eu" | "us"; slug: string; lastFetchedAt?: Date | null;
+  crest?: ForeverGuildCrest | null; foundedAt?: Date | null;
   roster: { region: "eu" | "us"; slug: string; name?: string | null; level?: number | null;
     className?: string | null; race?: string | null; faction?: string | null; isOutdated?: boolean | null }[];
 };
@@ -26,6 +28,7 @@ function summary(guild: Guild, characters: Character[]) {
     _id: String(guild._id), name: guild.name, region: guild.region, slug: guild.slug,
     rosterCount: guild.roster.length, lastFetchedAt: guild.lastFetchedAt ?? null,
     faction: classification?.faction ?? faction, ruleset: classification?.ruleset ?? null,
+    level60: guild.roster.filter(member => !member.isOutdated && member.level === 60).length, crest: guild.crest ?? null,
   };
 }
 
@@ -55,6 +58,22 @@ export function publicGuilds() {
   return foreverGuildsCache.get();
 }
 
+/** The directory with gear and current-raid progress from the shared record and raid snapshots. */
+export async function foreverGuildDirectory() {
+  const [{ guilds }, { rows }, { raids }] = await Promise.all([publicGuilds(), foreverRecordsCache.get(), foreverRaids()]);
+  const gear = new Map<string, number[]>();
+  for (const row of rows) if (row.guild && row.values.itemLevel !== undefined) gear.set(row.guild.slug, [...gear.get(row.guild.slug) ?? [], row.values.itemLevel]);
+  const current = raids.filter(raid => !raid.legacy);
+  return { raids: current.map(raid => ({ key: raid.key, instance: raid.instance, icon: raid.icon, bossCount: raid.bossCount })),
+    guilds: guilds.map(guild => {
+      // Records and raids cover EU characters only.
+      const levels = guild.region === "eu" ? gear.get(guild.slug) ?? [] : [];
+      return { ...guild,
+        averageItemLevel: levels.length ? Math.round(levels.reduce((sum, value) => sum + value, 0) / levels.length * 10) / 10 : null,
+        progress: current.map(raid => guild.region === "eu" ? raid.guilds.find(row => row.guild.slug === guild.slug)?.killed ?? 0 : 0) };
+    }) };
+}
+
 /** Accepts a guild ID, or an EU guild slug for links from character profiles. */
 export async function publicGuildDetail(id: Types.ObjectId | string) {
   let identity: Record<string, unknown> = { _id: id };
@@ -66,14 +85,15 @@ export async function publicGuildDetail(id: Types.ObjectId | string) {
   const characters = await ForeverCharacter.find({
     ...await visibleForeverCharacters(), status: "tracked", region: guild.region,
     slug: { $in: guild.roster.map(member => member.slug) },
-  }).select(characterFields).lean();
+  }).select(`${characterFields} avatarUrl`).lean();
   const tracked = new Map(characters.map(character => [character.slug, character]));
   const current = guild.roster.filter(member => !member.isOutdated);
   const classes = new Map<string, number>();
   for (const member of current) if (member.level === 60 && member.className) classes.set(member.className, (classes.get(member.className) ?? 0) + 1);
-  const [records, raids] = await Promise.all([foreverGuildRecords(guild.slug), foreverGuildRaids(guild.slug)]);
+  const [records, raids, { rows }] = await Promise.all([foreverGuildRecords(guild.slug), foreverGuildRaids(guild.slug), foreverRecordsCache.get()]);
+  const recordBySlug: Map<string, (typeof rows)[number]> = guild.region === "eu" ? new Map(rows.filter(row => row.guild?.slug === guild.slug).map(row => [row.slug, row])) : new Map();
   return {
-    ...summary(guild, characters), armoryUrl: armoryUrl(guild, "guild"),
+    ...summary(guild, characters), armoryUrl: armoryUrl(guild, "guild"), foundedAt: guild.foundedAt ?? null,
     overview: {
       level60: current.filter(member => member.level === 60).length,
       classes60: [...classes].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
@@ -84,6 +104,8 @@ export async function publicGuildDetail(id: Types.ObjectId | string) {
       level: member.level ?? null, className: member.className ?? null, race: member.race ?? null,
       faction: member.faction ?? null, isOutdated: member.isOutdated === true,
       characterId: tracked.has(member.slug) ? String(tracked.get(member.slug)!._id) : null,
+      avatarUrl: tracked.get(member.slug)?.avatarUrl ?? null,
+      spec: recordBySlug.get(member.slug)?.spec ?? null, itemLevel: recordBySlug.get(member.slug)?.values.itemLevel ?? null,
     })),
   };
 }

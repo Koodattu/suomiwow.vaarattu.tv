@@ -181,6 +181,42 @@ export function fetchForeverStatistics(slug: string): Promise<unknown> {
   return blizzardApi(profilePath(slug, "achievements/statistics"));
 }
 
+type Rgba = { r: number; g: number; b: number; a: number };
+/** The same crest shape retail guilds store; image names match the shared crest artwork files. */
+export interface ForeverGuildCrest {
+  emblem: { id: number; imageName: string; color: Rgba };
+  border: { id: number; imageName: string; color: Rgba };
+  background: { color: Rgba };
+}
+export interface ForeverGuildData { crest: ForeverGuildCrest | null; foundedAt: Date | null }
+function rgba(value: unknown): Rgba {
+  const color = record(record(value).rgba);
+  const channel = (key: string, max: number) => {
+    const number = color[key];
+    if (typeof number !== "number" || number < 0 || number > max) throw new ArmoryError("invalid_data");
+    return number;
+  };
+  return { r: channel("r", 255), g: channel("g", 255), b: channel("b", 255), a: channel("a", 1) };
+}
+function crestPart(value: unknown, kind: "emblem" | "border") {
+  const part = record(value);
+  if (!Number.isInteger(part.id) || part.id < 0 || part.id > 100_000) throw new ArmoryError("invalid_data");
+  return { id: part.id as number, imageName: `${kind}_${String(part.id).padStart(2, "0")}.png`, color: rgba(part.color) };
+}
+export function parseGuildData(payload: unknown): ForeverGuildData {
+  const guild = record(payload);
+  const crest = guild.crest ? record(guild.crest) : null;
+  const founded = typeof guild.created_timestamp === "number" ? new Date(guild.created_timestamp) : null;
+  return {
+    crest: crest ? { emblem: crestPart(crest.emblem, "emblem"), border: crestPart(crest.border, "border"), background: { color: rgba(record(crest.background).color) } } : null,
+    foundedAt: founded && Number.isFinite(founded.getTime()) ? founded : null,
+  };
+}
+/** Forever guilds have no realm; the profile API addresses them by slug alone. */
+export async function fetchForeverGuild(slug: string): Promise<ForeverGuildData> {
+  return parseGuildData(await blizzardApi(`/data/wow/guild/${encodeURIComponent(normalizeSlug(slug))}?namespace=profile-forever-eu&locale=en_GB`));
+}
+
 // Forever reuses vanilla item IDs, but its static catalog only holds items it changed or added.
 // Unchanged vanilla items resolve from the Classic Era catalog.
 const ITEM_NAMESPACES = ["static-forever-eu", "static-classic1x-eu"] as const;

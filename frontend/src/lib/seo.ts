@@ -160,6 +160,15 @@ export function getPageMetadata(
     const copy = (isEnglish ? en : fi).forever.guilds;
     return withEmbedMetadata(pathname, { title: `Forever · ${copy.title}`, description: copy.description });
   }
+  if (pathname === "/forever/records" || pathname === "/forever/raids") {
+    const copy = (isEnglish ? en : fi).forever;
+    const page = pathname === "/forever/records" ? { title: copy.records.title, description: copy.hub.recordsDescription } : { title: copy.raids.title, description: copy.hub.raidsDescription };
+    return withEmbedMetadata(pathname, { title: `Forever · ${page.title}`, description: page.description });
+  }
+  if (pathname.startsWith("/forever/characters/")) {
+    const copy = (isEnglish ? en : fi).forever;
+    return withEmbedMetadata(pathname, { title: `Forever · ${copy.profile.title}`, description: copy.hub.intro });
+  }
   if (pathname.startsWith("/forever")) return withEmbedMetadata(pathname, {
     title: isEnglish ? "Forever · Leveling" : "Forever · Tasoseuranta",
     description: isEnglish ? "Follow the SuomiWoW community's leveling journey in WoW Forever." : "Seuraa SuomiWoW-yhteisön hahmojen tasokehitystä WoW Foreverissa.",

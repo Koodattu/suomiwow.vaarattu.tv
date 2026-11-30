@@ -63,6 +63,8 @@ test("profile details, Blizzard statistics, item levels, raids and records (isol
     statistics: async slug => ({ character: { slug }, categories: [{ name: "Dungeons & Raids", sub_categories: [{ name: "Boss Kills", statistics: members.includes(slug) ? [
       { id: 501, name: "Chillhowl kills (Barrow Deeps)", quantity: slug === "jasen-yksi" && latestKill !== killAt ? 2 : 1,
         last_updated_timestamp: slug === "jasen-yksi" ? latestKill : killAt },
+      // A full tracked group in a dungeon: kept as a statistic, never shown as a raid.
+      { id: 502, name: "Edwin VanCleef kills (Deadmines)", quantity: 1, last_updated_timestamp: killAt - 3_600_000 },
     ] : [] }], statistics: [{ id: 1, name: "Equipped epic items in item slots", quantity: slug === "varuste-sankari" ? 2 : 0 }] }] }),
     achievements: async slug => ({ character: { slug }, total_points: 0, achievements: [
       { id: 9, achievement: { name: "Artisan Tailor" }, criteria: { is_completed: true }, completed_timestamp: killAt - 86_400_000 },
@@ -96,8 +98,10 @@ test("profile details, Blizzard statistics, item levels, raids and records (isol
   assert.equal(deeps.bosses[2].first, null);
   const lair = raids.raids.find(raid => raid.key === "onyxias-lair")!;
   assert.deepEqual([lair.bosses[0].first?.guild.slug, lair.bosses[0].first?.approximate, lair.firstClear?.at], ["kilta", false, new Date(onyxiaAt).toISOString()]);
-  assert.deepEqual(raids.recent.slice(0, 2).map(kill => [kill.boss, kill.instance, kill.raid, kill.guild?.slug]),
-    [["Onyxia", "Onyxia's Lair", true, "kilta"], ["Chillhowl", "Barrow Deeps", true, "kilta"]]);
+  assert.deepEqual(raids.recent.slice(0, 2).map(kill => [kill.boss, kill.instance, kill.raidKey, kill.guild?.slug]),
+    [["Onyxia", "Onyxia's Lair", "onyxias-lair", "kilta"], ["Chillhowl", "Barrow Deeps", "barrow-deeps", "kilta"]]);
+  assert.equal(raids.recent.some(kill => kill.instance === "Deadmines"), false, "dungeon kills are not group kills");
+  assert.deepEqual(raids.raids.map(raid => raid.key), ["barrow-deeps", "hyjal-summit", "onyxias-lair"], "dungeons never become raids");
 
   const records = await foreverRecords({ board: "itemLevel" });
   // Hood 66 + staff 63 twice over 17 slots, with the hidden robe left out of the average.

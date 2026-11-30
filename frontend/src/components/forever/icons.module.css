@@ -1,0 +1,7 @@
+.icon { flex-shrink: 0; border: 1px solid #00000099; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff14; }
+.raidIcon { position: relative; display: inline-block; flex-shrink: 0; overflow: hidden; border: 1px solid #8d7545; border-radius: 4px; background: #0b0e0b;
+  box-shadow: 0 0 0 1px #000, 0 4px 12px #0008; }
+.raidIcon img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.crest { display: inline-grid; place-items: center; flex-shrink: 0; }
+.crest canvas, .crest img { display: block; width: 100%; height: 100%; }
+.crestEmpty { width: 70%; height: 70%; border: 1px dashed #5c5039; border-radius: 50%; }

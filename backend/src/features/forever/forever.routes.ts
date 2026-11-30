@@ -6,7 +6,7 @@ import * as service from "./forever.service";
 import { foreverAnalytics } from "./forever-analytics";
 import { namegameLeaderboard, namegameOverview } from "./forever-namegame";
 import { queueGuildLanguageAssessments } from "./forever-guild-language.worker";
-import { publicGuilds, publicGuildDetail } from "./forever-guilds";
+import { foreverGuildDirectory, publicGuildDetail } from "./forever-guilds";
 import { foreverHub, searchForeverHub } from "./forever-hub";
 import { foreverRaids } from "./forever-raids";
 import { foreverRecords } from "./forever-records";
@@ -38,7 +38,7 @@ foreverRouter.get("/leveling", route(async (req) => service.leaderboard(req.quer
 foreverRouter.get("/analytics", route(async () => foreverAnalytics()));
 foreverRouter.get("/namegame", route(async (req) => namegameLeaderboard(req.query)));
 foreverRouter.get("/namegame/overview", route(async () => namegameOverview()));
-foreverRouter.get("/guilds", route(async () => publicGuilds()));
+foreverRouter.get("/guilds", route(async () => foreverGuildDirectory()));
 foreverRouter.get("/raids", route(async () => foreverRaids()));
 foreverRouter.get("/records", route(async (req) => foreverRecords(req.query)));
 foreverRouter.get("/guilds/:id", route(async (req) => {

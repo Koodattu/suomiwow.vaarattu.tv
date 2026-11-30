@@ -11,12 +11,18 @@ export async function foreverHub() {
     foreverAnalyticsCache.get(), publicGuilds(), foreverNamegameCache.get(), foreverRecords({ board: "itemLevel" }), foreverRaids(),
   ]);
   const top = records.rows[0];
-  const latestRaid = raids.recent.find(kill => kill.raid);
+  const latestRaid = raids.recent[0];
   return {
     generatedAt: analytics.generatedAt, characters: analytics.total, guilds: guilds.length,
     levelsGained24h: analytics.levelsGained24h, milestones, featuredName: names[0]?.name ?? null,
     topItemLevel: top ? { name: top.name, value: top.values.itemLevel! } : null,
     latestRaidKill: latestRaid ? { boss: latestRaid.boss, guild: latestRaid.guild?.name ?? null, at: latestRaid.at } : null,
+    topGeared: records.rows.slice(0, 5).map(row => ({ name: row.name, slug: row.slug, className: row.className, avatarUrl: row.avatarUrl,
+      spec: row.spec, guild: row.guild, itemLevel: row.values.itemLevel! })),
+    // Current raids with their leading guild, for the raid race on the hub.
+    raids: raids.raids.filter(raid => !raid.legacy).map(raid => ({ key: raid.key, instance: raid.instance, icon: raid.icon,
+      size: raid.size, opensAt: raid.opensAt, bossCount: raid.bossCount,
+      leader: raid.guilds[0] ? { guild: raid.guilds[0].guild, killed: raid.guilds[0].killed, clearedAt: raid.guilds[0].clearedAt } : null })),
   };
 }
 
@@ -39,6 +45,6 @@ export async function searchForeverHub(query: unknown) {
   const [characters, { guilds }] = await Promise.all([publicLeaderboardCharacters(), publicGuilds()]);
   return {
     characters: nameMatches(characters, term).map(({ slug, name, level }) => ({ slug, name: name || slug, level })),
-    guilds: nameMatches(guilds, term).map(({ _id, name, region }) => ({ _id, name, region })),
+    guilds: nameMatches(guilds, term).map(({ _id, name, region, slug, crest }) => ({ _id, name, region, slug, crest })),
   };
 }

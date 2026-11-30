@@ -12,7 +12,7 @@
 .previewSkeleton { height: 320px; background: #ffffff06; }
 .boardHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 16px; }
 .backLink { color: var(--forever-gold); font-size: 12px; text-decoration: none; }
-.backLink:hover { color: #ffe3a0; text-decoration: underline; text-underline-offset: 3px; }
+.backLink:hover { color: #ffe3a0; }
 .backLink:active { color: #fff2cc; }
 .preview .viewAll:active { background: #64502b; }
 .controls { gap: 12px 20px; flex-wrap: wrap; border-bottom: 1px solid var(--forever-line); padding-bottom: 16px; }

@@ -66,3 +66,24 @@ test("guild translations cover the same keys in both maintained languages", () =
   assert.deepEqual(Object.keys(read("en")).sort(), Object.keys(read("fi")).sort());
   assert.deepEqual(Object.keys(read("en").sorts).sort(), Object.keys(read("fi").sorts).sort());
 });
+
+test("guilds sort by level 60s, gear and current raid progress, with unknown gear last", () => {
+  const data = [
+    { _id: "a", name: "A", level60: 5, averageItemLevel: 58.2, progress: [2, 0, 0] },
+    { _id: "b", name: "B", level60: 12, averageItemLevel: null, progress: [0, 0, 0] },
+    { _id: "c", name: "C", level60: 12, averageItemLevel: 60.1, progress: [2, 1, 0] },
+  ].map(guild => ({ ...guild, rosterCount: 10, lastFetchedAt: "2026-11-16T10:00:00Z" }));
+  assert.deepEqual(ids(filterForeverGuilds(data, emptyGuildFilters, "level60Desc", "en")), ["b", "c", "a"]);
+  assert.deepEqual(ids(filterForeverGuilds(data, emptyGuildFilters, "itemLevelDesc", "en")), ["c", "a", "b"]);
+  assert.deepEqual(ids(filterForeverGuilds(data, emptyGuildFilters, "progressDesc", "en")), ["c", "a", "b"]);
+});
+
+test("roster filters by class and sorts by item level with ungeared members last", () => {
+  const roster = [
+    { name: "Mage", slug: "m", level: 60, className: "Mage", itemLevel: 59 },
+    { name: "Priest", slug: "p", level: 60, className: "Priest", itemLevel: 61 },
+    { name: "Low", slug: "l", level: 30, className: "Mage", itemLevel: null },
+  ];
+  assert.deepEqual(Array.from(filterForeverRoster(roster, "", "itemLevelDesc", "en"), member => member.slug), ["p", "m", "l"]);
+  assert.deepEqual(Array.from(filterForeverRoster(roster, "", "levelDesc", "en", "Mage"), member => member.slug), ["m", "l"]);
+});

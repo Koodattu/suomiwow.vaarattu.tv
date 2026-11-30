@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
-import { ArmoryError, fetchForeverAchievements, fetchForeverItem, fetchForeverStatistics, type ForeverItemData } from "./forever-armory";
+import { ArmoryError, fetchForeverAchievements, fetchForeverGuild, fetchForeverItem, fetchForeverStatistics, type ForeverGuildData, type ForeverItemData } from "./forever-armory";
 import { mergeBossKills, mergeRaidCriteria, parseAchievements, parseStatistics, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
 import { ForeverCharacterDetail, ForeverItem } from "./forever-details.models";
-import { ForeverCharacter, ForeverWorker } from "./forever.models";
+import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models";
 import { visibleForeverCharacters } from "./forever-visibility";
 
 // The official profile API is a separate quota from the Armory website. Each four-second turn
@@ -11,6 +11,7 @@ import { visibleForeverCharacters } from "./forever-visibility";
 // each): at most about 5,400 requests an hour, 15% of Blizzard's 36,000-per-hour client limit.
 // Item lookups are one-off: each resolved level is kept permanently.
 // Characters go first so a backlog of new items never delays raid kill tracking.
+// Then at most one public guild's crest is read per turn; crests are rechecked weekly.
 const INTERVAL = 4_000;
 const HOUR = 3600_000;
 export const MIN_STATS_LEVEL = 40;
@@ -22,17 +23,20 @@ export function nextStatsCheckAt(slug: string, level: number, now = Date.now()) 
 }
 const ITEM_RETRY = 7 * 24 * HOUR;
 const ITEMS_PER_TURN = 2;
+const CREST_INTERVAL = 7 * 24 * HOUR;
 
 type Fetchers = {
   statistics: (slug: string) => Promise<unknown>;
   achievements: (slug: string) => Promise<unknown>;
   item: (id: number, expectedName?: string | null) => Promise<ForeverItemData | null>;
+  /** Optional so tests that only exercise characters and items make no guild requests. */
+  guild?: (slug: string) => Promise<ForeverGuildData>;
 };
 
 export class ForeverBlizzardRunner {
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
-  constructor(private readonly fetch: Fetchers = { statistics: fetchForeverStatistics, achievements: fetchForeverAchievements, item: fetchForeverItem }) {}
+  constructor(private readonly fetch: Fetchers = { statistics: fetchForeverStatistics, achievements: fetchForeverAchievements, item: fetchForeverItem, guild: fetchForeverGuild }) {}
 
   start() {
     if (this.timer || !process.env.BLIZZARD_CLIENT_ID || !process.env.BLIZZARD_CLIENT_SECRET) return;
@@ -66,6 +70,7 @@ export class ForeverBlizzardRunner {
         if (!item) break;
         failure = await this.resolveItem(item._id as number, item.name ?? null, item.misses ?? 0);
       }
+      if (!failure) failure = await this.checkGuildCrest(now);
       if (failure && (failure.retryAfterMs || [429, 401, 403].includes(failure.status))) {
         nextRequestAt = new Date(Date.now() + Math.max(failure.retryAfterMs, 2 * 60_000));
       }
@@ -89,6 +94,24 @@ export class ForeverBlizzardRunner {
       await ForeverItem.updateOne({ _id: id }, { $set: { nextCheckAt: new Date(Date.now() + Math.min(ITEM_RETRY, HOUR * 2 ** Math.min(misses, 6))) },
         $inc: { misses: 1 } });
       return failure;
+    }
+  }
+
+  private async checkGuildCrest(now: Date): Promise<ArmoryError | undefined> {
+    if (!this.fetch.guild) return undefined;
+    const guild = await ForeverGuild.findOne({ region: "eu", status: "approved", hidden: { $ne: true },
+      $or: [{ crestCheckedAt: { $exists: false } }, { crestCheckedAt: null }, { crestCheckedAt: { $lte: new Date(now.getTime() - CREST_INTERVAL) } }],
+    }).sort({ crestCheckedAt: 1, _id: 1 }).select("slug").lean();
+    if (!guild) return undefined;
+    try {
+      const data = await this.fetch.guild(guild.slug);
+      await ForeverGuild.updateOne({ _id: guild._id }, { $set: { crest: data.crest, foundedAt: data.foundedAt, crestCheckedAt: new Date() } });
+      return undefined;
+    } catch (error) {
+      const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
+      // Retry in a day; a missing guild is not a worker failure.
+      await ForeverGuild.updateOne({ _id: guild._id }, { $set: { crestCheckedAt: new Date(now.getTime() - CREST_INTERVAL + 24 * HOUR) } });
+      return failure.status === 404 ? undefined : failure;
     }
   }
 
