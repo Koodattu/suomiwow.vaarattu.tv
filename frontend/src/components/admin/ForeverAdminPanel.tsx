@@ -98,7 +98,7 @@ export default function ForeverAdminPanel() {
 
   return <div className={styles.adminPanel}>
     <div className={styles.adminTop}>
-      <header><h2 className={styles.title}>{t("adminTitle")}</h2><div className={styles.headerMeta}><Link href="/forever/leveling">{t("viewLeaderboard")} ↗</Link><button className={styles.adminTextButton} onClick={refresh} disabled={overview.isFetching}>{t("admin.reload")}</button></div></header>
+      <header><h2 className={styles.title}>{t("adminTitle")}</h2><div className={styles.headerMeta}><Link href="/forever/characters">{t("viewLeaderboard")} ↗</Link><button className={styles.adminTextButton} onClick={refresh} disabled={overview.isFetching}>{t("admin.reload")}</button></div></header>
       <CharacterForm admin onAdded={refresh} />
     </div>
     <div className={styles.adminNavigation}>

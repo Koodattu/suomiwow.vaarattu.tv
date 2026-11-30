@@ -160,3 +160,4 @@
   .pedestal b { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .figure img, .pedestal, .results[aria-busy] { transition: none; } }
+.tabDivider { flex-shrink: 0; align-self: stretch; width: 1px; margin: 4px 4px; background: #5c5039; }

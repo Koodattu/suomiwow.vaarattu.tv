@@ -160,9 +160,9 @@ export function getPageMetadata(
     const copy = (isEnglish ? en : fi).forever.guilds;
     return withEmbedMetadata(pathname, { title: `Forever · ${copy.title}`, description: copy.description });
   }
-  if (pathname === "/forever/records" || pathname === "/forever/raids") {
+  if (pathname === "/forever/characters" || pathname === "/forever/raids") {
     const copy = (isEnglish ? en : fi).forever;
-    const page = pathname === "/forever/records" ? { title: copy.records.title, description: copy.hub.recordsDescription } : { title: copy.raids.title, description: copy.hub.raidsDescription };
+    const page = pathname === "/forever/characters" ? { title: copy.charactersPage, description: copy.hubDescription } : { title: copy.raids.title, description: copy.hub.raidsDescription };
     return withEmbedMetadata(pathname, { title: `Forever · ${page.title}`, description: page.description });
   }
   if (pathname.startsWith("/forever/characters/")) {

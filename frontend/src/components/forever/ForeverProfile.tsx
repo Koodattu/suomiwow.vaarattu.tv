@@ -143,7 +143,7 @@ export function RecordRanks({ character }: { character: ForeverCharacter }) {
   const ranks = character.ranks ?? [];
   if (!ranks.length) return <p className={styles.empty}>{t("profile.noRanks")}</p>;
   return <ul className={styles.ranks}>{ranks.map(entry => <li key={entry.board}>
-    <Link href={`/forever/records?board=${entry.board}&search=${encodeURIComponent(character.name || character.slug)}`}>
+    <Link href={`/forever/characters?board=${entry.board}&search=${encodeURIComponent(character.name || character.slug)}`}>
       <span className={styles.rankBadge} data-medal={entry.rank <= 3 ? entry.rank : undefined}>#{format.number(entry.rank)}</span>
       <span className={styles.rankText}><span>{t(`records.boards.${entry.board}`)}</span><small>{t("profile.rankOf", { total: entry.total })}</small></span>
       <b>{entry.board === "itemLevel" ? format.number(entry.value, { maximumFractionDigits: 1 }) : format.number(entry.value)}</b>

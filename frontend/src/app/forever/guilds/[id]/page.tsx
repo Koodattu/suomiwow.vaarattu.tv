@@ -85,7 +85,7 @@ function ClassPanel({ overview }: { overview: Overview }) {
 function GearPanel({ overview, slug }: { overview: Overview; slug: string }) {
   const t = useTranslations("forever"), locale = useLocale();
   return <section className={styles.panel} aria-labelledby="forever-guild-gear">
-    <h3 id="forever-guild-gear">{t("guilds.topGeared")}<Link href={`/forever/records?board=itemLevel&guild=${encodeURIComponent(slug)}`}>{t("guilds.allRecords")}</Link></h3>
+    <h3 id="forever-guild-gear">{t("guilds.topGeared")}<Link href={`/forever/characters?board=itemLevel&guild=${encodeURIComponent(slug)}`}>{t("guilds.allRecords")}</Link></h3>
     {overview.topGeared.length ? <ol className={styles.topGeared}>{overview.topGeared.map((row, index) => <li key={row.id}>
       <span className={boards.rank} data-medal={index < 3 ? index + 1 : undefined}>{index + 1}</span>
       <Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />

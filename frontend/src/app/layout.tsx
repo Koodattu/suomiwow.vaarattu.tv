@@ -62,7 +62,7 @@ export default function RootLayout({
   const [locale, setLocale] = useState<Locale>("en");
   // Render the public leaderboard with its server data before locale hydration.
   const [messages, setMessages] = useState<AbstractIntlMessages | null>(
-    pathname === "/forever/leveling" ? englishMessages : null,
+    pathname === "/forever/characters" ? englishMessages : null,
   );
 
   useEffect(() => {
@@ -219,7 +219,7 @@ export default function RootLayout({
         <QueryProvider>
           <AuthProvider>
             <SiteActivityTracker />
-            <NextIntlClientProvider locale={locale} messages={messages} timeZone={pathname === "/forever/leveling" ? "Europe/Helsinki" : undefined}>
+            <NextIntlClientProvider locale={locale} messages={messages} timeZone={pathname === "/forever/characters" ? "Europe/Helsinki" : undefined}>
               {!isCcgPage && !isCollectibleOpening && <Navigation />}
               {children}
               {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isCollectibleOpening && <Footer />}

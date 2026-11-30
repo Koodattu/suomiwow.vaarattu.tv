@@ -96,7 +96,7 @@ can leave the same case with neither field set.
 
 Character pages show gear, raid progress, talents, professions, achievements, statistics and the
 character's rank on every records board, in tabs kept in the URL (`?tab=`). Guild pages add level 60
-counts, class mix, average item level and raid progress. `/forever/records` ranks characters, with the
+counts, class mix, average item level and raid progress. `/forever/characters?board=…` ranks characters, with the
 top three under the current filters on a podium. Its name search keeps each character's global rank and
 does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
 first kills and that raid's recent group kills. Verified 30 November 2026.
@@ -312,7 +312,9 @@ the other Forever tests below.
 Frontend bucket selection and minimum-level filtering:
 `cd frontend; node --test test/forever-analytics.test.mjs`.
 
-The first version is an unlisted community leaderboard at `/forever/leveling`,
+The leveling leaderboard is the default tab of `/forever/characters`, beside one tab per records
+board (`?board=itemLevel` and so on). `/forever/leveling` and `/forever/records` redirect there,
+keeping a records link's board and filters. It started as an unlisted community leaderboard,
 with a small `/forever` hub and readable `/forever/characters/firstname-surname`
 links for EU profiles. Existing ID links still load and switch to the name URL. These routes
 are excluded from navigation and the sitemap and marked `noindex, nofollow`.
@@ -527,9 +529,8 @@ seconds, with the exact Finnish-formatted timestamp in its hover tooltip.
 Both Windshaper Skyborne and High Order Skyborne display as Skyborne and share
 one race filter; their original Armory race remains in storage.
 
-Selecting a character expands its row on desktop without navigating away.
-Below 1100px it opens an accessible dialog with Escape/outside-click dismissal
-and focus restoration. History is fetched only when details open. The chart
+Selecting a character row opens the character's profile; the name is the link, so it also
+opens in a new tab. The level history chart is on the profile's Journey to 60 tab. The chart
 plots observed levels on a proportional time axis with a fixed 1–60 level scale.
 Chart point tooltips show each observed level and its timestamp.
 Single-point and not-yet-observed histories have

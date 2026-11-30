@@ -222,12 +222,7 @@
 .table .faction { margin: 0; font-size: 11px; white-space: nowrap; }
 .streamCell { min-width: 135px; }
 .streamCell .streamer { font-size: 11px; }
-.characterToggle { width: 100%; cursor: pointer; text-align: left; color: inherit; }
-.expandableRow { cursor: pointer; }
-.table .expandableRow[data-expanded="true"] { background: #b5954614; box-shadow: inset 3px 0 #bba06b; }
-.table .expandedRow > td { padding: 0; background: #131a14; border-bottom: 1px solid #75623e; }
-.expandedPanel { position: relative; background: radial-gradient(ellipse at 0 0, #34433340, transparent 70%); }
-.detailClose { position: absolute; top: 12px; right: 20px; z-index: 1; min-height: 28px; padding: 3px 9px; font-size: 10px; }
+.linkRow { cursor: pointer; }
 .characterDetails { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; padding: 12px 20px; }
 .progressChart { min-width: 0; }
 .chartHeading { margin: 0 0 4px; font: 18px/1.2 Georgia, serif; color: #e9d7a9; }
@@ -239,7 +234,6 @@
 .chartNote { color: #a8ad9e; font-size: 11px; line-height: 1.5; margin: 9px 0 0; }
 .chartEmpty { display: grid; place-items: center; min-height: 132px; border-block: 1px dashed #6c77583b; color: #a8ad9e; font-size: 13px; }
 .progressAside { min-width: 0; padding-left: 16px; border-left: 1px solid #b6a46f25; }
-.expandedPanel .progressStats { padding-right: 68px; }
 .progressStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .progressStats strong { display: block; color: #edd09a; font: 26px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
 .progressStats span { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; color: #b2b4a5; }
@@ -371,9 +365,6 @@
 }
 
 .rankCell { width: 48px; text-align: right; color: #c7b783; font-variant-numeric: tabular-nums; }
-.table .expandCell { width: 44px; padding-inline: 8px; text-align: center; }
-.expandButton { width: 30px; height: 30px; color: #d7b875; font-size: 20px; cursor: pointer; border-radius: 3px; }
-.expandButton:hover { background: #d7b87518; }
 .suggestionHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin-bottom: 7px; }
 .suggestionHeading label { margin: 0; }
 .suggestionKinds { display: flex; gap: 2px; border: 1px solid #494338; border-radius: 3px; padding: 2px; }

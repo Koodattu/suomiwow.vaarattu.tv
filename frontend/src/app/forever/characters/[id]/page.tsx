@@ -90,7 +90,7 @@ function Profile({ character }: { character: ForeverCharacter }) {
         <section className={profileStyles.panel}><h3>{t("profile.recordRanks")}</h3><RecordRanks character={character} /></section>
         <section className={profileStyles.panel}><h3>{t("profile.statistics")}</h3><ProfileRecords profile={profile} /></section>
       </div>}
-      {tab === "journey" && <section className={styles.board}><CharacterDetails key={character._id} character={character} showCharacterLink={false} /></section>}
+      {tab === "journey" && <section className={styles.board}><CharacterDetails key={character._id} character={character} /></section>}
     </div>
     {profile && <p className={profileStyles.sources}>
       <span>{t("profile.armoryData")} <ForeverDate value={profile.armoryFetchedAt} /></span>
@@ -107,7 +107,7 @@ export default function ForeverCharacterPage({ params }: { params: Promise<{ id:
     if (character?.region === "eu" && id !== character.slug) router.replace(`${foreverCharacterPath(character)}${window.location.search}`, { scroll: false });
   }, [character, id, router]);
   return <div className={styles.world}><div className={styles.shell}>
-    <ForeverHeader title={t("profile.title")} current="leveling" />
+    <ForeverHeader title={t("profile.title")} current="characters" />
     {query.isPending && <p className={styles.detailsLoading} role="status">{t("loading")}</p>}
     {query.error && <ForeverErrorMessage error={query.error} />}
     {character && <article className={profileStyles.page} aria-labelledby="forever-character-name" style={{ "--class-color": classColor(character.className) } as CSSProperties}>

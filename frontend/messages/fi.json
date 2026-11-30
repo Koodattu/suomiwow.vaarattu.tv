@@ -355,8 +355,6 @@
       "estimated60Short": "Taso 60 (arvio)",
       "observed60Short": "Taso 60 havaittu",
       "firstSeen60": "Ensimmäinen havainto tasolla 60",
-      "characterLink": "Hahmon linkki",
-      "characterDetails": "Hahmon {name} edistyminen",
       "backToBoard": "Takaisin tasoseurantaan",
       "tryAgain": "Yritä uudelleen"
     },
@@ -509,7 +507,8 @@
     "factions": {
       "horde": "Horde",
       "alliance": "Alliance"
-    }
+    },
+    "charactersPage": "Hahmot"
   },
   "figurineLab": {
     "eyebrow": "SuomiWoW · Prototyyppipaja",

@@ -22,8 +22,8 @@ type Hub = {
     leader: { guild: ForeverPublicGuildRef; killed: number; clearedAt: string | null } | null }[];
 };
 const destinations = [
-  { to: "leveling", title: "title", description: "hubDescription", icon: FiFlag, field: "characters", unit: "hub.trackedUnit" },
-  { to: "records", title: "records.title", description: "hub.recordsDescription", icon: FiAward, field: null, unit: null },
+  { to: "characters", title: "title", description: "hubDescription", icon: FiFlag, field: "characters", unit: "hub.trackedUnit" },
+  { to: "characters?board=itemLevel", title: "records.title", description: "hub.recordsDescription", icon: FiAward, field: null, unit: null },
   { to: "raids", title: "raids.title", description: "hub.raidsDescription", icon: FiShield, field: null, unit: null },
   { to: "guilds", title: "guilds.title", description: "guilds.description", icon: FiUsers, field: "guilds", unit: "hub.guildUnit" },
   { to: "analytics", title: "analytics.title", description: "analytics.hubDescription", icon: FiBarChart2, field: "levelsGained24h", unit: "hub.levelsUnit" },
@@ -78,12 +78,12 @@ export default function ForeverHub() {
         {data && <small>{t("checked")} <ForeverDate value={data.generatedAt} /></small>}
       </div>
       <ul className={styles.shortcuts}>{destinations.map(({ to, title, description, icon: Icon, field, unit }) =>
-        <li key={to}><Link href={`/forever/${to}`}>
+        <li key={title}><Link href={`/forever/${to}`}>
           <div className={styles.cardTitle}><span className={styles.cardIcon}><Icon aria-hidden="true" /></span><strong>{t(title)}</strong><FiArrowRight aria-hidden="true" /></div>
           <p>{t(description)}</p>
           <div className={styles.metric}>{field && unit
             ? <><strong>{data ? format.number(data[field]) : "—"}</strong><span>{t(unit, { count: data?.[field] ?? 0 })}</span></>
-            : to === "records" ? data?.topItemLevel
+            : title === "records.title" ? data?.topItemLevel
               ? <><span>{t("hub.topItemLevelLabel")}</span><strong className={styles.metricName}>{data.topItemLevel.name} · {format.number(data.topItemLevel.value, { maximumFractionDigits: 1 })}</strong></>
               : <span>{t("hub.recordsSoon")}</span>
             : to === "raids" ? data?.latestRaidKill
@@ -99,7 +99,7 @@ export default function ForeverHub() {
     <div className={styles.columns}>
       <section aria-labelledby="forever-milestones">
         <div className={styles.heading}><h2 id="forever-milestones">{t("hub.milestones")}</h2>
-          <Link className={styles.more} href="/forever/leveling">{t("hub.leaderboard")} <FiArrowRight aria-hidden="true" /></Link>
+          <Link className={styles.more} href="/forever/characters">{t("hub.leaderboard")} <FiArrowRight aria-hidden="true" /></Link>
         </div>
         {!data && !query.isError && <p role="status" className={styles.quiet}>{t("loading")}</p>}
         {data && (data.milestones.length ? <ul className={styles.people}>{data.milestones.map(character =>
@@ -111,7 +111,7 @@ export default function ForeverHub() {
       </section>
       <section aria-labelledby="forever-geared">
         <div className={styles.heading}><h2 id="forever-geared">{t("hub.bestGeared")}</h2>
-          <Link className={styles.more} href="/forever/records">{t("records.title")} <FiArrowRight aria-hidden="true" /></Link>
+          <Link className={styles.more} href="/forever/characters?board=itemLevel">{t("records.title")} <FiArrowRight aria-hidden="true" /></Link>
         </div>
         {data && (data.topGeared.length ? <ol className={styles.people}>{data.topGeared.map(character =>
           <li key={character.slug}><Link href={foreverCharacterPath(character.slug)}>

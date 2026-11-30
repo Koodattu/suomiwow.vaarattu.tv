@@ -355,8 +355,6 @@
       "estimated60Short": "Estimated 60",
       "observed60Short": "First seen at 60",
       "firstSeen60": "First observed at level 60",
-      "characterLink": "Character link",
-      "characterDetails": "Progress for {name}",
       "backToBoard": "Back to leaderboard",
       "tryAgain": "Try again"
     },
@@ -509,7 +507,8 @@
     "factions": {
       "horde": "Horde",
       "alliance": "Alliance"
-    }
+    },
+    "charactersPage": "Characters"
   },
   "figurineLab": {
     "eyebrow": "SuomiWoW · Prototype workshop",
