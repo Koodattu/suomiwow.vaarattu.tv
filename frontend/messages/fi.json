@@ -62,7 +62,8 @@
       "rankOf": "{total, number} joukosta",
       "noRanks": "Sijoitukset näkyvät seuraavan profiilitarkistuksen jälkeen.",
       "elsewhere": "Muut profiilit",
-      "openArmory": "Avaa Blizzard Armoryssa"
+      "openArmory": "Avaa Blizzard Armoryssa",
+      "openRaiderIo": "Avaa Raider.IO:ssa"
     },
     "raids": {
       "bossCount": "{count, plural, one {# pomo} other {# pomoa}}",

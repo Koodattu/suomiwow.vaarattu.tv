@@ -9,6 +9,7 @@ import { foreverCharacterPath, foreverRace, ForeverBoard, formatForeverDate } fr
 import { emptyForeverFilters as emptyFilters, foreverLevelingOptions } from "@/lib/forever-leveling-query";
 import { getRankColor } from "@/lib/utils";
 import { ForeverBoardSummary } from "@/components/forever/ForeverPopulation";
+import ForeverPodium from "@/components/forever/ForeverPodium";
 import { classColor, Faction, ForeverUpdated, ForeverErrorMessage, Portrait, StreamerLink } from "@/components/forever/ForeverShared";
 import styles from "@/components/forever/forever.module.css";
 
@@ -47,6 +48,13 @@ function ForeverLevelingBoard({ initialData }: { initialData?: ForeverBoard }) {
   const showStreams = data?.characters.some((character) => character.twitchChannel) ?? false;
   const columnCount = showStreams ? 11 : 10;
   return <div className={styles.levelingShell}>
+    {data?.podium && <ForeverPodium label={t("records.podium")} entries={data.podium.map(character => {
+      const finishAt = character.level === 60 ? character.estimatedLevel60At ?? character.lastLevelAt : undefined;
+      return { id: character._id, rank: character.rank ?? 0, name: character.name || character.slug, className: character.className ?? null,
+        href: foreverCharacterPath(character), renderUrl: character.renderUrl, avatarUrl: character.avatarUrl ?? null,
+        detail: character.guild?.name ? `‹${character.guild.name}›` : character.className ?? "", value: character.level ?? "—",
+        note: finishAt ? formatForeverDate(finishAt, true) : undefined };
+    })} />}
     <section className={styles.board} aria-label={t("title")} aria-busy={board.isFetching}>
       <div className={styles.toolbar}>
         <div className={styles.filters}>

@@ -75,6 +75,16 @@ export function foreverCharacterPath(character: Pick<ForeverCharacter, "slug" | 
   const identity = typeof character === "string" ? character : character.region === "eu" ? character.slug : character._id;
   return `/forever/characters/${encodeURIComponent(identity)}`;
 }
+/** Raider.IO's Forever site addresses characters by region, ruleset and full name, e.g. /characters/eu/normal/Hávi Hávi. */
+export function foreverRaiderIoUrl(character: Pick<ForeverCharacter, "region" | "ruleset" | "name">): string | null {
+  if (!character.name || !character.ruleset) return null;
+  const ruleset = character.ruleset.trim().toLowerCase().replace(/\s+/g, "-");
+  return `https://forever.raiderio.com/characters/${encodeURIComponent(character.region)}/${encodeURIComponent(ruleset)}/${encodeURIComponent(character.name)}`;
+}
+/** Wowhead's Forever database, which shows Forever's own version of reused vanilla items. */
+export function foreverWowheadItemUrl(id: number): string {
+  return `https://www.wowhead.com/forever/item=${id}`;
+}
 /** EU guilds are addressed by name slug; other regions keep their ID. */
 export function foreverGuildPath(guild: { region?: string; slug: string; _id?: string; id?: string | null }): string {
   const identity = (guild.region ?? "eu") === "eu" ? guild.slug : guild._id ?? guild.id ?? guild.slug;
@@ -134,6 +144,8 @@ export interface ForeverStatistics {
 export interface ForeverBoard {
   generatedAt?: string;
   characters: ForeverCharacter[]; total: number; totalRanked: number; pending: number;
+  /** The first three under the current filters, unaffected by name search. */
+  podium?: (ForeverCharacter & { renderUrl: string | null })[];
   statistics: ForeverStatistics;
   filterOptions: Record<"race" | "className" | "faction" | "ruleset" | "guild", string[]>;
   page: number; pageSize: number; worker: ForeverWorker | null; enabled: boolean;

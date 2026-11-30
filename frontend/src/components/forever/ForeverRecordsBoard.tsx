@@ -7,7 +7,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { FiSearch } from "react-icons/fi";
 import { classColor, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
-import { CharacterRender, SpecIcon } from "@/components/forever/ForeverIcons";
+import { SpecIcon } from "@/components/forever/ForeverIcons";
+import ForeverPodium from "@/components/forever/ForeverPodium";
 import { guildPath } from "@/components/forever/ForeverRaidParts";
 import { foreverApi, foreverCharacterPath, foreverRecordBoards, type ForeverRecordBoard, type ForeverRecordsPage } from "@/lib/forever-api";
 import world from "@/components/forever/forever.module.css";
@@ -21,28 +22,6 @@ export function recordsHref(pathname: string, current: string, values: Record<st
   for (const [key, value] of Object.entries(values)) { if (value === "" || value === 1 && key === "page") next.delete(key); else next.set(key, String(value)); }
   const text = next.toString();
   return text ? `${pathname}?${text}` : pathname;
-}
-
-/** The top three on pedestals, second and third flanking first, as on a podium. */
-function Podium({ rows, board, value }: { rows: ForeverRecordsPage["podium"]; board: ForeverRecordBoard; value: (amount: number) => string }) {
-  const t = useTranslations("forever");
-  if (!rows.length) return null;
-  const order = [rows[1], rows[0], rows[2]].filter(Boolean);
-  return <ol className={styles.podium} aria-label={t("records.podium")}>{order.map(row => <li key={row.id} data-place={row.rank}
-    style={{ "--class-color": classColor(row.className ?? undefined) } as CSSProperties}>
-    <Link href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })}>
-      <span className={styles.figure} aria-hidden="true">
-        {row.renderUrl ? <span className={styles.figureFit}><CharacterRender src={row.renderUrl} priority={row.rank === 1} /></span>
-          : <Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />}
-      </span>
-      <span className={styles.pedestal}>
-        <span className={styles.rank} data-medal={row.rank}>{row.rank}</span>
-        <strong style={{ color: classColor(row.className ?? undefined) }}>{row.name}</strong>
-        <small>{row.guild ? `‹${row.guild.name}›` : [row.spec?.name, row.className].filter(Boolean).join(" ")}</small>
-        <b>{value(row.values[board] ?? 0)}</b>
-      </span>
-    </Link>
-  </li>)}</ol>;
 }
 
 /** One records board with its podium, filters and rank-preserving search. The board comes from `?board=`. */
@@ -80,7 +59,9 @@ export default function ForeverRecordsBoard() {
   const value = (amount: number) => board === "itemLevel" ? format.number(amount, { maximumFractionDigits: 1 }) : format.number(amount);
   const filtered = Object.values(filters).some(Boolean) || !!search;
   return <>
-    {data && <Podium rows={data.podium} board={board} value={value} />}
+    {data && <ForeverPodium label={t("records.podium")} entries={data.podium.map(row => ({ id: row.id, rank: row.rank, name: row.name, className: row.className,
+      href: foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id }), renderUrl: row.renderUrl, avatarUrl: row.avatarUrl,
+      detail: row.guild ? `‹${row.guild.name}›` : [row.spec?.name, row.className].filter(Boolean).join(" "), value: value(row.values[board] ?? 0) }))} />}
     <section className={world.board} aria-label={t(`records.boards.${board}`)}>
       <div className={guildStyles.controls}>
         <label className={guildStyles.search}>{t("records.search")}

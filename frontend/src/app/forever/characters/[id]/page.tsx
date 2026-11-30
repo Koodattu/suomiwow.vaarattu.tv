@@ -8,7 +8,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { IconType } from "react-icons";
 import { FiAward, FiBarChart2, FiCheckCircle, FiShield, FiStar, FiTool, FiTrendingUp, FiUser } from "react-icons/fi";
 import ForeverHeader from "@/components/forever/ForeverHeader";
-import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRouteIdentity, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
+import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl, foreverRouteIdentity, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
 import { CharacterDetails, useForeverCharacter } from "@/components/forever/ForeverCharacterDetails";
 import { classColor, Faction, ForeverDate, ForeverErrorMessage, Portrait, StreamerLink } from "@/components/forever/ForeverShared";
 import { GuildBadge, SpecIcon } from "@/components/forever/ForeverIcons";
@@ -27,6 +27,7 @@ function HeroBar({ character }: { character: ForeverCharacter }) {
   const t = useTranslations("forever"), format = useFormatter();
   const profile = character.profile;
   const spec = profile ? mainSpec(profile.specs) : null;
+  const raiderIo = foreverRaiderIoUrl(character);
   const stats = [
     { label: t("profile.itemLevel"), value: profile?.itemLevel ? format.number(profile.itemLevel.average, { maximumFractionDigits: 1 }) : null,
       note: profile?.itemLevel?.unknown ? t("profile.itemLevelPartial", { count: profile.itemLevel.unknown }) : undefined },
@@ -50,11 +51,14 @@ function HeroBar({ character }: { character: ForeverCharacter }) {
     <dl className={profileStyles.quickStats}>{stats.map(stat => <div key={stat.label} title={stat.note}>
       <dt>{stat.label}</dt><dd>{stat.value ?? "—"}</dd>
     </div>)}</dl>
-    {character.armoryUrl && <nav className={profileStyles.links} aria-label={t("profile.elsewhere")}>
-      <a href={character.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
+    <nav className={profileStyles.links} aria-label={t("profile.elsewhere")}>
+      {character.armoryUrl && <a href={character.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
         <Image src="/wow_logo.png" alt="" width={28} height={28} />
-      </a>
-    </nav>}
+      </a>}
+      {raiderIo && <a href={raiderIo} target="_blank" rel="noreferrer" aria-label={t("profile.openRaiderIo")} title={t("profile.openRaiderIo")}>
+        <Image src="/raiderio-logo.png" alt="" width={28} height={28} />
+      </a>}
+    </nav>
   </header>;
 }
 

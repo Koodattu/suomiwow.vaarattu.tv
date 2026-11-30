@@ -129,35 +129,9 @@
 }
 @media (prefers-reduced-motion: reduce) { .tabs a, .row, .raidTabs a, .guildName, .guildCell a, .who a, .participants a { transition: none; } }
 
-/* Records podium: Armory renders standing on pedestals, first in the middle and tallest. */
-.podium { overflow-x: clip; display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); justify-content: center; align-items: end; gap: 12px; margin: 4px 0 18px; }
-.podium li { --class-color: #d5cbb5; min-width: 0; }
-.podium a { display: grid; justify-items: center; }
-.figure { position: relative; width: 100%; height: 230px;
-  background: radial-gradient(ellipse at 50% 78%, color-mix(in srgb, var(--class-color) 30%, transparent), transparent 62%); }
-.podium li[data-place="1"] .figure { height: 270px; }
-/* The fitted render stands on the pedestal with a little headroom; it is never clipped. */
-.figureFit { position: absolute; inset: 14px 0 4px; transition: transform .2s; }
-.podium a:hover .figureFit { transform: translateY(-3px); }
-.figure > span:not(.figureFit) { position: absolute; left: 50%; bottom: 16px; width: 72px; height: 72px; transform: translateX(-50%); }
-.pedestal { position: relative; display: grid; justify-items: center; gap: 2px; width: 100%; padding: 16px 10px 12px; border: 1px solid #6c5f43; border-radius: 4px 4px 2px 2px;
-  background: linear-gradient(180deg, #3a3426, #1b1d16 70%); box-shadow: inset 0 1px #ffe4aa33, 0 8px 18px #0008; text-align: center; transition: border-color .15s; }
-.podium li[data-place="1"] .pedestal { padding-top: 22px; padding-bottom: 20px; border-color: #d7b875; background: linear-gradient(180deg, #4d4128, #211f15 70%); }
-.podium a:hover .pedestal { border-color: #ffe4aa; }
-.pedestal .rank { position: absolute; top: -14px; left: 50%; margin-left: -13px; }
-.pedestal strong { max-width: 100%; font-size: 15px; overflow-wrap: anywhere; }
-.pedestal small { max-width: 100%; color: #c0bba9; font-size: 11px; overflow-wrap: anywhere; }
-.pedestal b { color: #f2d498; font: 400 24px/1.15 Georgia, serif; font-variant-numeric: tabular-nums; }
 .searchField { position: relative; display: block; }
 .searchField > svg { position: absolute; top: 11px; left: 10px; color: var(--forever-gold); pointer-events: none; }
 .searchField input { width: 100%; padding-left: 32px; }
 .results[aria-busy] { opacity: .7; transition: opacity .15s; }
-@media (max-width: 640px) {
-  .podium { gap: 6px; }
-  .figure { height: 150px; }
-  .podium li[data-place="1"] .figure { height: 180px; }
-  .pedestal { padding: 14px 4px 8px; }
-  .pedestal b { font-size: 18px; }
-}
-@media (prefers-reduced-motion: reduce) { .figureFit, .pedestal, .results[aria-busy] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .results[aria-busy] { transition: none; } }
 .tabDivider { flex-shrink: 0; align-self: stretch; width: 1px; margin: 4px 4px; background: #5c5039; }

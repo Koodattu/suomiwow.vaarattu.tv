@@ -98,10 +98,14 @@ can leave the same case with neither field set.
 Character pages are one page: the Armory-style gear and render first, then record ranks, raid progress,
 talents, professions, achievements, statistics and the leveling journey in a grid, with a section rail
 that follows the scroll. Older `?tab=` links scroll to the matching section. Renders use the collectible
-cards' alpha fitting, so each figure fills the space from head to feet without cropping. Raider.IO only
-indexes retail realms, so profiles link out to the Blizzard Armory alone. Guild pages add level 60
-counts, class mix, average item level and raid progress. `/forever/characters?board=…` ranks characters, with the
-top three under the current filters on a podium. Its name search keeps each character's global rank and
+cards' alpha fitting, so each figure fills the space from head to feet without cropping. Profiles link to
+the Blizzard Armory and to Raider.IO's Forever site (`forever.raiderio.com/characters/<region>/<ruleset>/<full name>`,
+ruleset lowercased with spaces as dashes); the Raider.IO link is left out while the ruleset is unknown.
+Each equipped item opens its page in Wowhead's Forever database (`wowhead.com/forever/item=<id>`), which
+shows Forever's own version of reused vanilla items. Guild pages add level 60
+counts, class mix, average item level and raid progress. `/forever/characters?board=…` ranks characters. The
+leveling board and every records board show the top three under the current filters in a low strip above
+the table; leveling takes their renders from the records snapshot, so it adds no database query. Its name search keeps each character's global rank and
 does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
 first kills and that raid's recent group kills. Verified 30 November 2026.
 

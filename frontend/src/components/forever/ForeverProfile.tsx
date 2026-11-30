@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useId, type CSSProperties } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
+import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
 import { ForeverDate } from "./ForeverShared";
 import { CharacterRender, RaidIcon } from "./ForeverIcons";
 import { KillTime, RaidOpens, raidStatus, RaidPips } from "./ForeverRaidParts";
@@ -36,20 +36,23 @@ function lineTone(line: string) {
 
 function GearSlot({ item, align }: { item?: ForeverGearItem; align: "left" | "right" }) {
   const t = useTranslations("forever.profile"), tooltip = useId();
-  if (!item) return <li className={styles.slot} data-align={align} data-empty="true">
+  if (!item) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
     <span className={styles.slotIcon} aria-hidden="true" /><span className={styles.slotText}><small>{t("emptySlot")}</small></span>
-  </li>;
+  </span></li>;
   const slotName = SLOT_NAMES[item.inventoryType ?? ""];
   // As in game: binding and uniqueness first, then the slot, then stats and effects.
   const lead = item.lines.findIndex(line => lineTone(line) !== "plain");
   const [head, body] = lead < 0 ? [item.lines, []] : [item.lines.slice(0, lead), item.lines.slice(lead)];
   const line = (text: string, index: number) => <span key={index} data-tone={lineTone(text)}>{text}</span>;
-  return <li className={styles.slot} data-align={align} tabIndex={0} aria-describedby={tooltip} style={{ "--quality": qualityColor(item.quality) } as CSSProperties}>
-    <span className={styles.slotIcon}>{item.icon && <Image src={item.icon} alt="" width={44} height={44} unoptimized />}</span>
-    <span className={styles.slotText}>
-      <strong>{item.name}</strong>
-      <small>{[item.itemLevel != null ? t("itemLevelShort", { level: item.itemLevel }) : null, item.subclass].filter(Boolean).join(" · ")}</small>
-    </span>
+  // The item opens on Wowhead; our tooltip still shows on hover and keyboard focus.
+  return <li className={styles.slot} data-align={align} style={{ "--quality": qualityColor(item.quality) } as CSSProperties}>
+    <a className={styles.slotLink} href={foreverWowheadItemUrl(item.id)} target="_blank" rel="noreferrer" aria-describedby={tooltip}>
+      <span className={styles.slotIcon}>{item.icon && <Image src={item.icon} alt="" width={52} height={52} unoptimized />}</span>
+      <span className={styles.slotText}>
+        <strong>{item.name}</strong>
+        <small>{[item.itemLevel != null ? t("itemLevelShort", { level: item.itemLevel }) : null, item.subclass].filter(Boolean).join(" · ")}</small>
+      </span>
+    </a>
     <span role="tooltip" id={tooltip} className={styles.tooltip}>
       <strong>{item.name}</strong>
       {item.itemLevel != null && <span className={styles.tooltipLevel}>{t("tooltipItemLevel", { level: item.itemLevel })}</span>}

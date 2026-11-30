@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import { FiArrowLeft } from "react-icons/fi";
 import { Suspense, use, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,37 +19,39 @@ import boards from "@/components/forever/boards.module.css";
 
 type Overview = NonNullable<PublicForeverGuildDetail["overview"]>;
 
-function GuildHero({ guild }: { guild: PublicForeverGuildDetail }) {
+/** One compact bar: back, crest, name and facts, key numbers, Armory. */
+function GuildHero({ guild, backId }: { guild: PublicForeverGuildDetail; backId: string }) {
   const t = useTranslations("forever"), locale = useLocale();
   const overview = guild.overview;
   const current = overview?.raids ?? [];
   const stats = [
     { label: t("guilds.members"), value: guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—" },
     { label: t("guilds.level60"), value: overview ? overview.level60.toLocaleString(locale) : "—" },
-    { label: t("guilds.averageItemLevel"), value: overview?.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—",
-      note: overview?.gearedMembers ? t("guilds.geared", { count: overview.gearedMembers }) : null },
+    { label: t("guilds.itemLevelShort"), value: overview?.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—",
+      note: overview?.gearedMembers ? t("guilds.geared", { count: overview.gearedMembers }) : undefined },
     { label: t("guilds.bossesKilled"), value: current.length ? t("raids.bosses", { killed: current.reduce((sum, raid) => sum + raid.killed, 0),
       total: current.reduce((sum, raid) => sum + raid.bossCount, 0) }) : "—" },
   ];
   return <section className={styles.hero} aria-labelledby="forever-guild-name">
-    <div className={styles.heroIdentity}>
-      <GuildBadge crest={guild.crest} faction={guild.faction} size={96} />
-      <div>
-        <h2 id="forever-guild-name">{guild.name}</h2>
-        <p className={styles.heroMeta}>
-          {guild.faction && <Faction name={guild.faction} />}
-          <span>{guild.ruleset || t("statistics.unknown")}</span>
-          {guild.foundedAt && <span>{t("guilds.founded")} <ForeverDate value={guild.foundedAt} compact /></span>}
-          {guild.lastFetchedAt && <span>{t("checked")} <ForeverUpdated value={guild.lastFetchedAt} /></span>}
-        </p>
-      </div>
-      <div className={styles.heroActions}>
-        <a className={world.button} href={guild.armoryUrl} target="_blank" rel="noreferrer">{t("openArmory")}</a>
-      </div>
+    <Suspense fallback={<Link className={styles.back} href="/forever/guilds" aria-label={t("guilds.back")}><FiArrowLeft aria-hidden="true" /></Link>}>
+      <GuildDirectoryBackLink id={backId} className={styles.back} />
+    </Suspense>
+    <GuildBadge crest={guild.crest} faction={guild.faction} size={64} />
+    <div className={styles.heroName}>
+      <h2 id="forever-guild-name">{guild.name}</h2>
+      <p className={styles.heroMeta}>
+        {guild.faction && <Faction name={guild.faction} />}
+        <span>{guild.ruleset || t("statistics.unknown")}</span>
+        {guild.foundedAt && <span>{t("guilds.founded")} <ForeverDate value={guild.foundedAt} compact /></span>}
+        {guild.lastFetchedAt && <span>{t("checked")} <ForeverUpdated value={guild.lastFetchedAt} /></span>}
+      </p>
     </div>
-    <dl className={styles.heroStats}>{stats.map(stat => <div key={stat.label}>
-      <dt>{stat.label}</dt><dd>{stat.value}</dd>{stat.note && <small>{stat.note}</small>}
+    <dl className={styles.heroStats}>{stats.map(stat => <div key={stat.label} title={stat.note}>
+      <dt>{stat.label}</dt><dd>{stat.value}</dd>
     </div>)}</dl>
+    <a className={styles.heroLink} href={guild.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
+      <Image src="/wow_logo.png" alt="" width={28} height={28} />
+    </a>
   </section>;
 }
 
@@ -55,15 +59,17 @@ function RaidPanel({ raids }: { raids: Overview["raids"] }) {
   const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
   return <section className={styles.panel} aria-labelledby="forever-guild-raids">
     <h3 id="forever-guild-raids">{t("guilds.raidProgress")}<Link href="/forever/raids">{t("guilds.allRaids")}</Link></h3>
-    {raids.length ? <ul className={styles.raidList}>{raids.map(raid => <li key={raid.key} data-cleared={raid.clearedAt ? true : undefined}>
-      <RaidIcon icon={raid.icon} size={40} />
-      <div className={styles.raidName}>
-        <Link href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>{raid.instance}</Link>
-        <small>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={false} compact /></>
-          : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
-          : raid.size ? t("raids.players", { count: raid.size }) : null}</small>
-      </div>
-      <RaidPips killed={raid.bosses.map(boss => !!boss.kill)} total={raid.bossCount} />
+    {raids.length ? <ul className={styles.rowLinks}>{raids.map(raid => <li key={raid.key} data-cleared={raid.clearedAt ? true : undefined}>
+      <Link className={styles.raidRow} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
+        <RaidIcon icon={raid.icon} size={40} />
+        <span className={styles.raidName}>
+          <strong>{raid.instance}</strong>
+          <small>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={false} compact /></>
+            : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
+            : raid.size ? t("raids.players", { count: raid.size }) : null}</small>
+        </span>
+        <RaidPips killed={raid.bosses.map(boss => !!boss.kill)} total={raid.bossCount} />
+      </Link>
     </li>)}</ul> : <p className={styles.quiet}>{t("guilds.noRaids")}</p>}
   </section>;
 }
@@ -86,14 +92,16 @@ function GearPanel({ overview, slug }: { overview: Overview; slug: string }) {
   const t = useTranslations("forever"), locale = useLocale();
   return <section className={styles.panel} aria-labelledby="forever-guild-gear">
     <h3 id="forever-guild-gear">{t("guilds.topGeared")}<Link href={`/forever/characters?board=itemLevel&guild=${encodeURIComponent(slug)}`}>{t("guilds.allRecords")}</Link></h3>
-    {overview.topGeared.length ? <ol className={styles.topGeared}>{overview.topGeared.map((row, index) => <li key={row.id}>
-      <span className={boards.rank} data-medal={index < 3 ? index + 1 : undefined}>{index + 1}</span>
-      <Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />
-      <span className={styles.memberText}>
-        <Link href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })} style={{ color: classColor(row.className ?? undefined) }}>{row.name}</Link>
-        <small><SpecIcon spec={row.spec} size={14} />{[row.spec?.name, row.className].filter(Boolean).join(" ")}</small>
-      </span>
-      <b>{row.values.itemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 })}</b>
+    {overview.topGeared.length ? <ol className={styles.rowLinks}>{overview.topGeared.map((row, index) => <li key={row.id}>
+      <Link className={styles.gearRow} href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })}>
+        <span className={boards.rank} data-medal={index < 3 ? index + 1 : undefined}>{index + 1}</span>
+        <Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />
+        <span className={styles.memberText}>
+          <strong style={{ color: classColor(row.className ?? undefined) }}>{row.name}</strong>
+          <small><SpecIcon spec={row.spec} size={14} />{[row.spec?.name, row.className].filter(Boolean).join(" ")}</small>
+        </span>
+        <b>{row.values.itemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 })}</b>
+      </Link>
     </li>)}</ol> : <p className={styles.quiet}>{t("guilds.noGear")}</p>}
   </section>;
 }
@@ -164,21 +172,22 @@ export default function ForeverGuildPage({ params }: { params: Promise<{ id: str
   }, [guild, id, router, client]);
   return <div className={world.world}><div className={world.shell}>
     <GuildHeader />
-    <Suspense fallback={<Link className={world.backToBoard} href="/forever/guilds">← {t("guilds.back")}</Link>}><GuildDirectoryBackLink id={guild ? (guild.region === "eu" ? guild.slug : guild._id) : id} /></Suspense>
-    {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button></div>}
+    {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button>
+      <Link className={world.backToBoard} href="/forever/guilds">{t("guilds.back")}</Link></div>}
     {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
     {guild && <>
-      <GuildHero guild={guild} />
+      <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} />
       {guild.overview && <div className={styles.dashboard}>
         <RaidPanel raids={guild.overview.raids} />
         <ClassPanel overview={guild.overview} />
         <GearPanel overview={guild.overview} slug={guild.slug} />
       </div>}
-      {guild.overview && guild.overview.recentKills.length > 0 && <section className={styles.panel} aria-labelledby="forever-guild-kills">
+      <Roster guild={guild} />
+      {/* Kills follow the roster so the table comes first. */}
+      {guild.overview && guild.overview.recentKills.length > 0 && <section className={`${styles.panel} ${styles.kills}`} aria-labelledby="forever-guild-kills">
         <h3 id="forever-guild-kills">{t("guilds.recentKills")}</h3>
         <KillFeed kills={guild.overview.recentKills} />
       </section>}
-      <Roster guild={guild} />
     </>}
   </div></div>;
 }

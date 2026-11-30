@@ -62,7 +62,8 @@
       "rankOf": "Out of {total, number}",
       "noRanks": "Ranks appear after the next profile check.",
       "elsewhere": "Other profiles",
-      "openArmory": "Open in Blizzard Armory"
+      "openArmory": "Open in Blizzard Armory",
+      "openRaiderIo": "Open on Raider.IO"
     },
     "raids": {
       "bossCount": "{count, plural, one {# boss} other {# bosses}}",

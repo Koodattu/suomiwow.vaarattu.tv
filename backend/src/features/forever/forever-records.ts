@@ -127,6 +127,19 @@ export async function foreverRecords(query: { board?: unknown; className?: unkno
   };
 }
 
+// Render URLs by character, for podiums on other boards; indexed once per snapshot.
+const renderIndexes = new WeakMap<ForeverRecordRow[], Map<string, string>>();
+/** Full-body render URLs of level 40+ characters, from the records snapshot. */
+export async function foreverRenderUrls(): Promise<Map<string, string>> {
+  const { rows } = await foreverRecordsCache.get();
+  let index = renderIndexes.get(rows);
+  if (!index) {
+    index = new Map(rows.flatMap(row => row.renderUrl ? [[row.id, row.renderUrl] as const] : []));
+    renderIndexes.set(rows, index);
+  }
+  return index;
+}
+
 /** A character's rank on every board it appears on, from the same snapshot as the records page. */
 export async function foreverCharacterRanks(id: string) {
   const { rows } = await foreverRecordsCache.get();

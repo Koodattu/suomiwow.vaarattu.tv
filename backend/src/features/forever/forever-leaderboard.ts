@@ -5,6 +5,7 @@ import { foreverVisibility } from "./forever-visibility";
 import { ForeverError } from "./forever-errors";
 import { compareForeverLevels } from "./forever-level60";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "./forever-leaderboard.models";
+import { foreverRenderUrls } from "./forever-records";
 
 export const FOREVER_PUBLIC_FIELDS = "region slug name level className race faction ruleset avatarUrl guild lastFetchedAt lastAttemptAt nextFetchAt sourceUpdatedAt lastLevelAt estimatedLevel60At errorCode twitchChannel twitchIsLive twitchCheckedAt";
 const FRESH_MS = 30_000;
@@ -96,18 +97,24 @@ function parseQuery(query: Query) {
 const namedCounts = (counts: Map<string | null, number>) => [...counts].map(([name, count]) => ({ name, count }))
   .sort((a, b) => b.count - a.count || (a.name || "").localeCompare(b.name || "", "en"));
 
+const PODIUM = 3;
+
 export async function leaderboard(query: Query = {}) {
   const { page, filters, search, twitchOnly } = parseQuery(query);
   const { data, worker } = await snapshot();
-  const characters = data.characters.filter(character => {
+  const matchesFilters = (character: (typeof data.characters)[number]) => {
     if (twitchOnly && !character.twitchChannel) return false;
-    if (search && !character.name?.toLowerCase().includes(search) && !character.guild?.name?.toLowerCase().includes(search)) return false;
     return fields.every(field => {
       if (!filters[field]) return true;
       const value = field === "guild" ? character.guild?.name : character[field];
       return field === "race" && filters[field] === "Skyborne" ? !!value && skyborneRaces.includes(value) : value === filters[field];
     });
-  });
+  };
+  const filtered = data.characters.filter(matchesFilters);
+  const characters = search ? filtered.filter(character => character.name?.toLowerCase().includes(search) || character.guild?.name?.toLowerCase().includes(search)) : filtered;
+  // The podium follows the filters but not the name search, as on the records boards.
+  const renders = await foreverRenderUrls();
+  const podium = filtered.slice(0, PODIUM).map(character => ({ ...character, renderUrl: renders.get(String(character._id)) ?? null }));
   const factions = new Map<string | null, number>(), rulesets = new Map<string | null, number>();
   const combinations = new Map<string, { faction: string | null; ruleset: string | null; count: number }>();
   let levels = 0, atMaxLevel = 0;
@@ -123,7 +130,7 @@ export async function leaderboard(query: Query = {}) {
   }
   return {
     generatedAt: data.generatedAt,
-    characters: characters.slice((page - 1) * 50, page * 50), total: characters.length, totalRanked: data.characters.length,
+    characters: characters.slice((page - 1) * 50, page * 50), total: characters.length, totalRanked: data.characters.length, podium,
     statistics: {
       factions: namedCounts(factions), rulesets: namedCounts(rulesets),
       combinations: [...combinations.values()].sort((a, b) => b.count - a.count || (a.faction || "").localeCompare(b.faction || "", "en") || (a.ruleset || "").localeCompare(b.ruleset || "", "en")),
