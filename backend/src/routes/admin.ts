@@ -6,6 +6,7 @@ import { requireAdmin } from "../middleware/admin.middleware";
 import { CURRENT_RAID_IDS, RECENT_RAID_DATE_REFRESH_IDS, TRACKED_RAIDS } from "../config/guilds";
 import User from "../models/User";
 import Guild from "../models/Guild";
+import BossPullHistory from "../models/BossPullHistory";
 import Report from "../models/Report";
 import Fight from "../models/Fight";
 import Event from "../models/Event";
@@ -1928,6 +1929,7 @@ router.delete("/guilds/:guildId", async (req: Request, res: Response) => {
       TierList.updateMany({}, { $pull: { overall: { guildId: guild._id } } }),
       // Remove guild from tier list raid arrays
       TierList.updateMany({}, { $pull: { "raids.$[].guilds": { guildId: guild._id } } }),
+      BossPullHistory.deleteMany({ guildId: guild._id }),
     ]);
 
     // Delete the guild itself

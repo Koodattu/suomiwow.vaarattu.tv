@@ -93,7 +93,8 @@ export class SharedSnapshotCacheService {
         // cleanup or an invalidation removed the version we originally read.
         const renewed = previous !== undefined && data === previous &&
           await this.storage.cache.updateOne({ key, cachedAt: new Date(previousCachedAt) }, { $set: dates });
-        if (!renewed || !renewed.matchedCount) await this.storage.cache.findOneAndUpdate({ key }, {
+        // updateOne, because findOneAndUpdate would send the whole replaced snapshot back.
+        if (!renewed || !renewed.matchedCount) await this.storage.cache.updateOne({ key }, {
           $set: { ...dates, data, ttlMs: ttl, endpoint: key.split(":").slice(0, 2).join(":") },
         }, { upsert: true });
         logger.info(`[${this.logLabel}] Published ${key} in ${Date.now() - startedAt}ms`);

@@ -1,4 +1,5 @@
-import Guild, { IPullHistoryEntry, IRaidProgress } from "../models/Guild";
+import Guild, { IRaidProgress } from "../models/Guild";
+import BossPullHistory, { IStoredPull } from "../models/BossPullHistory";
 import type { PipelineStage, Types } from "mongoose";
 import { resolveFightProgress } from "../utils/fight-progress";
 
@@ -14,7 +15,7 @@ export interface BossPredictionSample {
   pullHistory?: BossPredictionPull[];
 }
 
-export type BossPredictionPull = Pick<IPullHistoryEntry, "pullNumber" | "fightPercentage" | "bossPercentage" | "isKill">;
+export type BossPredictionPull = Pick<IStoredPull, "pullNumber" | "fightPercentage" | "bossPercentage" | "isKill">;
 
 export interface BossPredictionTarget {
   pullCount: number;
@@ -92,7 +93,9 @@ interface AggregatedBossPredictionSample extends BossPredictionSample {
   guildId: Types.ObjectId;
 }
 
-interface AggregatedGuildBossTarget extends AggregatedBossPredictionSample {
+type GuildBossRow = Omit<AggregatedBossPredictionSample, "phaseCounts" | "pullHistory">;
+
+interface AggregatedGuildBossTarget extends GuildBossRow {
   guildName: string;
   raidName: string;
   bossName: string;
@@ -268,26 +271,7 @@ class BossKillPredictionService {
           raidId: "$progress.raidId",
           difficulty: "$progress.difficulty",
           bossId: "$progress.bosses.bossId",
-          latestPullAt: {
-            $reduce: {
-              input: { $ifNull: ["$progress.bosses.pullHistory", []] },
-              initialValue: null,
-              in: {
-                $cond: [
-                  {
-                    $and: [
-                      { $eq: [{ $type: "$$this.timestamp" }, "date"] },
-                      {
-                        $or: [{ $eq: ["$$value", null] }, { $gt: ["$$this.timestamp", "$$value"] }],
-                      },
-                    ],
-                  },
-                  "$$this.timestamp",
-                  "$$value",
-                ],
-              },
-            },
-          },
+          latestPullAt: "$progress.bosses.lastPullAt",
         },
       },
       { $match: { latestPullAt: { $type: "date" } } },
@@ -341,13 +325,15 @@ class BossKillPredictionService {
       },
     });
     const targetGuildId = String(target.guildId);
-    const peers = samples.filter((sample) => String(sample.guildId) !== targetGuildId);
+    const targetSample = samples.find((sample) => String(sample.guildId) === targetGuildId);
+    const phaseCounts = targetSample?.phaseCounts ?? [];
+    const peers = samples.filter((sample) => sample !== targetSample);
     const prediction = estimateBossKillPull(
       {
         pullCount: target.pullCount,
         bestPercent: target.bestPercent,
-        phaseCounts: target.phaseCounts,
-        pullHistory: target.pullHistory,
+        phaseCounts,
+        pullHistory: targetSample?.pullHistory,
       },
       peers,
     );
@@ -374,7 +360,7 @@ class BossKillPredictionService {
       facts: {
         currentPulls: target.pullCount,
         bestPercent: target.bestPercent,
-        phaseCounts: target.phaseCounts,
+        phaseCounts,
         killedGuilds: prediction.killedGuilds,
         progressingGuilds: prediction.progressingGuilds,
         medianKillPull: prediction.medianKillPull,
@@ -412,7 +398,7 @@ class BossKillPredictionService {
       { $match: { "progress.raidId": raidId, "progress.difficulty": difficulty } },
       { $unwind: "$progress.bosses" },
       { $match: { "progress.bosses.bossId": bossId } },
-      ...this.getBossSampleProjectionStages({
+      this.getBossSampleProjection({
         guildName: "$name",
         raidName: "$progress.raidName",
         bossName: "$progress.bosses.bossName",
@@ -427,7 +413,7 @@ class BossKillPredictionService {
   private async getSamples(query: BossPredictionQuery): Promise<AggregatedBossPredictionSample[]> {
     const { targetGuildId, raidId, difficulty, bossId } = query;
 
-    return Guild.aggregate<AggregatedBossPredictionSample>([
+    const rows = await Guild.aggregate<GuildBossRow>([
       {
         $match: {
           $or: [{ _id: targetGuildId }, { excludedRaidIds: { $ne: raidId } }],
@@ -444,74 +430,45 @@ class BossKillPredictionService {
       { $match: { "progress.raidId": raidId, "progress.difficulty": difficulty } },
       { $unwind: "$progress.bosses" },
       { $match: { "progress.bosses.bossId": bossId, "progress.bosses.pullCount": { $gt: 0 } } },
-      ...this.getBossSampleProjectionStages(),
+      this.getBossSampleProjection(),
     ], { maxTimeMS: PREDICTION_QUERY_TIMEOUT_MS });
+    return this.withPullHistory(rows, raidId, difficulty, bossId);
   }
 
-  private getBossSampleProjectionStages(extraFields: Record<string, string> = {}): PipelineStage[] {
-    return [
-      {
-        $set: {
-          predictionPhaseNames: {
-            $setUnion: [
-              {
-                $filter: {
-                  input: {
-                    $map: {
-                      input: { $ifNull: ["$progress.bosses.pullHistory", []] },
-                      as: "pull",
-                      in: { $ifNull: ["$$pull.phase", ""] },
-                    },
-                  },
-                  as: "phase",
-                  cond: { $ne: ["$$phase", ""] },
-                },
-              },
-              [],
-            ],
-          },
-        },
+  private getBossSampleProjection(extraFields: Record<string, string> = {}): PipelineStage.Project {
+    return {
+      $project: {
+        _id: 0,
+        guildId: "$_id",
+        kills: "$progress.bosses.kills",
+        pullCount: "$progress.bosses.pullCount",
+        ...extraFields,
       },
-      {
-        $project: {
-          _id: 0,
-          guildId: "$_id",
-          kills: "$progress.bosses.kills",
-          pullCount: "$progress.bosses.pullCount",
-          pullHistory: {
-            $map: {
-              input: { $ifNull: ["$progress.bosses.pullHistory", []] },
-              as: "pull",
-              in: {
-                pullNumber: "$$pull.pullNumber",
-                fightPercentage: "$$pull.fightPercentage",
-                bossPercentage: "$$pull.bossPercentage",
-                isKill: "$$pull.isKill",
-              },
-            },
-          },
-          phaseCounts: {
-            $map: {
-              input: "$predictionPhaseNames",
-              as: "phase",
-              in: {
-                phase: "$$phase",
-                count: {
-                  $size: {
-                    $filter: {
-                      input: { $ifNull: ["$progress.bosses.pullHistory", []] },
-                      as: "pull",
-                      cond: { $eq: ["$$pull.phase", "$$phase"] },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          ...extraFields,
-        },
-      },
-    ];
+    };
+  }
+
+  private async withPullHistory<T extends GuildBossRow>(
+    rows: T[],
+    raidId: number,
+    difficulty: IRaidProgress["difficulty"],
+    bossId: number,
+  ): Promise<Array<T & Pick<BossPredictionSample, "phaseCounts" | "pullHistory">>> {
+    if (rows.length === 0) return [];
+    const histories = await BossPullHistory.find({ raidId, difficulty, bossId, guildId: { $in: rows.map((row) => row.guildId) } })
+      .select("-_id guildId pulls.pullNumber pulls.fightPercentage pulls.bossPercentage pulls.isKill pulls.phase")
+      .maxTimeMS(PREDICTION_QUERY_TIMEOUT_MS)
+      .lean();
+    const pullsByGuild = new Map(histories.map((history) => [String(history.guildId), history.pulls]));
+    return rows.map((row) => {
+      const pulls = pullsByGuild.get(String(row.guildId)) ?? [];
+      const phaseCounts = new Map<string, number>();
+      for (const pull of pulls) if (pull.phase) phaseCounts.set(pull.phase, (phaseCounts.get(pull.phase) ?? 0) + 1);
+      return {
+        ...row,
+        pullHistory: pulls.map(({ pullNumber, fightPercentage, bossPercentage, isKill }) => ({ pullNumber, fightPercentage, bossPercentage, isKill })),
+        phaseCounts: [...phaseCounts].map(([phase, count]) => ({ phase, count })),
+      };
+    });
   }
 }
 

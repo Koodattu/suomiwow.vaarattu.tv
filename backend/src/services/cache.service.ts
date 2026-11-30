@@ -590,7 +590,8 @@ class CacheService {
         return;
       }
 
-      await Cache.findOneAndUpdate(
+      // updateOne, because findOneAndUpdate would send the whole stored entry back.
+      await Cache.updateOne(
         { key },
         {
           key,
@@ -601,7 +602,7 @@ class CacheService {
           ttlMs: ttl,
           endpoint,
         },
-        { upsert: true, returnDocument: "after" },
+        { upsert: true },
       );
 
       logger.debug(`[L2 Cache] Set for key: ${key} (fresh: ${Math.round(ttl / 1000)}s, stale: ${Math.round((ttl + this.getStaleExtensionMs(key, ttl)) / 1000)}s)`);

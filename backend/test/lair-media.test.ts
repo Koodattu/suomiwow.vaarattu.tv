@@ -19,7 +19,7 @@ async function dependencies() {
 
 test("guild detail includes main and lair kill/best-pull videos without changing progression", async t => {
   const { guild, Guild, Fight, Vod } = await dependencies();
-  const boss = (id: number) => ({ bossId: id, kills: 1, firstKillReportCode: "report", firstKillFightId: id, pullHistory: [1] });
+  const boss = (id: number) => ({ bossId: id, kills: 1, firstKillReportCode: "report", firstKillFightId: id, pullHistorySignature: "internal" });
   const main = { raidId: 53, difficulty: "mythic", bossesDefeated: 8, totalBosses: 8, bosses: [boss(3492)] };
   const lairs = [
     { raidId: 53, difficulty: "mythic", lairEncounterId: 3379, bosses: [boss(3379)] },
@@ -40,7 +40,7 @@ test("guild detail includes main and lair kill/best-pull videos without changing
   assert.equal(result.progress[0].totalBosses, 8);
   for (const progress of [...result.progress, ...result.lairProgress]) {
     assert.equal(progress.bosses[0].bestVodLinks.length, 1);
-    assert.equal(progress.bosses[0].pullHistory, undefined);
+    assert.equal(progress.bosses[0].pullHistorySignature, undefined);
   }
 });
 

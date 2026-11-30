@@ -14,8 +14,11 @@ const SPACING_MS = 500;
 const IDLE_MS = 5_000;
 const LEASE_MS = 90_000;
 const COVERAGE_SWEEP_MS = 30_000;
-export async function initializeForever() {
-  await Promise.all([ForeverCharacter.init(), ForeverGuild.init(), ForeverRequestLimit.init(), ForeverWorker.init(), ForeverCharacterDetail.init(), ForeverItem.init()]);
+/** One process (the worker) also drops indexes the schemas no longer define, so they cannot steer query plans.
+ * Two processes dropping the same index at once would make one of them fail. */
+export async function initializeForever({ syncIndexes = false } = {}) {
+  await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem]
+    .map(model => syncIndexes ? model.syncIndexes() : model.init()));
   for (const id of ["armory", "twitch", "level60", "namegame", "blizzard"]) {
     try { await ForeverWorker.updateOne({ _id: id }, { $setOnInsert: { nextRequestAt: new Date() } }, { upsert: true }); }
     catch (error) { if ((error as { code?: number }).code !== 11000) throw error; }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Types } from "mongoose";
 import Guild from "../src/models/Guild";
+import BossPullHistory from "../src/models/BossPullHistory";
 import bossKillPredictionService, {
   BossPredictionPhaseCount,
   BossPredictionSample,
@@ -86,6 +87,9 @@ test("reproduces the Twin Fangs inflation regression without letting one unfinis
   assert.equal(result.matchedGuilds, 0);
   assert.ok(estimateBossKillPull({ ...current, bestPercent: 40 }, killed)!.estimatedKillPull > result.estimatedKillPull);
 });
+
+const mockStoredHistories = (t: { mock: { method: Function } }, histories: Array<{ guildId: Types.ObjectId; pulls?: unknown[] }>) =>
+  t.mock.method(BossPullHistory, "find", () => ({ select: () => ({ maxTimeMS: () => ({ lean: async () => histories }) }) }));
 
 const historyPeer = (killPull: number): BossPredictionSample => ({
   ...peer(killPull, 1),
@@ -211,8 +215,9 @@ test("both API and chat predictions use the target and peer pull histories", asy
   let queries = 0;
   t.mock.method(Guild, "aggregate", () => {
     queries += 1;
-    return queries === 1 ? { collation: async () => [samples[0]] } : Promise.resolve(samples);
+    return queries === 1 ? { collation: async () => [samples[0]] } : Promise.resolve(samples.map(({ pullHistory, ...row }) => row));
   });
+  mockStoredHistories(t, samples.map((sample) => ({ guildId: sample.guildId, pulls: sample.pullHistory })));
   const response = await bossKillPredictionService.predictForGuildBoss("Realm", "Test Guild", 53, 3421, "mythic");
   assert.ok(response.available);
   assert.equal(response.estimate.killPull, 49);
@@ -227,9 +232,11 @@ test("both API and chat predictions use the target and peer pull histories", asy
   assert.equal(chat?.usedRecentConsistency, true);
 });
 
-test("returns the exact-boss prediction facts from aggregated counts", async () => {
+test("returns the exact-boss prediction facts from aggregated counts", async (t) => {
   const originalAggregate = Guild.aggregate;
   const targetGuildId = new Types.ObjectId();
+  const phases = [...Array(30).fill("P1"), ...Array(20).fill("P2")];
+  mockStoredHistories(t, [{ guildId: targetGuildId, pulls: phases.map((phase, index) => ({ pullNumber: index + 1, fightPercentage: 50, isKill: false, phase })) }]);
   const capturedPipelines: unknown[][] = [];
   let aggregateCalls = 0;
 
@@ -248,21 +255,17 @@ test("returns the exact-boss prediction facts from aggregated counts", async () 
             kills: 0,
             pullCount: 50,
             bestPercent: 25,
-            phaseCounts: [
-              { phase: "P1", count: 30 },
-              { phase: "P2", count: 20 },
-            ],
           },
         ],
       };
     }
 
     return Promise.resolve([
-      { guildId: targetGuildId, kills: 0, pullCount: 50, phaseCounts: [] },
-      { guildId: new Types.ObjectId(), kills: 1, pullCount: 70, phaseCounts: [] },
-      { guildId: new Types.ObjectId(), kills: 1, pullCount: 80, phaseCounts: [] },
-      { guildId: new Types.ObjectId(), kills: 1, pullCount: 90, phaseCounts: [] },
-      { guildId: new Types.ObjectId(), kills: 0, pullCount: 60, phaseCounts: [] },
+      { guildId: targetGuildId, kills: 0, pullCount: 50 },
+      { guildId: new Types.ObjectId(), kills: 1, pullCount: 70 },
+      { guildId: new Types.ObjectId(), kills: 1, pullCount: 80 },
+      { guildId: new Types.ObjectId(), kills: 1, pullCount: 90 },
+      { guildId: new Types.ObjectId(), kills: 0, pullCount: 60 },
     ]);
   }) as unknown as typeof Guild.aggregate;
 
@@ -307,7 +310,6 @@ test("does not query peers when the exact boss has no active pulls", async () =>
           kills: 0,
           pullCount: 0,
           bestPercent: 100,
-          phaseCounts: [],
         },
       ],
     };

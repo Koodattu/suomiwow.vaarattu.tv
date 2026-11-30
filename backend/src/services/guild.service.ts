@@ -47,6 +47,8 @@ import guildLogSourceService, { getGuildLogSourceSnapshot } from "./guild-log-so
 import { yieldToEventLoop } from "../utils/yield";
 import { groupPulls, PULL_IDENTITY_PROJECTION } from "../utils/fight-deduplication";
 import { getBestPullBossHealth, resolveFightProgress } from "../utils/fight-progress";
+import { BossPullHistoryWrite, deleteBossPullHistories, findBossPullHistory, latestPullAt, pullHistorySignature, syncBossPullHistories, toStoredPull } from "./boss-pull-history.service";
+import type { IStoredPull } from "../models/BossPullHistory";
 
 const CASE_INSENSITIVE_COLLATION = { locale: "en", strength: 2 } as const;
 
@@ -2141,9 +2143,8 @@ class GuildService {
       }
     }
     // Exclude guilds that have this raid in their excludedRaidIds
-    // Ranking never reads pull history, which is nearly all of a guild document's size.
     const guilds = previewGuilds?.filter(g => !g.excludedRaidIds?.includes(raidId))
-      ?? await Guild.find({ excludedRaidIds: { $ne: raidId } }).select("-progress.bosses.pullHistory").lean<IGuild[]>();
+      ?? await Guild.find({ excludedRaidIds: { $ne: raidId } }).lean<IGuild[]>();
 
     if (guilds.length === 0) {
       logger.info("No guilds found, skipping ranking calculation");
@@ -4188,6 +4189,7 @@ class GuildService {
         guildLog.info(
           `Clearing stale ${difficulty} progress for ${raidData.name} (had ${existingProgress.bossesDefeated} defeated, ${existingProgress.bosses.length} bosses tracked)`,
         );
+        await ingestionLeases.write(async () => deleteBossPullHistories({ guildId: guild._id as mongoose.Types.ObjectId, raidId: raidData.id, difficulty }, [...validBossIds]));
         existingProgress.bosses = [];
         existingProgress.bossesDefeated = 0;
         existingProgress.totalBosses = raidData.bosses.length;
@@ -4263,6 +4265,7 @@ class GuildService {
           (existingProgress.totalRaidTimeSpent ?? 0) > 0)
       ) {
         guildLog.info(`Clearing stale ${difficulty} progress for ${raidData.name} after date filtering`);
+        await ingestionLeases.write(async () => deleteBossPullHistories({ guildId: guild._id as mongoose.Types.ObjectId, raidId: raidData.id, difficulty }, [...validBossIds]));
         existingProgress.bosses = [];
         existingProgress.bossesDefeated = 0;
         existingProgress.totalBosses = raidData.bosses.length;
@@ -4301,19 +4304,8 @@ class GuildService {
         };
         bestPullReportCode?: string;
         bestPullFightId?: number;
-        pullHistory: Array<{
-          pullNumber: number;
-          fightPercentage: number;
-          phase?: string;
-          isKill: boolean;
-          reportCode?: string;
-          fightId?: number;
-          url?: string;
-          timestamp?: Date;
-          duration?: number;
-          bossPercentage?: number;
-          progressDisplay?: string;
-        }>;
+        bestPullBossHealth?: number;
+        pullHistory: IStoredPull[];
       }
     >();
 
@@ -4438,19 +4430,18 @@ class GuildService {
           }
         }
 
-        bossData.pullHistory.push({
+        bossData.pullHistory.push(toStoredPull({
           pullNumber: bossData.pulls,
           fightPercentage: isKill ? 0 : fightPercent,
           phase: phaseShort,
           isKill: isKill,
           reportCode: fight.reportCode,
           fightId: fight.fightId,
-          url: this.getKillLogUrl(fight.reportCode, fight.fightId),
           timestamp: fight.timestamp,
           duration: Math.round(duration),
           bossPercentage: bossPercent,
           progressDisplay: fight.progressDisplay,
-        });
+        }));
 
         const vodCandidates = vodCandidateFightsByBoss.get(encounterId) || [];
         vodCandidates.push(fight);
@@ -4485,6 +4476,7 @@ class GuildService {
           // Store the report code and fight ID for the best pull
           bossData.bestPullReportCode = fight.reportCode;
           bossData.bestPullFightId = fight.fightId;
+          bossData.bestPullBossHealth = bossPercent;
 
           // Store best pull phase info
           if (fight.lastPhaseId && fight.lastPhaseName) {
@@ -4560,6 +4552,7 @@ class GuildService {
     }
 
     // Process each boss from our calculated data
+    const historyWrites: BossPullHistoryWrite[] = [];
     for (const [encounterId, bossInfo] of bossDataMap.entries()) {
       // Double-check this boss belongs to the raid (should always be true due to earlier filtering)
       if (!validBossIds.has(encounterId)) {
@@ -4568,6 +4561,10 @@ class GuildService {
       }
 
       let bossProgress = raidProgress.bosses.find((b) => b.bossId === encounterId);
+      const pullSignature = pullHistorySignature(bossInfo.pullHistory);
+      if (pullSignature !== bossProgress?.pullHistorySignature) {
+        historyWrites.push({ bossId: encounterId, pulls: bossInfo.pullHistory, signature: pullSignature });
+      }
 
       const bossData: IBossProgress = {
         bossId: encounterId,
@@ -4583,9 +4580,12 @@ class GuildService {
         bestPullPhase: bossInfo.kills > 0 ? undefined : bossInfo.bestPullPhase,
         bestPullReportCode: bossInfo.kills > 0 ? undefined : bossInfo.bestPullReportCode,
         bestPullFightId: bossInfo.kills > 0 ? undefined : bossInfo.bestPullFightId,
-        pullHistory: bossInfo.pullHistory,
+        bestPullBossHealth: bossInfo.kills > 0 ? undefined : bossInfo.bestPullBossHealth,
+        lastPullAt: latestPullAt(bossInfo.pullHistory),
+        pullHistorySignature: pullSignature,
         lastUpdated: new Date(),
       };
+      const firstPullAt = bossInfo.pullHistory[0]?.timestamp;
 
       if (!lairEncounterId && bossData.kills > 0) {
         await this.reconcileKillEvent(guild, raidProgress, bossData);
@@ -4594,7 +4594,7 @@ class GuildService {
       if (bossProgress) {
         // Check if we should create events
         if (createEvents) {
-          await this.checkAndCreateEvents(guild, raidProgress, bossProgress, bossData);
+          await this.checkAndCreateEvents(guild, raidProgress, bossProgress, bossData, firstPullAt);
         }
 
         // Update existing boss progress
@@ -4603,7 +4603,7 @@ class GuildService {
         // New boss progress
         guildLog.info(`Adding new boss to ${difficulty} progress: ${bossData.bossName} (${bossData.kills} kills, ${bossData.pullCount} pulls)`);
         if (createEvents) {
-          await this.checkAndCreateEvents(guild, raidProgress, this.createUnstartedBossProgress(bossData), bossData);
+          await this.checkAndCreateEvents(guild, raidProgress, this.createUnstartedBossProgress(bossData), bossData, firstPullAt);
         }
         raidProgress.bosses.push(bossData);
       }
@@ -4618,7 +4618,8 @@ class GuildService {
         boss.bestPercent = 100;
         boss.pullCount = 0;
         boss.timeSpent = 0;
-        boss.pullHistory = [];
+        boss.lastPullAt = undefined;
+        boss.pullHistorySignature = undefined;
         boss.firstKillTime = undefined;
         boss.firstKillReportCode = undefined;
         boss.firstKillFightId = undefined;
@@ -4626,9 +4627,13 @@ class GuildService {
         boss.bestPullPhase = undefined;
         boss.bestPullReportCode = undefined;
         boss.bestPullFightId = undefined;
+        boss.bestPullBossHealth = undefined;
         boss.lastUpdated = new Date();
       }
     }
+
+    const historyScope = { guildId: guild._id as mongoose.Types.ObjectId, raidId: raidData.id, difficulty };
+    await ingestionLeases.write(async () => syncBossPullHistories(historyScope, [...validBossIds], [...bossDataMap.keys()], historyWrites));
 
     // Recalculate totals from only the valid bosses that belong to this raid
     let totalTime = 0;
@@ -4789,12 +4794,11 @@ class GuildService {
       bestPercent: 100,
       pullCount: 0,
       timeSpent: 0,
-      pullHistory: [],
       lastUpdated: boss.lastUpdated,
     };
   }
 
-  private async getBestPullEventTimestamp(boss: IBossProgress): Promise<Date> {
+  private async getBestPullEventTimestamp(boss: IBossProgress, firstPullAt?: Date): Promise<Date> {
     if (boss.bestPullReportCode && boss.bestPullFightId) {
       const bestPullFight = await Fight.findOne({ reportCode: boss.bestPullReportCode, fightId: boss.bestPullFightId }, { timestamp: 1 });
       if (bestPullFight?.timestamp) {
@@ -4802,12 +4806,7 @@ class GuildService {
       }
     }
 
-    const firstPullTimestamp = boss.pullHistory?.[0]?.timestamp;
-    if (firstPullTimestamp) {
-      return firstPullTimestamp instanceof Date ? firstPullTimestamp : new Date(firstPullTimestamp);
-    }
-
-    return new Date();
+    return firstPullAt ?? new Date();
   }
 
   private async reconcileKillEvent(guild: IGuild, raid: IRaidProgress, boss: IBossProgress): Promise<void> {
@@ -4824,7 +4823,7 @@ class GuildService {
     if (result.modifiedCount) await cacheService.invalidateEventCaches();
   }
 
-  private async checkAndCreateEvents(guild: IGuild, raidProgress: IRaidProgress, oldBoss: IBossProgress, newBoss: IBossProgress): Promise<void> {
+  private async checkAndCreateEvents(guild: IGuild, raidProgress: IRaidProgress, oldBoss: IBossProgress, newBoss: IBossProgress, firstPullAt?: Date): Promise<void> {
     let eventCreated = false;
 
     // Look up boss icon from cache (non-blocking, returns undefined if not found)
@@ -4912,7 +4911,7 @@ class GuildService {
       const improvedSinceLastEvent = bestPullEventPercent !== undefined && bestPullEventPercent - newBoss.bestPercent >= 5;
 
       if (!hasEventAtOrBelowCurrent && (isFirstBestPullEvent || improvedSinceLastEvent)) {
-        const bestPullTimestamp = await this.getBestPullEventTimestamp(newBoss);
+        const bestPullTimestamp = await this.getBestPullEventTimestamp(newBoss, firstPullAt);
 
         await ingestionLeases.write(async () => Event.create({
           type: "best_pull",
@@ -5748,7 +5747,6 @@ class GuildService {
   }
 
   // Get detailed boss progress for a specific raid (returns only progress array, not guild info)
-  // Excludes pullHistory to reduce payload size
   async getGuildBossProgressForRaid(guildId: string, raidId: number): Promise<any[] | null> {
     const guild = await Guild.findById(guildId).select("progress").lean();
 
@@ -5760,18 +5758,18 @@ class GuildService {
     const bossVodTargets = matchingProgress.flatMap((progress) => progress.bosses.map((boss) => this.getBossVodTarget(boss)).filter((target): target is FightVodTarget => target !== null));
     const vodLinksByFight = await this.getVodLinksByFightTarget(bossVodTargets);
 
-    // Return only the progress array for the specified raid, excluding pullHistory
+    // Return only the progress array for the specified raid
     const raidProgress = matchingProgress
       .map((progress) => ({
         ...progress,
         worldRank: competitiveWorldRank(progress),
         wclWorldRank: RAID_ENCOUNTERS[progress.raidId] ? undefined : progress.wclWorldRank,
         bosses: progress.bosses.map((boss) => {
-          const { pullHistory, ...bossWithoutHistory } = boss;
+          const { pullHistorySignature, ...publicBoss } = boss;
           const vodTarget = this.getBossVodTarget(boss);
 
           return {
-            ...bossWithoutHistory,
+            ...publicBoss,
             bestPullBossHealth: getBestPullBossHealth(boss),
             bestVodLinks: vodTarget ? vodLinksByFight.get(`${vodTarget.reportCode}:${vodTarget.fightId}`) || [] : [],
           };
@@ -5782,7 +5780,6 @@ class GuildService {
   }
 
   // Get detailed boss progress for a specific raid by realm and name (returns only progress array)
-  // Excludes pullHistory to reduce payload size
   // For current raid tier, also includes worldRankHistory for the modal chart
   async getGuildBossProgressForRaidByRealmName(realm: string, name: string, raidId: number): Promise<{ progress: any[]; lairProgress: any[]; worldRankHistory?: any[] } | null> {
     const guild = await Guild.findOne({ name, realm })
@@ -5802,10 +5799,10 @@ class GuildService {
     const withBossMedia = (progress: (typeof matchingProgress)[number]) => ({
       ...progress,
       bosses: progress.bosses.map((boss) => {
-        const { pullHistory, ...bossWithoutHistory } = boss;
+        const { pullHistorySignature, ...publicBoss } = boss;
         const vodTarget = this.getBossVodTarget(boss);
         return {
-          ...bossWithoutHistory,
+          ...publicBoss,
           bestPullBossHealth: getBestPullBossHealth(boss),
           bestVodLinks: vodTarget ? vodLinksByFight.get(`${vodTarget.reportCode}:${vodTarget.fightId}`) || [] : [],
         };
@@ -5874,14 +5871,6 @@ class GuildService {
     const endDate = raid?.ends?.[region];
     if (startDate || endDate) fightQuery.timestamp = { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) };
 
-    let pullHistory = (boss.pullHistory || []).map((pull: any) => {
-      const progress = resolveFightProgress(pull);
-      return {
-        ...pull,
-        progressPercentage: progress.percentage,
-        progressSource: progress.source,
-      };
-    });
     const historyFights = await Fight.find(fightQuery)
       .select(`${PULL_IDENTITY_PROJECTION} fightPercentage lastPhaseId lastPhaseName progressDisplay`)
       .sort({ timestamp: 1 })
@@ -5891,7 +5880,20 @@ class GuildService {
     const historyGroups = groupPulls(historyFights);
     const firstKillIndex = historyGroups.findIndex(group => group[0].isKill);
     const uniqueHistoryFights = (firstKillIndex < 0 ? historyGroups : historyGroups.slice(0, firstKillIndex + 1)).map(group => group[0]);
-    if (historyFights.length > 0) {
+    // The stored copy only matters when the fights themselves are gone.
+    let pullHistory: any[];
+    if (historyFights.length === 0) {
+      const storedPulls = await findBossPullHistory({ guildId: guild._id as mongoose.Types.ObjectId, raidId, difficulty }, bossId) ?? [];
+      pullHistory = storedPulls.map((pull) => {
+        const progress = resolveFightProgress(pull);
+        return {
+          ...pull,
+          url: pull.reportCode && pull.fightId !== undefined ? this.getKillLogUrl(pull.reportCode, pull.fightId) : undefined,
+          progressPercentage: progress.percentage,
+          progressSource: progress.source,
+        };
+      });
+    } else {
       pullHistory = uniqueHistoryFights.map((fight, index) => {
         const progress = resolveFightProgress(fight);
         return {

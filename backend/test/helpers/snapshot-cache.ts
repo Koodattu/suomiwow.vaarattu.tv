@@ -29,14 +29,13 @@ export function mockSnapshotStorage(t: TestContext, storage = { cache: Cache, le
     const entry = entries.get(filter.key!);
     return entry && matches(entry, filter) ? structuredClone(entry) : null;
   } })) as typeof Cache.findOne);
-  t.mock.method(storage.cache, "findOneAndUpdate", (async (filter: Filter, update: { $set: SnapshotEntry }) => {
-    const entry = { ...entries.get(filter.key!), ...update.$set, key: filter.key! };
-    entries.set(entry.key, structuredClone(entry));
-    return entry;
-  }) as unknown as typeof Cache.findOneAndUpdate);
-  t.mock.method(storage.cache, "updateOne", (async (filter: Filter, update: { $set: Partial<SnapshotEntry> }) => {
+  t.mock.method(storage.cache, "updateOne", (async (filter: Filter, update: { $set: Partial<SnapshotEntry> }, options?: { upsert?: boolean }) => {
     const entry = entries.get(filter.key!);
-    if (!entry || !matches(entry, filter)) return { matchedCount: 0 };
+    if (!entry || !matches(entry, filter)) {
+      if (!options?.upsert) return { matchedCount: 0 };
+      entries.set(filter.key!, structuredClone({ ...update.$set, key: filter.key! } as SnapshotEntry));
+      return { matchedCount: 0, upsertedCount: 1 };
+    }
     entries.set(entry.key, { ...entry, ...update.$set });
     return { matchedCount: 1 };
   }) as unknown as typeof Cache.updateOne);

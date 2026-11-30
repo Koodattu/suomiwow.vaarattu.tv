@@ -61,6 +61,7 @@ import guildLogSourceService from "./services/guild-log-source.service";
 import ccgPublisherService from "./services/ccg-publisher.service";
 import { ensurePersistentCcgGuests } from "./services/ccg-guest-persistence-migration.service";
 import { ensureCcgSeriesOwnershipMigration } from "./services/ccg-ownership-migration.service";
+import { ensureBossPullHistoryMigration } from "./services/boss-pull-history.service";
 import { assertCcgUnifiedPacksReady } from "./services/ccg-pack-migration.service";
 import { assertCcgAntorusFinishReady } from "./services/ccg-antorus-finish-migration.service";
 import ccgCharacterIdentityService from "./services/ccg-character-identity.service";
@@ -329,6 +330,11 @@ async function runBackgroundInitialization(): Promise<void> {
   // Phase 1: Core data initialization (sequential - dependencies exist)
   // -------------------------------------------------------------------------
 
+  // Progress recalculation and scheduled jobs expect pull history in its own collection.
+  if (!(await runStartupTask("Move pull history out of guilds", ensureBossPullHistoryMigration))) {
+    throw new Error("Pull history migration failed; background jobs were not started");
+  }
+
   // Initialize Blizzard API (check if achievements exist)
   await runStartupTask("Initialize Blizzard API (achievements, crest components)", async () => {
     await blizzardService.initializeIfNeeded();
@@ -590,7 +596,7 @@ const startServer = async () => {
     await initializeSiteAnalytics();
     void apiCrawlerClassifier.refresh();
     crawlerRefresh = setInterval(() => void apiCrawlerClassifier.refresh(), 60 * 60_000).unref();
-    await initializeForever();
+    await initializeForever({ syncIndexes: isWorkerProcess });
     if (isWorkerProcess) startForeverPageCaches();
     completeStartupTask("Connect to MongoDB");
 

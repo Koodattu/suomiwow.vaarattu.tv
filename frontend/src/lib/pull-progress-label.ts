@@ -42,16 +42,11 @@ export function formatPullProgressLabel(input: {
 }
 
 export function formatBossProgressLabel(boss: BossProgress): string {
-  const pull = boss.bestPullReportCode && boss.bestPullFightId !== undefined
-    ? boss.pullHistory?.find((entry) => entry.reportCode === boss.bestPullReportCode && entry.fightId === boss.bestPullFightId)
-    : undefined;
   return formatPullProgressLabel({
     bossId: boss.bossId,
-    bossPercentage: boss.bestPullBossHealth !== undefined ? boss.bestPullBossHealth : pull ? pull.bossPercentage : boss.bestPullPhase?.bossHealth,
-    fightPercentage: pull?.fightPercentage,
+    bossPercentage: boss.bestPullBossHealth !== undefined ? boss.bestPullBossHealth : boss.bestPullPhase?.bossHealth,
     // 100 without a selected pull is the backend's initial, unknown best value.
     progressPercentage: boss.bestPercent < 100 || boss.bestPullReportCode ? boss.bestPercent : null,
-    phase: pull ? pull.phase : boss.bestPullPhase?.phaseName || boss.bestPullPhase?.displayString,
-    progressDisplay: pull ? pull.progressDisplay : undefined,
+    phase: boss.bestPullPhase?.phaseName || boss.bestPullPhase?.displayString,
   });
 }

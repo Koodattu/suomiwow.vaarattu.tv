@@ -5,6 +5,7 @@ import Fight, { PHYSICAL_PULL_INDEX, PHYSICAL_PULL_INDEX_NAME } from "../src/mod
 import Guild from "../src/models/Guild";
 import Raid from "../src/models/Raid";
 import Event from "../src/models/Event";
+import BossPullHistory from "../src/models/BossPullHistory";
 import { turtlesPulls } from "../test/fixtures/pull-fixtures";
 
 process.env.BLIZZARD_CLIENT_ID ||= "test";
@@ -45,8 +46,13 @@ test("MongoDB: real progress, event correction, history and indexed chronologica
     const history = await service.getBossPullHistory("test", guild.name, 53, 3492, "mythic");
     assert.equal(history.pullHistory.length, 292);
     assert.equal(history.pullHistory.at(-1).isKill, true);
+    const stored: any = await BossPullHistory.findOne({ guildId, raidId: 53, difficulty: "mythic", bossId: 3492 }).lean();
+    assert.equal(stored.pulls.length, 292);
+    assert.equal(stored.signature, guild.progress[0].bosses[0].pullHistorySignature);
 
     await service.calculateRaidStatistics(guild, raid, "mythic", false, undefined, false);
+    const restored: any = await BossPullHistory.findOne({ _id: stored._id }).lean();
+    assert.equal(+restored.updatedAt, +stored.updatedAt, "unchanged recalculation does not rewrite the history");
     const repeated: any = await Event.findOne({ guildId }).lean();
     assert.equal(+repeated.updatedAt, +event.updatedAt, "unchanged recalculation performs no event update");
     assert.equal(await Event.countDocuments({ guildId }), 1, "no replacement event was published");
@@ -86,6 +92,14 @@ test("MongoDB: real progress, event correction, history and indexed chronologica
     assert.equal(guild.progress[0].bosses[0].pullCount, 292);
     assert.equal(scopedHistory.pullHistory.length, 292);
     assert.equal(scopedHistory.pullHistory.at(-1).reportCode, "bNhcWmvTgQH2LrKw");
+
+    // With the fights gone, the stored copy is the chart's fallback until the boss is cleared.
+    await Fight.deleteMany({ guildId });
+    const fallback = await service.getBossPullHistory("test", guild.name, 53, 3492, "mythic");
+    assert.equal(fallback.pullHistory.length, 292);
+    assert.equal(fallback.pullHistory[0].url, `https://www.warcraftlogs.com/reports/${fallback.pullHistory[0].reportCode}#fight=${fallback.pullHistory[0].fightId}`);
+    await service.calculateRaidStatistics(guild, raid, "mythic", false, undefined, false);
+    assert.equal(await BossPullHistory.countDocuments({ guildId }), 0, "clearing a raid removes its stored history");
 
   } finally {
     if (mongoose.connection.name === database) await mongoose.connection.dropDatabase();

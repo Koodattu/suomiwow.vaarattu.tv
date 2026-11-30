@@ -7,6 +7,7 @@ import Raid from "../src/models/Raid";
 import Guild from "../src/models/Guild";
 import Event from "../src/models/Event";
 import FightVodLink from "../src/models/FightVodLink";
+import BossPullHistory from "../src/models/BossPullHistory";
 import { groupPulls } from "../src/utils/fight-deduplication";
 import { turtlesPulls } from "./fixtures/pull-fixtures";
 
@@ -19,6 +20,11 @@ const guild = () => ({ _id: guildId, name: "Pull regression", realm: "test", reg
 const raid = { id: 53, name: "The Venomous Abyss", bosses: [{ id: 3492, name: "Ula'tek" }] };
 
 async function guildService() { return (await import("../src/services/guild.service")).default as any; }
+function recordHistoryWrites(t: { mock: { method: Function } }) {
+  const writes: any[][] = [];
+  t.mock.method(BossPullHistory, "bulkWrite", async (operations: any[]) => { writes.push(operations); return {}; });
+  return writes;
+}
 
 test("real guild recalculation and history agree on 292; existing event is corrected without publication", async t => {
   const service = await guildService();
@@ -31,11 +37,17 @@ test("real guild recalculation and history agree on 292; existing event is corre
   t.mock.method(Event, "create", async () => { throw new Error("Recalculation must not publish events"); });
   let invalidated = 0;
   t.mock.method(cache, "invalidateEventCaches", async () => { invalidated++; });
+  const writes = recordHistoryWrites(t);
   await service.calculateRaidStatistics(g, raid, "mythic", false, undefined, false);
   const boss = g.progress[0].bosses[0];
   assert.equal(boss.pullCount, 292);
   assert.equal(boss.kills, 1);
-  assert.equal(boss.pullHistory.length, 292);
+  const stored = writes[0][0].updateOne;
+  assert.deepEqual(stored.filter, { guildId, raidId: 53, difficulty: "mythic", bossId: 3492 });
+  assert.equal(stored.update.$set.pulls.length, 292);
+  assert.equal(stored.update.$set.killed, true);
+  assert.equal(stored.update.$set.signature, boss.pullHistorySignature);
+  assert.equal(+boss.lastPullAt, +boss.firstKillTime, "history stops at the first kill");
   assert.equal(corrections.length, 1);
   assert.equal(corrections[0].filter.type, "boss_kill");
   assert.equal(corrections[0].filter.raidId, 53);
@@ -43,9 +55,12 @@ test("real guild recalculation and history agree on 292; existing event is corre
   assert.equal(corrections[0].update.$set["data.pullCount"], 292);
   assert.equal(+corrections[0].update.$set.timestamp, +boss.firstKillTime);
   assert.equal(invalidated, 1);
+  await service.calculateRaidStatistics(g, raid, "mythic", false, undefined, false);
+  assert.equal(writes.length, 1, "an unchanged recalculation does not rewrite the history");
   t.mock.method(Guild, "findOne", () => query(g) as any);
   t.mock.method(Raid, "findOne", () => query(raid) as any);
   t.mock.method(FightVodLink, "find", () => query([]) as any);
+  t.mock.method(BossPullHistory, "findOne", () => { throw new Error("Fights exist, so the stored copy is not read"); });
   const history = await service.getBossPullHistory("test", g.name, 53, 3492, "mythic");
   assert.equal(history.pullHistory.length, 292);
   assert.equal(history.pullHistory.at(-1).isKill, true);
@@ -72,6 +87,7 @@ test("raid time retains all source aliases when canonical copies switch reports"
   t.mock.method(Report, "find", () => query([a, b].map(rows => ({ code: rows[0].reportCode, startTime: 1_000_000,
     fightSequence: rows.map(f => ({ fightId: f.fightId, startTime: f.fightStartTime, endTime: f.fightEndTime })) }))) as any);
   const g = guild();
+  recordHistoryWrites(t);
   await service.calculateRaidStatistics(g, raid, "mythic", false, undefined, false);
   assert.equal(g.progress[0].bosses[0].pullCount, 2);
   assert.equal(g.progress[0].totalCombatTimeSpent, 120);

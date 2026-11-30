@@ -12,21 +12,6 @@ export interface IBestPullPhase {
   displayString: string; // e.g., "45% P3"
 }
 
-// Pull history entry for progress charts
-export interface IPullHistoryEntry {
-  pullNumber: number;
-  fightPercentage: number; // Raw WCL value; zero can also mean unavailable on old reports
-  phase?: string; // Phase identifier like "P1", "P2", "I1" etc.
-  isKill: boolean;
-  reportCode?: string;
-  fightId?: number;
-  url?: string;
-  timestamp?: Date;
-  duration?: number; // seconds
-  bossPercentage?: number;
-  progressDisplay?: string;
-}
-
 export interface IBossProgress {
   bossId: number;
   bossName: string;
@@ -42,7 +27,9 @@ export interface IBossProgress {
   bestPullPhase?: IBestPullPhase; // Phase context for best pull
   bestPullReportCode?: string; // WCL report code for best pull (for unkilled bosses)
   bestPullFightId?: number; // Fight ID within the report for best pull (for unkilled bosses)
-  pullHistory?: IPullHistoryEntry[]; // Pull history for progress charts (up to first kill)
+  bestPullBossHealth?: number; // Boss health at the best pull (for unkilled bosses)
+  lastPullAt?: Date; // Latest progression pull, up to the first kill
+  pullHistorySignature?: string; // Matches the stored BossPullHistory, so unchanged history is not rewritten
   lastUpdated: Date;
 }
 
@@ -181,21 +168,9 @@ const BossProgressSchema: Schema = new Schema(
     },
     bestPullReportCode: { type: String },
     bestPullFightId: { type: Number },
-    pullHistory: [
-      {
-        pullNumber: { type: Number, required: true },
-        fightPercentage: { type: Number, required: true },
-        phase: { type: String },
-        isKill: { type: Boolean, required: true },
-        reportCode: { type: String },
-        fightId: { type: Number },
-        url: { type: String },
-        timestamp: { type: Date },
-        duration: { type: Number },
-        bossPercentage: { type: Number },
-        progressDisplay: { type: String },
-      },
-    ],
+    bestPullBossHealth: { type: Number },
+    lastPullAt: { type: Date },
+    pullHistorySignature: { type: String },
     lastUpdated: { type: Date, default: Date.now },
   },
   { _id: false },

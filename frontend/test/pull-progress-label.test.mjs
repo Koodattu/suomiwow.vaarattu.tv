@@ -37,15 +37,11 @@ test("phase and intermission numbers remain compact and distinct", () => {
 
 test("boss rows use the linked best pull, including health without phase metadata", () => {
   const boss = {
-    bossId: 3429, bestPercent: 10.56, bestPullReportCode: "best", bestPullFightId: 22,
-    bestPullPhase: { bossHealth: 60, phaseName: "Stage Two" },
-    pullHistory: [
-      { reportCode: "other", fightId: 22, bossPercentage: 1, fightPercentage: 80, phase: "P1" },
-      { reportCode: "best", fightId: 22, bossPercentage: 24.85, fightPercentage: 10.56, phase: "P3" },
-    ],
+    bossId: 3429, bestPercent: 10.56, bestPullReportCode: "best", bestPullFightId: 22, bestPullBossHealth: 24.85,
+    bestPullPhase: { bossHealth: 60, phaseName: "Stage Three" },
   };
   assert.equal(formatBossProgressLabel(boss), "24.9% P3");
-  assert.equal(formatBossProgressLabel({ ...boss, bestPullPhase: undefined, pullHistory: [{ ...boss.pullHistory[1], phase: undefined }] }), "24.9%");
+  assert.equal(formatBossProgressLabel({ ...boss, bestPullPhase: undefined }), "24.9%");
   assert.equal(formatBossProgressLabel({ bossId: 1, bestPercent: 100 }), "-");
   assert.equal(formatBossProgressLabel({ bossId: 1, bestPercent: 79.5 }), "79.5%");
   assert.equal(formatBossProgressLabel({ bossId: 3429, bestPercent: 10.56, bestPullBossHealth: 24.85 }), "24.9%");

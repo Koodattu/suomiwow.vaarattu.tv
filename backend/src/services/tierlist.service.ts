@@ -57,7 +57,7 @@ class TierListService {
 
     try {
       // Get all guilds with their progress
-      const guilds = await Guild.find().select("-progress.bosses.pullHistory -lairProgress");
+      const guilds = await Guild.find().select("-lairProgress");
 
       if (guilds.length === 0) {
         logger.info("[TierList] No guilds found, skipping calculation");

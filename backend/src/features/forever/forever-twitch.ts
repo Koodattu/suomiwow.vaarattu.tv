@@ -66,7 +66,8 @@ export class ForeverTwitchRunner {
           const status = statuses.get(channel);
           if (!status) throw new Error("Incomplete Twitch status response");
           // Matching the channel prevents an in-flight result from overwriting an admin edit.
-          await ForeverCharacter.updateMany({ ...visible, status: "tracked", twitchChannel: channel }, { $set: {
+          // The $type lets the planner use the partial channel index instead of scanning every tracked character.
+          await ForeverCharacter.updateMany({ ...visible, status: "tracked", twitchChannel: { $eq: channel, $type: "string" } }, { $set: {
             twitchIsLive: status.isLive, twitchCheckedAt: checkedAt, twitchNextCheckAt: new Date(checkedAt.getTime() + 120_000),
           } }, { session });
         }

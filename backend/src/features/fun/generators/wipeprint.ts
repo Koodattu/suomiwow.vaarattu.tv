@@ -1,65 +1,24 @@
 import { mainRaidBosses } from "../../../config/raid-encounters";
 import { TRACKED_RAIDS } from "../../../config/guilds";
+import BossPullHistory from "../../../models/BossPullHistory";
 import Guild from "../../../models/Guild";
 import Raid from "../../../models/Raid";
 import { resolveFightProgress } from "../../../utils/fight-progress";
 import type { IGuildCrest } from "../../../models/Guild";
-import { funMythicProgressMatch } from "../fun-game.eligibility";
 import type { WipeprintBossOption, WipeprintRound } from "../fun-game.types";
 import { bossKey, FunRoundUnavailableError, newRoundBase, shuffle } from "../fun-game.utils";
 
-type PullRow = {
-  pullNumber: number;
-  fightPercentage?: number;
-  bossPercentage?: number;
-  phase?: string;
-  isKill: boolean;
-  duration?: number;
-};
+type GuildCard = { _id: unknown; name: string; realm: string; faction?: string; crest?: IGuildCrest };
 
-type WipeCandidate = {
-  guildId: unknown;
-  guildName: string;
-  guildRealm: string;
-  faction?: string;
-  crest?: IGuildCrest;
-  raidId: number;
-  bossId: number;
-  bossName: string;
-  pullHistory: PullRow[];
-};
+const MINIMUM_PULLS = 20;
 
 export async function generateWipeprintRound(): Promise<WipeprintRound> {
   const [candidates, raids] = await Promise.all([
-    Guild.aggregate<WipeCandidate>([
-      { $unwind: "$progress" },
-      {
-        $match: {
-          ...funMythicProgressMatch(),
-        },
-      },
-      { $unwind: "$progress.bosses" },
-      {
-        $match: {
-          "progress.bosses.kills": { $gte: 1 },
-          "progress.bosses.pullHistory.19": { $exists: true },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          guildId: "$_id",
-          guildName: "$name",
-          guildRealm: "$realm",
-          faction: "$faction",
-          crest: "$crest",
-          raidId: "$progress.raidId",
-          bossId: "$progress.bosses.bossId",
-          bossName: "$progress.bosses.bossName",
-          pullHistory: "$progress.bosses.pullHistory",
-        },
-      },
-    ]).option({ maxTimeMS: 15_000 }),
+    // Answered from the index alone; pulls are loaded only for the boss that gets picked.
+    BossPullHistory.find({ difficulty: "mythic", killed: true, raidId: { $in: TRACKED_RAIDS }, pullCount: { $gte: MINIMUM_PULLS } })
+      .select("-_id raidId bossId guildId")
+      .lean()
+      .maxTimeMS(15_000),
     Raid.find({ id: { $in: TRACKED_RAIDS } }).select("id name expansion iconUrl bosses -_id").lean(),
   ]);
 
@@ -83,7 +42,13 @@ export async function generateWipeprintRound(): Promise<WipeprintRound> {
   for (const candidate of shuffle(candidates)) {
     const boss = optionByKey.get(bossKey(candidate.raidId, candidate.bossId));
     if (!boss) continue;
-    const pulls = [...candidate.pullHistory]
+    const bossOptions = allBossOptions
+      .filter((option) => option.expansion === boss.expansion && eligibleBossKeys.has(option.key))
+      .sort((left, right) => left.bossName.localeCompare(right.bossName) || left.raidName.localeCompare(right.raidName));
+    if (bossOptions.length < 2) continue;
+    const history = await BossPullHistory.findOne({ ...candidate, difficulty: "mythic" }).select("-_id pulls").lean();
+    if (!history) continue;
+    const pulls = [...history.pulls]
       .sort((left, right) => left.pullNumber - right.pullNumber)
       .map((pull) => ({
         pullNumber: pull.pullNumber,
@@ -92,11 +57,9 @@ export async function generateWipeprintRound(): Promise<WipeprintRound> {
         duration: typeof pull.duration === "number" && Number.isFinite(pull.duration) ? pull.duration : null,
         isKill: pull.isKill === true,
       }));
-    if (pulls.filter((pull) => pull.progressPercentage !== null).length < 20 || !pulls.some((pull) => pull.isKill)) continue;
-    const bossOptions = allBossOptions
-      .filter((option) => option.expansion === boss.expansion && eligibleBossKeys.has(option.key))
-      .sort((left, right) => left.bossName.localeCompare(right.bossName) || left.raidName.localeCompare(right.raidName));
-    if (bossOptions.length < 2) continue;
+    if (pulls.filter((pull) => pull.progressPercentage !== null).length < MINIMUM_PULLS || !pulls.some((pull) => pull.isKill)) continue;
+    const guild = await Guild.findById(candidate.guildId).select("name realm faction crest").lean<GuildCard>();
+    if (!guild) continue;
 
     return {
       ...newRoundBase(),
@@ -106,11 +69,11 @@ export async function generateWipeprintRound(): Promise<WipeprintRound> {
       solution: {
         boss,
         sourceGuild: {
-          id: String(candidate.guildId),
-          name: candidate.guildName,
-          realm: candidate.guildRealm,
-          faction: candidate.faction ?? null,
-          crest: candidate.crest ?? null,
+          id: String(guild._id),
+          name: guild.name,
+          realm: guild.realm,
+          faction: guild.faction ?? null,
+          crest: guild.crest ?? null,
         },
       },
     };
