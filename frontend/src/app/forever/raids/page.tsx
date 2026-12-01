@@ -102,7 +102,7 @@ function RaidsBoard() {
 export default function ForeverRaidsPage() {
   const t = useTranslations("forever");
   return <div className={world.world}><div className={world.shell}>
-    <ForeverHeader title={t("raids.title")} current="raids" />
+    <ForeverHeader title={t("raids.title")} />
     <Suspense fallback={<p className={styles.quiet} role="status">{t("loading")}</p>}><RaidsBoard /></Suspense>
   </div></div>;
 }

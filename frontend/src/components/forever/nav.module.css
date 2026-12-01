@@ -1,0 +1,108 @@
+@font-face {
+  font-family: "Forever Display";
+  src: url("/LifeCraft_Font.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* Forever's own top bar. Section buttons sit centred between the brand and the language switch. */
+.page { display: flex; flex-direction: column; min-height: 100dvh; background: #101312; }
+.content { display: flex; flex-direction: column; flex: 1 0 auto; }
+.content > * { flex: 1 0 auto; }
+.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; min-height: 60px; padding: 6px clamp(10px, 1.4vw, 20px);
+  border-bottom: 1px solid #d7b87524; background: linear-gradient(180deg, #1f1c15, #141712); box-shadow: 0 6px 18px #0006; }
+.bar :is(a, button):focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; border-radius: 6px; }
+
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #d7b875; transition: opacity .15s, transform .12s; }
+.back svg { width: 15px; height: 15px; flex-shrink: 0; }
+.back img { width: auto; height: 40px; }
+.home { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-left: 14px; border-left: 1px solid #494338; color: #d7b875; transition: opacity .15s, transform .12s; }
+.crest { width: 44px; height: auto; filter: drop-shadow(0 2px 5px #000a); }
+.wordmark { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
+.wordmark small { margin-bottom: 3px; font-size: 8px; letter-spacing: .24em; text-transform: uppercase; }
+.wordmark strong { font: 400 30px/1 "Forever Display", Georgia, serif; letter-spacing: .025em; text-shadow: 0 2px 5px #000; }
+.back:hover, .home:hover { opacity: .85; }
+.back:active, .home:active { transform: scale(.97); }
+
+.nav { display: flex; align-items: center; gap: 6px; }
+.nav a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 6px;
+  background: linear-gradient(135deg, #3b3628b8, #263025a6); box-shadow: inset 0 1px #ffffff0d, inset 0 0 0 1px #d7b8751a;
+  color: #cfc7b2; font-size: 13px; font-weight: 650; white-space: nowrap; text-decoration: none;
+  transition: color .15s, box-shadow .15s, filter .15s, transform .12s; }
+.icon { display: grid; place-items: center; flex-shrink: 0; }
+.icon svg { width: 15px; height: 15px; }
+.nav a:not([aria-current]):hover { background: linear-gradient(135deg, #4b4231d1, #2f3c2dbf); box-shadow: inset 0 1px #ffffff14, inset 0 0 0 1px #d7b87538; color: #f6e6c0; }
+.nav a[aria-current="page"] { background: linear-gradient(135deg, #efd393, #c9a45c 52%, #8d9455); box-shadow: 0 3px 10px #c9a45c2e, inset 0 1px #ffffff5c, inset 0 -1px #00000026; color: #1f1709; }
+.nav a[aria-current="page"]:hover { filter: brightness(1.06); }
+.nav a:active { transform: scale(.97); }
+
+/* Language switch and account, right-aligned. */
+.tools { justify-self: end; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tool { display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px;
+  background: #ffffff0a; box-shadow: inset 0 0 0 1px #d7b8751f; color: #cfc7b2; font-size: 12px; font-weight: 700; cursor: pointer;
+  transition: color .15s, background-color .15s, box-shadow .15s, transform .12s; }
+.tool > svg { width: 15px; height: 15px; flex-shrink: 0; color: #d7b875; }
+.tool:hover { background: #d7b8751a; box-shadow: inset 0 0 0 1px #d7b87538; color: #f6e6c0; }
+.tool:active { transform: scale(.97); }
+.pending { width: 42px; cursor: default; }
+.pending:hover { background: #ffffff0a; box-shadow: inset 0 0 0 1px #d7b8751f; }
+.language { letter-spacing: .04em; }
+.account { position: relative; min-width: 0; }
+.trigger { padding: 0 10px 0 5px; }
+.trigger img { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px #d7b87580; }
+.trigger > span { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eee9dc; }
+.trigger > svg { width: 13px; height: 13px; transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.menu { position: absolute; z-index: 70; top: calc(100% + 6px); right: 0; width: 180px; padding: 4px; border-radius: 8px;
+  background: #171a14fa; box-shadow: 0 12px 28px #000a, inset 0 0 0 1px #d7b87526; }
+.menu :is(a, button) { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 0 10px; border: 0; border-radius: 5px;
+  background: none; color: #ddd5c1; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; transition: background-color .15s, color .15s; }
+.menu :is(a, button):hover { background: #d7b8751a; color: #f6e6c0; }
+.menu svg { width: 14px; height: 14px; flex-shrink: 0; color: #d7b875; }
+.menu .logout, .menu .logout svg { color: #e7a397; }
+.menu .logout:hover { background: #e7a3971a; color: #ffd2c9; }
+.signIn > svg { color: #a9b3ff; }
+
+/* Narrower screens keep the avatar and Discord icon; the name and sign-in text stay available to screen readers. */
+@media (max-width: 1280px) {
+  .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .signIn { padding: 0 11px; }
+}
+@media (max-width: 1180px) {
+  .wordmark { display: none; }
+  .home { padding-left: 12px; }
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .nav { gap: 4px; }
+  .nav a { padding: 0 10px; gap: 6px; font-size: 12px; }
+}
+
+/* Phones: sections move to a tab bar along the bottom edge, as in the CCG. */
+@media (max-width: 760px) {
+  .page { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .bar { grid-template-columns: minmax(0, 1fr) auto; min-height: 54px; }
+  .back img { height: 34px; }
+  .crest { width: 38px; }
+  .wordmark { display: flex; }
+  .wordmark strong { font-size: 26px; }
+  .nav { position: fixed; z-index: 60; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+    padding: 4px max(6px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    background: linear-gradient(180deg, #1c1a14f2, #0f120ef7); box-shadow: 0 -1px #d7b87524, 0 -10px 28px #0008; backdrop-filter: blur(16px); }
+  .nav a, .nav a:not([aria-current]):hover, .nav a[aria-current="page"] { flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: 4px 2px;
+    background: none; box-shadow: none; color: #a39d8c; font-size: 11px; filter: none; }
+  .nav a:not([aria-current]):hover { color: #e6dcc3; }
+  .nav a[aria-current="page"] { color: #f6e6c0; }
+  .icon { width: 40px; height: 26px; border-radius: 13px; transition: background-color .15s, color .15s; }
+  .icon svg { width: 17px; height: 17px; }
+  .nav a[aria-current="page"] .icon { background: linear-gradient(135deg, #efd393, #c9a45c 52%, #8d9455); box-shadow: 0 3px 10px #c9a45c33, inset 0 1px #ffffff5c; color: #1f1709; }
+  .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 400px) {
+  .brand { gap: 10px; }
+  .back img { display: none; }
+  .home { padding-left: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back, .home, .nav a, .tool, .trigger > svg, .menu :is(a, button), .icon { transition: none; }
+}

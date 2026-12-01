@@ -41,7 +41,7 @@ function Boards({ initialData, now }: { initialData?: ForeverBoard; now: string 
 export default function ForeverCharacters({ initialData, now }: { initialData?: ForeverBoard; now: string }) {
   const t = useTranslations("forever");
   return <div className={world.world}><div className={world.shell}>
-    <ForeverHeader title={t("charactersPage")} current="characters" />
+    <ForeverHeader title={t("charactersPage")} />
     <Suspense fallback={<p className={world.empty} role="status">{t("loading")}</p>}><Boards initialData={initialData} now={now} /></Suspense>
   </div></div>;
 }

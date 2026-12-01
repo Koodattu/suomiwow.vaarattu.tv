@@ -50,13 +50,14 @@ export default function RootLayout({
   const isLivestreamsPage = pathname === "/livestreams";
   const isNetworkAnalyticsPage = pathname === "/analytics/network";
   const isCcgPage = pathname.startsWith("/ccg");
+  const isForeverPage = pathname === "/forever" || pathname.startsWith("/forever/");
   const isCcgSharePage = pathname.startsWith("/ccg/share/");
   const isCcgOverlayPage = pathname === "/ccg/overlay";
   const isCollectibleOpening = pathname === "/collectibles";
   const isCollectiblesPage = isCollectibleOpening || pathname.startsWith("/collectibles/");
   const isHomePage = pathname === "/";
   const robotsContent =
-    pathname.startsWith("/admin") || pathname.startsWith("/profile") || pathname.startsWith("/reporter") || pathname.startsWith("/fun") || pathname.startsWith("/tools") || pathname.startsWith("/forever") || isCollectiblesPage || isCcgOverlayPage
+    pathname.startsWith("/admin") || pathname.startsWith("/profile") || pathname.startsWith("/reporter") || pathname.startsWith("/fun") || pathname.startsWith("/tools") || isForeverPage || isCollectiblesPage || isCcgOverlayPage
       ? "noindex, nofollow"
       : "index, follow";
   const [locale, setLocale] = useState<Locale>("en");
@@ -220,9 +221,9 @@ export default function RootLayout({
           <AuthProvider>
             <SiteActivityTracker />
             <NextIntlClientProvider locale={locale} messages={messages} timeZone={pathname === "/forever/characters" ? "Europe/Helsinki" : undefined}>
-              {!isCcgPage && !isCollectibleOpening && <Navigation />}
+              {!isCcgPage && !isForeverPage && !isCollectibleOpening && <Navigation />}
               {children}
-              {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isCollectibleOpening && <Footer />}
+              {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isForeverPage && !isCollectibleOpening && <Footer />}
             </NextIntlClientProvider>
           </AuthProvider>
         </QueryProvider>

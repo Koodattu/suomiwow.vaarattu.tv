@@ -36,7 +36,7 @@ export default function ForeverAnalyticsPage() {
   const data = useMemo(() => timeline?.days.length && minimum > 1 ? selectForeverAnalytics(timeline, index, minimum) : population,
     [timeline, index, minimum, population]);
   return <div className={world.world}><div className={world.shell}>
-    <ForeverHeader title={t("analytics.title")} current="analytics" />
+    <ForeverHeader title={t("analytics.title")} />
     {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button></div>}
     {query.isPending ? <div className={styles.loading} role="status">{t("loading")}</div> : data && <>
       <dl className={styles.summary}>

@@ -121,7 +121,7 @@ function NamegameView() {
 export default function NamegamePage() {
   const t = useTranslations("forever");
   return <div className={world.world}><div className={world.shell}>
-    <ForeverHeader title={t("namegame.title")} current="namegame" />
+    <ForeverHeader title={t("namegame.title")} />
     <Suspense fallback={<p className={world.empty} role="status">{t("loading")}</p>}><NamegameView /></Suspense>
   </div></div>;
 }

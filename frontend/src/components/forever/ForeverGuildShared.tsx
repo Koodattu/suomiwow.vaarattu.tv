@@ -9,7 +9,7 @@ import ForeverHeader from "./ForeverHeader";
 
 export function GuildHeader({ name }: { name?: string }) {
   const t = useTranslations("forever");
-  return <ForeverHeader title={name || t("guilds.title")} current="guilds" />;
+  return <ForeverHeader title={name || t("guilds.title")} />;
 }
 
 export const guildPageSize = 50;

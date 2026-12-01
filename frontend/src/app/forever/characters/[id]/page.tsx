@@ -166,7 +166,7 @@ export default function ForeverCharacterPage({ params }: { params: Promise<{ id:
     router.replace(`${foreverCharacterPath(loaded)}${window.location.search}${window.location.hash}`, { scroll: false });
   }, [loaded, id, router, client]);
   return <div className={styles.world}><div className={styles.shell}>
-    <ForeverHeader title={t("profile.title")} current="characters" />
+    <ForeverHeader title={t("profile.title")} />
     <p className="sr-only" role="status">{loading ? t("loading") : ""}</p>
     {query.error && <ForeverErrorMessage error={query.error} />}
     {character && <article className={profileStyles.page} aria-busy={loading} style={{ "--class-color": classColor(character.className) } as CSSProperties}>

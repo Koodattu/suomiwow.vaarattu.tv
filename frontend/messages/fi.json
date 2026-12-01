@@ -277,6 +277,10 @@
       "noHistory": "Ei vielä tallennettuja tasonnousuja."
     },
     "brand": "SuomiWoW Forever",
+    "nav": {
+      "backToMain": "Takaisin SuomiWoWiin",
+      "switchLanguage": "Vaihda kieleksi {language}"
+    },
     "timeAgo": {
       "now": "Juuri nyt",
       "minutes": "{count} min sitten",

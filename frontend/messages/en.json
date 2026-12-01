@@ -277,6 +277,10 @@
       "noHistory": "No leveling activity recorded yet."
     },
     "brand": "SuomiWoW Forever",
+    "nav": {
+      "backToMain": "Back to SuomiWoW",
+      "switchLanguage": "Switch to {language}"
+    },
     "timeAgo": {
       "now": "Just now",
       "minutes": "{count} min ago",
