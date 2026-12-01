@@ -8,8 +8,9 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "1"]
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "1", "--setParameter", "tcmallocReleaseRate=10"]
     # The 1 GB cache plus query memory and allocator free lists exceeded 2 GB and got mongod OOM-killed.
+    # At the default release rate, mongod kept over 1 GB of freed memory and sat at this limit, in swap.
     mem_limit: 3g
     ulimits:
       nofile:
