@@ -64,6 +64,8 @@
       "level60Rank": "Nousi tasolle 60",
       "noRanks": "Sijoitukset näkyvät seuraavan profiilitarkistuksen jälkeen.",
       "elsewhere": "Muut profiilit",
+      "alts": "Altit",
+      "altsLabel": "{count, plural, one {# muu hahmo samalla tilillä} other {# muuta hahmoa samalla tilillä}}",
       "openArmory": "Avaa Blizzard Armoryssa",
       "openRaiderIo": "Avaa Raider.IO:ssa"
     },

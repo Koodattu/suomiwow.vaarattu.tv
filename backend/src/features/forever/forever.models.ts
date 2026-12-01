@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import { ACCOUNT_MIN_LEVEL } from "./forever-policy";
 
 const identity = { region: { type: String, enum: ["eu", "us"], required: true }, slug: { type: String, required: true } };
 const polling = {
@@ -23,6 +24,9 @@ const characterSchema = new Schema({
   // character; missing means never fetched, null means up to date.
   statsNextCheckAt: Date, statsFailures: Number,
   profileFetchedAt: Date, profileLevel: Number,
+  // Next achievements-only read of a character from ACCOUNT_MIN_LEVEL to 59, for matching alts to accounts; missing means never read.
+  // Level 60s get the same data from their profile details.
+  accountNextCheckAt: Date,
   // A level 60's latest save time on each Helsinki day: Blizzard saves a character while it is online,
   // so analytics can tell who was online in any 24 hours ending at a day's end or now.
   onlineDays: { type: [{ type: Date }], default: undefined },
@@ -43,6 +47,7 @@ characterSchema.index({ status: 1, level: -1, name: 1 });
 characterSchema.index({ region: 1, status: 1, level: -1, lastLevelAt: 1, _id: 1 });
 characterSchema.index({ level60NextCheckAt: 1, _id: 1 }, { partialFilterExpression: { region: "eu", status: "tracked", level: 60 } });
 characterSchema.index({ statsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { region: "eu", status: "tracked", level: 60 } });
+characterSchema.index({ accountNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { region: "eu", status: "tracked", level: { $gte: ACCOUNT_MIN_LEVEL, $lt: 60 } } });
 characterSchema.index({ twitchChannel: 1 }, { partialFilterExpression: { twitchChannel: { $type: "string" } } });
 characterSchema.index({ twitchNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { status: "tracked", twitchChannel: { $type: "string" } } });
 characterSchema.index({ status: 1, nextFetchAt: 1, _id: 1 });

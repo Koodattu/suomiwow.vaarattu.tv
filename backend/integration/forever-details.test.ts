@@ -91,6 +91,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
     section: async (identity, section) => { sections.push(`${identity.slug}:${section}`); return payload(identity.slug, section); },
     item: async (id, name) => { names.push(name); return id === 300 ? null : { level: id === 100 ? 66 : 63, name: name ?? null, namespace: "static-forever-eu" }; },
     media: async (kind, id) => kind === "profession" ? null : `https://render.worldofwarcraft.com/forever-eu/icons/56/${kind}-${id}.jpg`,
+    achievements: async () => { throw new Error("no alt below 60 expected"); },
   });
   const drain = async () => {
     for (let index = 0; index < 12; index++) {

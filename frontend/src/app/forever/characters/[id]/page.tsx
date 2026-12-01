@@ -1,13 +1,13 @@
 "use client";
 
-import { use, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { use, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import type { IconType } from "react-icons";
-import { FiAward, FiBarChart2, FiCheckCircle, FiShield, FiStar, FiTool, FiTrendingUp, FiUser } from "react-icons/fi";
+import { FiAward, FiBarChart2, FiCheckCircle, FiChevronDown, FiShield, FiStar, FiTool, FiTrendingUp, FiUser, FiUsers } from "react-icons/fi";
 import ForeverHeader from "@/components/forever/ForeverHeader";
 import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl, foreverRouteIdentity, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
 import { CharacterDetails, useForeverCharacter } from "@/components/forever/ForeverCharacterDetails";
@@ -50,7 +50,8 @@ function HeroBar({ character, loading }: { character: ForeverCharacter; loading:
         {character.guild?.name && <Link className={profileStyles.guild} href={foreverGuildPath(character.guild)}>
           <GuildBadge crest={character.guildCrest} faction={character.faction} size={20} />‹{character.guild.name}›</Link>}
       </div>}
-      <p className={profileStyles.meta}><Faction name={character.faction} />{character.ruleset && <span>{character.ruleset}</span>}<StreamerLink character={character} /></p>
+      <div className={profileStyles.meta}><Faction name={character.faction} />{character.ruleset && <span>{character.ruleset}</span>}<StreamerLink character={character} />
+        <AltsMenu key={character._id} alts={character.alts ?? []} /></div>
     </div>
     <dl className={profileStyles.quickStats}>{stats.map(stat => <div key={stat.label} title={stat.note}>
       <dt>{stat.label}</dt><dd>{stat.value ?? (loading ? <Skeleton width="2.5em" /> : "—")}</dd>
@@ -64,6 +65,40 @@ function HeroBar({ character, loading }: { character: ForeverCharacter; loading:
       </a>}
     </nav>
   </header>;
+}
+
+/** The other characters of this character's account, in a list under a button. Clicking outside or pressing Escape closes it. */
+function AltsMenu({ alts }: { alts: NonNullable<ForeverCharacter["alts"]> }) {
+  const t = useTranslations("forever.profile");
+  const [open, setOpen] = useState(false), id = useId();
+  const root = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); button.current?.focus(); } };
+    document.addEventListener("pointerdown", closeOutside);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => { document.removeEventListener("pointerdown", closeOutside); window.removeEventListener("keydown", closeOnEscape); };
+  }, [open]);
+  if (!alts.length) return null;
+  // The visible name stays the button's name; the full sentence is its tooltip and description.
+  const label = t("altsLabel", { count: alts.length });
+  return <div ref={root} className={profileStyles.alts}>
+    <button ref={button} type="button" className={profileStyles.altsTrigger} aria-expanded={open} aria-controls={id} title={label}
+      onClick={() => setOpen(value => !value)}>
+      <FiUsers aria-hidden="true" />{t("alts")} <span className={profileStyles.altsCount}>{alts.length}</span><FiChevronDown aria-hidden="true" />
+    </button>
+    <ul id={id} className={profileStyles.altsPanel} hidden={!open}>{alts.map(alt => <li key={alt._id}>
+      <Link href={foreverCharacterPath(alt)}>
+        <Portrait character={alt} />
+        <span className={profileStyles.altText}>
+          <strong style={{ color: classColor(alt.className) }}>{alt.name ?? alt.slug}</strong>
+          <span>{alt.level ?? "—"} {foreverRace(alt.race)} {alt.className}</span>
+          {alt.guild?.name && <span>‹{alt.guild.name}›</span>}
+        </span>
+      </Link>
+    </li>)}</ul>
+  </div>;
 }
 
 /** Highlights the rail entry of the section currently in view. */

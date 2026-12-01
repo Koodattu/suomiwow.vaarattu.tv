@@ -47,6 +47,19 @@ const mediaSchema = new Schema({
 }, { collection: "forever_media" });
 mediaSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
 
+// Account-wide achievement completions per character (`<achievement id>:<epoch ms>`), keyed by the character's
+// ID. Characters on one account show the same completion times, which is how alts are told apart.
+const accountSignalSchema = new Schema({
+  _id: { type: Schema.Types.ObjectId, required: true },
+  region: { type: String, enum: ["eu", "us"], required: true },
+  tokens: { type: [String], default: [] },
+  readAt: { type: Date, required: true },
+  // Blizzard's Last-Modified for the document read, sent back as If-Modified-Since.
+  modifiedAt: Date,
+}, { collection: "forever_account_signals" });
+accountSignalSchema.index({ tokens: 1 });
+
 export const ForeverCharacterDetail = mongoose.model("ForeverCharacterDetail", detailSchema);
+export const ForeverAccountSignal = mongoose.model("ForeverAccountSignal", accountSignalSchema);
 export const ForeverItem = mongoose.model("ForeverItem", itemSchema);
 export const ForeverMedia = mongoose.model("ForeverMedia", mediaSchema);

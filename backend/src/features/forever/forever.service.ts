@@ -13,6 +13,7 @@ import { foreverCharacterRanks, itemLevels, mediaIcons, specIconKey } from "./fo
 import { characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
+import { accountCharacters } from "./forever-accounts";
 
 import { ForeverError } from "./forever-errors";
 import { FOREVER_PUBLIC_FIELDS as publicFields, foreverLevel60Placing, invalidateForeverLeaderboard } from "./forever-leaderboard";
@@ -207,10 +208,10 @@ export async function characterDetail(id: unknown) {
   const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked`).lean();
   if (!found || !(await foreverVisibility([found])).includes(found)) throw new ForeverError("not_found", 404);
   const { source: _source, independentlyTracked: _independent, ...character } = found;
-  const [profile, guild, ranks, level60] = await Promise.all([characterProfile(character._id, character.level),
+  const [profile, guild, ranks, level60, alts] = await Promise.all([characterProfile(character._id, character.level),
     character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
-    foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id))]);
-  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60 };
+    foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id)), accountCharacters(character._id)]);
+  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60, alts };
 }
 
 /** Gear, talents, professions, records, boss kills and achievements, each with the time Blizzard data was read. */

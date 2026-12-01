@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import mongoose from "mongoose";
+import type { ForeverProfileSection } from "../src/features/forever/forever-armory";
+import { ForeverCharacter, ForeverWorker } from "../src/features/forever/forever.models";
+import { ForeverAccountSignal, ForeverCharacterDetail } from "../src/features/forever/forever-details.models";
+import { initializeForever } from "../src/features/forever/forever.worker";
+import { ForeverBlizzardRunner } from "../src/features/forever/forever-blizzard.worker";
+import { characterDetail } from "../src/features/forever/forever.service";
+import { foreverRaidsCache } from "../src/features/forever/forever-raids";
+import { foreverRecordsCache } from "../src/features/forever/forever-records";
+import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderboard";
+
+const uri = process.env.FOREVER_TEST_MONGODB_URI;
+
+test("alts are matched to their account by shared account-wide completion times (isolated replica-set database)", { skip: !uri }, async t => {
+  await mongoose.connect(uri!, { dbName: `forever_test_${randomUUID().replace(/-/g, "")}`, serverSelectionTimeoutMS: 5000 });
+  t.after(async () => {
+    await Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop(), foreverLeaderboardCache.stop()]);
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  // Account-wide completions are whole minutes; exploration carries exact seconds.
+  const minute = Math.floor((Date.now() - 30 * 86_400_000) / 60_000) * 60_000;
+  const ids = [62031, 62024, 62028, 62018, 62012, 61997, 61998];
+  const completed = (id: number, at: number) => ({ id, achievement: { id, name: `Achievement ${id}` }, criteria: { is_completed: true }, completed_timestamp: at });
+  const account = (count: number, changed: Record<number, number> = {}) =>
+    ids.slice(0, count).map((id, index) => completed(id, changed[id] ?? minute + index * 60_000));
+  const achievements: Record<string, ReturnType<typeof completed>[]> = {
+    "paa-hahmo": [...account(7), completed(855, minute + 17_000)],
+    "vanha-alt": account(5),
+    "uusi-alt": [...account(6), completed(855, minute + 31_000)],
+    // Four shared completions is not enough evidence.
+    "vieras-hahmo": account(4),
+    "pieni-alt": account(7),
+  };
+  const base = { region: "eu", status: "tracked", source: "admin", className: "Mage", nextFetchAt: new Date(Date.now() + 86_400_000) } as const;
+  const [main, oldAlt, newAlt, stranger, lowAlt] = await ForeverCharacter.insertMany([
+    { ...base, slug: "paa-hahmo", name: "Pää", level: 60 },
+    { ...base, slug: "vanha-alt", name: "Vanha", level: 45 },
+    { ...base, slug: "uusi-alt", name: "Uusi", level: 35 },
+    { ...base, slug: "vieras-hahmo", name: "Vieras", level: 40 },
+    { ...base, slug: "pieni-alt", name: "Pieni", level: 20 },
+  ]);
+  // Achievements already stored with profile details seed the account data once.
+  await ForeverCharacterDetail.create({ _id: oldAlt._id, region: "eu", slug: "vanha-alt", blizzard: { fetchedAt: new Date(),
+    achievements: [...account(5).map(entry => ({ id: entry.id, name: entry.achievement.name, completedAt: new Date(entry.completed_timestamp) })),
+      { id: 855, name: "Explore Moonglade", completedAt: new Date(minute + 5_000) }] } });
+  await initializeForever();
+  assert.deepEqual((await ForeverAccountSignal.findById(oldAlt._id).lean())?.tokens, account(5).map(entry => `${entry.id}:${entry.completed_timestamp}`).sort());
+
+  const modifiedAt = new Date(minute + 3_600_000);
+  const reads: string[] = [];
+  const payload = (slug: string, section: ForeverProfileSection): unknown => {
+    const character = { slug };
+    switch (section) {
+      case "equipment": return { character, equipped_items: [] };
+      case "specializations": return { character, specialization_groups: [] };
+      case "professions": return { character, primaries: [] };
+      case "pvp-summary": return { character, honorable_kills: 0, pvp_rank: 0 };
+      case "achievements": return { character, total_points: 0, achievements: achievements[slug] };
+      case "achievements/statistics": return { character, categories: [] };
+    }
+  };
+  const runner = new ForeverBlizzardRunner({
+    section: async (identity, section) => payload(identity.slug, section),
+    item: async () => null, media: async () => null,
+    achievements: async (identity, since) => {
+      reads.push(`${identity.slug}:${since?.toISOString() ?? "first"}`);
+      return since ? null : { body: payload(identity.slug, "achievements"), modifiedAt };
+    },
+  });
+  const drain = async () => {
+    for (let index = 0; index < 6; index++) {
+      await ForeverWorker.updateOne({ _id: "blizzard" }, { $set: { nextRequestAt: new Date(0) } });
+      await runner.tick();
+    }
+  };
+  await drain();
+  assert.deepEqual(reads.sort(), ["uusi-alt:first", "vanha-alt:first", "vieras-hahmo:first"], "each alt from level 30 to 59 is read once; lower ones never");
+  const checked = await ForeverCharacter.findById(newAlt._id).lean();
+  assert.ok(checked?.accountNextCheckAt && checked.accountNextCheckAt.getTime() > Date.now() + 23 * 3_600_000, "rechecked about a day later");
+  assert.equal((await ForeverAccountSignal.findById(main._id).lean())?.tokens.length, 7, "a level 60's profile read saves its account data");
+  assert.equal((await ForeverAccountSignal.findById(lowAlt._id).lean()), null);
+
+  const names = async (id: mongoose.Types.ObjectId) => ((await characterDetail(String(id))).alts).map(alt => alt.name);
+  assert.deepEqual(await names(main._id), ["Vanha", "Uusi"], "highest level first; four shared completions do not match");
+  assert.deepEqual(await names(newAlt._id), ["Pää", "Vanha"]);
+  assert.deepEqual(await names(stranger._id), []);
+
+  // An unchanged document answers 304 and keeps what was read before.
+  await ForeverCharacter.updateOne({ _id: newAlt._id }, { $set: { accountNextCheckAt: new Date(0) } });
+  reads.length = 0;
+  await drain();
+  assert.deepEqual(reads, [`uusi-alt:${modifiedAt.toISOString()}`]);
+  assert.equal((await ForeverAccountSignal.findById(newAlt._id).lean())?.tokens.length, 6);
+
+  // A character that matches an alt but disagrees with the main makes the evidence unreliable: nothing is shown.
+  achievements["ristiriita"] = account(7, { [ids[6]]: minute + 86_400_000 });
+  await ForeverCharacter.create({ ...base, slug: "ristiriita", name: "Ristiriita", level: 50 });
+  await drain();
+  assert.deepEqual(await names(main._id), []);
+  assert.deepEqual(await names(newAlt._id), []);
+});

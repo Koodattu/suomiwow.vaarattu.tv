@@ -64,6 +64,8 @@
       "level60Rank": "Reached level 60",
       "noRanks": "Ranks appear after the next profile check.",
       "elsewhere": "Other profiles",
+      "alts": "Alts",
+      "altsLabel": "{count, plural, one {# other character on this account} other {# other characters on this account}}",
       "openArmory": "Open in Blizzard Armory",
       "openRaiderIo": "Open on Raider.IO"
     },

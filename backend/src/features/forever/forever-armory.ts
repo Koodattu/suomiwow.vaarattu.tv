@@ -217,6 +217,11 @@ export type ForeverProfileSection = "equipment" | "specializations" | "professio
 export function fetchForeverSection(identity: ForeverIdentity, section: ForeverProfileSection): Promise<unknown> {
   return json(identity.region, characterPath(identity, section));
 }
+/** The achievements document, or null when it has not changed since `since`. */
+export async function fetchForeverAchievements(identity: ForeverIdentity, since?: Date | null): Promise<{ body: unknown; modifiedAt: Date | null } | null> {
+  const response = await api(identity.region, characterPath(identity, "achievements"), "profile", since);
+  return response.notModified ? null : { body: response.body, modifiedAt: response.lastModified };
+}
 
 /** Forever guilds have no realm; the profile API addresses them by slug alone. */
 export async function fetchForeverGuild(identity: ForeverIdentity): Promise<ForeverGuildData> {

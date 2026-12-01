@@ -12,6 +12,9 @@ export const IDLE_INTERVAL = 60 * MINUTE;
 export const LOW_LEVEL_RECHECK_INTERVAL = 6 * 60 * MINUTE;
 // Blizzard publishes no profile below level 10.
 export const MIN_PROFILE_LEVEL = 10;
+// Alts from this level up get an achievements-only read so they can be matched to their account.
+// A character shows its whole account's account-wide achievements at any level.
+export const ACCOUNT_MIN_LEVEL = 30;
 // Unknown levels still need an initial lookup; known low levels are roster-only.
 export const profileFetchEligibility = { $or: [{ level: { $gte: MIN_PROFILE_LEVEL } },
   { level: null, $or: [{ rosterLevel: { $gte: MIN_PROFILE_LEVEL } }, { rosterLevel: null }] }] };

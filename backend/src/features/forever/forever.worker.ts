@@ -7,7 +7,8 @@ import { armoryQueueHealth, failureDelay, lowLevelCharacters, LOW_LEVEL_RECHECK_
 import { visibleForeverCharacters } from "./forever-visibility";
 import { applyApprovedRoster, releaseRosterCoverage, retireMissingCharacters, scheduleUncoveredLowLevels } from "./forever-roster-sync";
 import { foreverSeedRecords } from "./forever-seed";
-import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
+import { ForeverAccountSignal, ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
+import { seedAccountSignals } from "./forever-accounts";
 import { recordOnline } from "./forever-analytics-timeline";
 
 // One request start every 250 ms at most: about a tenth of the API's per-second limit.
@@ -20,8 +21,8 @@ const COVERAGE_SWEEP_MS = 30_000;
  * steer query plans, and then repairs queue state. Another process querying while an index is dropped would fail,
  * so API processes only ensure the indexes exist. */
 export async function initializeForever({ maintenance = true } = {}) {
-  await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem, ForeverMedia]
-    .map(model => maintenance ? model.syncIndexes() : model.init()));
+  await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem, ForeverMedia,
+    ForeverAccountSignal].map(model => maintenance ? model.syncIndexes() : model.init()));
   if (!maintenance) return;
   for (const id of ["armory", "twitch", "namegame", "blizzard"]) {
     try { await ForeverWorker.updateOne({ _id: id }, { $setOnInsert: { nextRequestAt: new Date() } }, { upsert: true }); }
@@ -49,6 +50,7 @@ export async function initializeForever({ maintenance = true } = {}) {
     { $set: { nextFetchAt: null, failures: 0 }, $unset: { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 } }, { timestamps: false });
   await ForeverWorker.deleteOne({ _id: "level60" });
   await ForeverWorker.updateOne({ _id: "armory", onlineSince: { $exists: false } }, { $set: { onlineSince: new Date() } });
+  await seedAccountSignals();
 }
 
 async function fence(token: string, session: ClientSession) {

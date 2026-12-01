@@ -33,6 +33,22 @@
 .guild:hover { color: #fff0cd; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; color: #aaa898; font-size: 12px; }
 .meta > span { margin: 0; }
+/* Same-account characters: a quiet button in the meta line with a list under it. */
+.alts { position: relative; }
+.altsTrigger { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: #ffffff0a;
+  box-shadow: inset 0 0 0 1px #d7b8751f; color: #cfc7b2; font-size: 12px; font-weight: 700; cursor: pointer; transition: color .15s, background-color .15s, box-shadow .15s; }
+.altsTrigger > svg { width: 14px; height: 14px; flex-shrink: 0; color: #d7b875; }
+.altsTrigger > svg:last-child { transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.altsTrigger[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.altsTrigger:hover, .altsTrigger[aria-expanded="true"] { background: #d7b8751a; box-shadow: inset 0 0 0 1px #d7b87538; color: #f6e6c0; }
+.altsCount { color: #f2d498; font-variant-numeric: tabular-nums; }
+.altsPanel { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(300px, calc(100vw - 48px)); max-height: 360px; overflow-y: auto; padding: 4px;
+  border-radius: 10px; background: #171a14fa; box-shadow: 0 16px 40px #000c, inset 0 0 0 1px #d7b87526; scrollbar-width: thin; scrollbar-color: #5c5039 transparent; }
+.altsPanel a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px; border-radius: 6px; transition: background-color .15s; }
+.altsPanel a:hover, .altsPanel a:focus-visible { background: #d7b8751a; }
+.altsPanel a > span:first-child { width: 36px; height: 36px; }
+.altText { display: grid; min-width: 0; color: #aaa898; font-size: 12px; line-height: 1.35; }
+.altText strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .quickStats { display: flex; gap: 6px 26px; }
 .quickStats div { display: grid; gap: 1px; }
 .quickStats dt { color: #aaa898; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
@@ -204,13 +220,16 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
   .tile[data-span] { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
-  .heroBar { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding: 14px 14px 4px; }
+  .heroBar { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding: 14px 14px 4px; }
+  /* Too narrow to hang the list off its button: it spans the identity bar, just under the button. */
+  .alts { position: static; }
+  .altsPanel { top: auto; right: 14px; left: 14px; width: auto; margin-top: 6px; }
   .heroBar > span:first-child { width: 48px; height: 48px; }
   .links { grid-column: 3; grid-row: 1; }
   .quickStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
   .quickStats dd { font-size: 20px; }
   .tile { padding: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .rail a, .rail a svg, .guild, .links a, .slotLink, .ranks a, .rankText > span, .raidCard h4 a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rail a, .rail a svg, .guild, .links a, .altsTrigger, .altsTrigger > svg, .altsPanel a, .slotLink, .ranks a, .rankText > span, .raidCard h4 a { transition: none; } }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
 .rail a:hover, .guild:hover, .links a:hover, a.slotLink:hover, .ranks a:hover, .ranks a:hover .rankText > span, .raidCard h4 a:hover { transition-duration: 0s; }

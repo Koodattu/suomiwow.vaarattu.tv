@@ -13,6 +13,8 @@ export interface ForeverCharacter {
   ranks?: { board: ForeverRecordBoard; rank: number; total: number; value: number }[];
   /** Place among everyone who reached level 60, in leveling leaderboard order. */
   level60?: { rank: number; total: number; at: string | null } | null;
+  /** Other characters on the same account, matched by shared account-wide achievement times. */
+  alts?: Pick<ForeverCharacter, "_id" | "region" | "slug" | "name" | "level" | "className" | "race" | "faction" | "guild" | "avatarUrl">[];
 }
 export interface ForeverGearItem {
   slot: string; id: number; name: string; quality: string; icon: string | null; inventoryType: string | null;
