@@ -5,7 +5,6 @@ import mongoose from "mongoose";
 import { foreverHub, searchForeverHub } from "../src/features/forever/forever-hub";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "../src/features/forever/forever-leaderboard.models";
-import { stopForeverLeaderboard } from "../src/features/forever/forever-leaderboard";
 import { stopForeverPageCaches } from "../src/features/forever/forever-cache-warmer";
 
 test("hub totals, highlights and name searches respect public visibility", { skip: !process.env.FOREVER_TEST_MONGODB_URI }, async () => {
@@ -31,10 +30,10 @@ test("hub totals, highlights and name searches respect public visibility", { ski
     const hits = await searchForeverHub("  YO\u0308  ");
     assert.deepEqual(hits.characters.map(row => row.name), ["Yö", "Yö Kuu", "Keskiyö"]);
     assert.deepEqual(hits.guilds.map(row => row.name), ["Yö"]);
-    assert.deepEqual(await searchForeverHub(".*"), { characters: [], guilds: [] });
+    assert.deepEqual(await searchForeverHub(".*"), { characters: [], guilds: [], totals: { characters: 0, guilds: 0 } });
     await assert.rejects(searchForeverHub(["Yö"]), { code: "invalid_input" });
   } finally {
-    await Promise.all([stopForeverPageCaches(), stopForeverLeaderboard()]);
+    await stopForeverPageCaches();
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }

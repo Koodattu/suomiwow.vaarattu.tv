@@ -7,12 +7,13 @@ import { ForeverLevel60Runner, requeueWidenedLevel60Windows } from "../src/featu
 import { ForeverRunner } from "../src/features/forever/forever.worker";
 import { ForeverCharacter, ForeverWorker } from "../src/features/forever/forever.models";
 import { characterDetail } from "../src/features/forever/forever.service";
-import { foreverLeaderboardCache, leaderboard } from "../src/features/forever/forever-leaderboard";
+import { foreverLeaderboardCache, invalidateForeverLeaderboard, leaderboard } from "../src/features/forever/forever-leaderboard";
+import { foreverRecordsCache } from "../src/features/forever/forever-records";
 
 test("level 60 worker backfills once, honors upstream delays and ranks by corroborated time", { skip: !process.env.FOREVER_TEST_MONGODB_URI }, async () => {
   await mongoose.connect(process.env.FOREVER_TEST_MONGODB_URI!, { dbName: `forever_cap_test_${randomUUID()}` });
   try {
-    await ForeverWorker.create({ _id: "level60" });
+    await ForeverWorker.create([{ _id: "level60" }, { _id: "armory" }]);
     const tick = async (runner: ForeverLevel60Runner) => {
       await ForeverWorker.updateOne({ _id: "level60" }, { $set: { nextRequestAt: new Date(0) } });
       await runner.tick();
@@ -36,6 +37,8 @@ test("level 60 worker backfills once, honors upstream delays and ranks by corrob
     assert.deepEqual(hunter.history.map(p => p.observedAt), [previous, seen]);
     await ForeverCharacter.create({ ...base, slug: "first-seen-capped", lastLevelAt: new Date(at.getTime() + 60_000),
       history: [{ level: 60, observedAt: new Date(at.getTime() + 60_000) }] });
+    // Admin additions publish at once; the profile read above already cached a board without this character.
+    await invalidateForeverLeaderboard();
     await tick(runner);
     await tick(runner);
     assert.equal(requests, 1, "completed or uncorroborated characters need no further requests");
@@ -54,7 +57,6 @@ test("level 60 worker backfills once, honors upstream delays and ranks by corrob
     }));
     assert.equal((await ForeverCharacter.findOne({ slug: "new-hunter" }))!.level60NextCheckAt!.getTime(), 0);
 
-    await ForeverWorker.create({ _id: "armory" });
     await ForeverCharacter.updateOne({ slug: "test-hunter" }, { $set: { rosterLevel: 60, rosterObservedAt: seen, refreshRequestedAt: new Date() } });
     await new ForeverRunner({
       character: async identity => ({ ...identity, level: 59, sourceUpdatedAt: new Date(at.getTime() + 60_000),
@@ -66,7 +68,7 @@ test("level 60 worker backfills once, honors upstream delays and ranks by corrob
     assert.equal(corrected.level, 60);
     assert.deepEqual(corrected.lastLevelAt, seen);
   } finally {
-    await foreverLeaderboardCache.stop();
+    await Promise.all([foreverLeaderboardCache.stop(), foreverRecordsCache.stop()]);
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }

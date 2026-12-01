@@ -11,14 +11,14 @@ import { buildForeverRaids, foreverRaidsCache } from "../src/features/forever/fo
 import { foreverRecords, foreverRecordsCache } from "../src/features/forever/forever-records";
 import { publicGuildDetail } from "../src/features/forever/forever-guilds";
 import { characterDetail } from "../src/features/forever/forever.service";
-import { stopForeverLeaderboard } from "../src/features/forever/forever-leaderboard";
+import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderboard";
 
 const uri = process.env.FOREVER_TEST_MONGODB_URI;
 
 test("profile details, Blizzard statistics, item levels, raids and records (isolated replica-set database)", { skip: !uri }, async t => {
   await mongoose.connect(uri!, { dbName: `forever_test_${randomUUID().replace(/-/g, "")}`, serverSelectionTimeoutMS: 5000 });
   t.after(async () => {
-    await Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop(), stopForeverLeaderboard()]);
+    await Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop(), foreverLeaderboardCache.stop()]);
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   });

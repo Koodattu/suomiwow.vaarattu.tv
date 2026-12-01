@@ -4,7 +4,8 @@ import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import { ForeverLeaderboardCache as Cache, ForeverLeaderboardLease as CacheRefreshLease } from "../src/features/forever/forever-leaderboard.models";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
-import { leaderboard, stopForeverLeaderboard } from "../src/features/forever/forever-leaderboard";
+import { foreverLeaderboardCache, leaderboard } from "../src/features/forever/forever-leaderboard";
+import { foreverRecordsCache } from "../src/features/forever/forever-records";
 import { setCharacterStatus, setGuildVisibility } from "../src/features/forever/forever.service";
 
 test("Forever snapshots reuse one ranked population for all views and refresh after expiry/moderation", { skip: !process.env.FOREVER_TEST_MONGODB_URI }, async t => {
@@ -20,7 +21,7 @@ test("Forever snapshots reuse one ranked population for all views and refresh af
     let characterReads = 0;
     mongoose.set("debug", (collection, method) => { if (collection === "forever_characters" && ["find", "aggregate", "distinct", "countDocuments"].includes(method)) characterReads++; });
     const boards = await Promise.all(Array.from({ length: 12 }, (_, i) => leaderboard({ page: i % 3 + 1 })));
-    assert.equal(characterReads, 2, "one projected population scan and pending count, shared by concurrent cold requests");
+    assert.equal(characterReads, 3, "one projected population scan, pending count and podium render scan, shared by concurrent cold requests");
     assert.equal(new Set(boards.map(board => board.generatedAt)).size, 1);
     assert.deepEqual(boards.slice(0, 3).flatMap(board => board.characters.map(character => character.rank)), Array.from({ length: 120 }, (_, i) => i + 1));
     assert.equal(boards[0].characters[0].slug, "member-0");
@@ -36,7 +37,7 @@ test("Forever snapshots reuse one ranked population for all views and refresh af
     assert.equal(characterReads, before, "new pages and filter combinations do not query character documents");
 
     // Another API process can reuse the shared snapshot after dropping this process's L1.
-    await stopForeverLeaderboard();
+    await foreverLeaderboardCache.stop();
     assert.equal((await leaderboard({ page: 3 })).characters[0].rank, 101);
     assert.equal(characterReads, before);
 
@@ -53,13 +54,15 @@ test("Forever snapshots reuse one ranked population for all views and refresh af
     await ForeverCharacter.updateOne({ slug: "member-119" }, { $set: { level: 60, lastLevelAt: new Date(0) } });
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
     t.mock.timers.tick(31_000);
+    assert.equal((await leaderboard()).characters[0].slug, "member-1", "an expired snapshot keeps serving while it refreshes");
+    t.mock.timers.tick(29_000);
     const fresh = await leaderboard();
-    assert.equal(fresh.characters[0].slug, "member-119", "worker changes appear when the 30-second snapshot expires");
+    assert.equal(fresh.characters[0].slug, "member-119", "worker changes appear once the expired snapshot has refreshed");
     assert.equal(fresh.characters[0].rank, 1);
     assert.ok(Date.now() - Date.parse(fresh.generatedAt) < 30_000);
     t.mock.timers.reset();
   } finally {
     t.mock.timers.reset(); mongoose.set("debug", false);
-    await stopForeverLeaderboard(); await mongoose.connection.dropDatabase(); await mongoose.disconnect();
+    await Promise.all([foreverLeaderboardCache.stop(), foreverRecordsCache.stop()]); await mongoose.connection.dropDatabase(); await mongoose.disconnect();
   }
 });

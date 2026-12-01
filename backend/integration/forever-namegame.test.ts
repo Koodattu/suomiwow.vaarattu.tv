@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import OpenAI from "openai";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
 import { NamegameBatch, NamegameWorker } from "../src/features/forever/forever-namegame.worker";
-import { namegameLeaderboard, namegameOverview } from "../src/features/forever/forever-namegame";
+import { foreverNamegameCache, namegameLeaderboard, namegameOverview } from "../src/features/forever/forever-namegame";
 import { invalidateForeverLeaderboard } from "../src/features/forever/forever-leaderboard";
 import { setGuildVisibility, setGuildStatus, setCharacterStatus } from "../src/features/forever/forever.service";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "../src/features/forever/forever-leaderboard.models";
@@ -139,6 +139,11 @@ test("Namegame scores eligible identities once and caches browsing without bypas
     await ForeverCharacter.updateOne({ slug: "browse-0" }, { $set: { "nameRating.name": "Fresh Score", "nameRating.score": 100 } });
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
     t.mock.timers.tick(61_000);
-    assert.equal((await namegameLeaderboard({ search: "Fresh Score" })).total, 1, "worker score changes appear after snapshot expiry");
-  } finally { t.mock.timers.reset(); mongoose.set("debug", false); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); }
+    assert.equal((await namegameLeaderboard({ search: "Fresh Score" })).total, 0, "an expired snapshot keeps serving while it refreshes");
+    t.mock.timers.tick(59_000);
+    assert.equal((await namegameLeaderboard({ search: "Fresh Score" })).total, 1, "worker score changes appear once the expired snapshot has refreshed");
+  } finally {
+    t.mock.timers.reset(); mongoose.set("debug", false);
+    await foreverNamegameCache.stop(); await mongoose.connection.dropDatabase(); await mongoose.disconnect();
+  }
 });
