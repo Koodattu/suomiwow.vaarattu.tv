@@ -76,14 +76,7 @@ function HomeContent() {
     if (!raidToSelect) return;
 
     setSelectedRaidId(raidToSelect);
-
-    // Update URL if raid was auto-selected (not from URL param)
-    if (!raidIdParam) {
-      const params = new URLSearchParams();
-      params.set("raidid", raidToSelect.toString());
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    }
-  }, [raids, primaryRaidId, searchParams, pathname, router]);
+  }, [raids, primaryRaidId, searchParams]);
 
   // Helper function to update URL with query parameters
   const updateURL = useCallback(
