@@ -371,7 +371,9 @@ attempts, errors and retry times beside the guild list. No guild is approved
 merely by inspecting it.
 
 Admin retries can bring forward an individual character or guild's failed
-retry, after five minutes since its last attempt. Paused entries are excluded,
+retry, after five minutes since its last attempt. On a suggested guild, a retry
+fetches its roster once for review without approving it or tracking members.
+Paused entries are excluded,
 and the shared worker's rate-limit/Retry-After deadline is never shortened.
 Public-user refresh limits and retry protection remain unchanged.
 
@@ -379,7 +381,8 @@ Public-user refresh limits and retry protection remain unchanged.
 
 An admin pastes a Blizzard Forever character URL to start tracking. Signed-in
 Discord users can submit proposals (five per account per UTC hour); proposals
-are private and do not trigger upstream requests until approved. Duplicate
+are private and do not trigger upstream requests until approved or an admin
+queues a guild roster preview. Duplicate
 proposals preserve the existing decision. Users can request refreshes of tracked
 characters (ten per hour). Requests never bypass upstream retry deadlines or
 the five-minute minimum since the last attempt. No IP address or device

@@ -183,7 +183,7 @@ export default function ForeverAdminPanel() {
             <div className={styles.adminInspectorActions}>
               {activeGuild.status !== "approved" ? <button className={buttonClass} disabled={busy} onClick={() => void act(`guilds/${activeGuild._id}`, "PATCH", { status: "approved" })}>{t("approveGuild")}</button> : <button className={buttonClass} disabled={busy} onClick={() => void act(`guilds/${activeGuild._id}`, "PATCH", { status: "paused" })}>{t("pauseGuild")}</button>}
               {activeGuild.status === "pending" && <button className={`${buttonClass} ${styles.quietButton}`} disabled={busy} onClick={() => void act(`guilds/${activeGuild._id}`, "PATCH", { status: "paused" })}>{t("pauseGuild")}</button>}
-              <RetryButton lastAttemptAt={activeGuild.lastAttemptAt} disabled={busy || !!activeGuild.hidden || !["pending", "approved"].includes(activeGuild.status)} onClick={() => void act(`guilds/${activeGuild._id}/refresh`, "POST")} />
+              <RetryButton lastAttemptAt={activeGuild.lastAttemptAt} disabled={busy || !!activeGuild.hidden || !["proposed", "pending", "approved"].includes(activeGuild.status)} onClick={() => void act(`guilds/${activeGuild._id}/refresh`, "POST")} />
             </div>
             <div className={styles.guildVisibility}>
               <button className={`${buttonClass} ${styles.quietButton}`} disabled={busy} onClick={() => void act(`guilds/${activeGuild._id}/visibility`, "PATCH", { hidden: !activeGuild.hidden })}>{t(activeGuild.hidden ? "admin.restoreGuild" : "admin.hideGuild")}</button>

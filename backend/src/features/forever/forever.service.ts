@@ -191,9 +191,10 @@ export async function setGuildStatus(id: unknown, status: unknown) {
 export async function refreshGuild(id: unknown) {
   const guild = await ForeverGuild.findById(objectId(id)).lean();
   if (!guild) throw new ForeverError("not_found", 404);
-  const result = await ForeverGuild.updateOne({ _id: guild._id, status: { $in: ["pending", "approved"] }, hidden: { $ne: true },
-    $or: [{ lastAttemptAt: { $exists: false } }, { lastAttemptAt: { $lte: new Date(Date.now() - 5 * MINUTE) } }],
-  }, { $set: { nextFetchAt: new Date() } });
+  const now = new Date();
+  const result = await ForeverGuild.updateOne({ _id: guild._id, status: { $in: ["proposed", "pending", "approved"] }, hidden: { $ne: true },
+    $or: [{ lastAttemptAt: { $exists: false } }, { lastAttemptAt: { $lte: new Date(now.getTime() - 5 * MINUTE) } }],
+  }, { $set: { nextFetchAt: now, ...(guild.status === "proposed" ? { previewRequestedAt: now } : {}) } });
   return { updated: result.modifiedCount, skipped: 1 - result.modifiedCount };
 }
 

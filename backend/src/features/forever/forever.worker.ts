@@ -110,7 +110,9 @@ export class ForeverRunner {
       const baseCharacterDue = { ...visible, status: "tracked" as const, nextFetchAt: due };
       const characterDue = { ...baseCharacterDue, ...profileFetchEligibility };
       const firstProfile = { profileFetchedAt: null, sourceUpdatedAt: null };
-      const guildDue = { status: { $in: ["pending", "approved"] as const }, hidden: { $ne: true }, nextFetchAt: due };
+      const guildDue = { hidden: { $ne: true }, nextFetchAt: due, $or: [
+        { status: { $in: ["pending", "approved"] as const } }, { status: "proposed" as const, previewRequestedAt: { $ne: null } },
+      ] };
       // Follow the scheduler's priority order. Once a lane supplies this turn,
       // candidates from lower-priority lanes would only be discarded.
       const selectionFields = "region slug failures refreshRequestedAt refreshQueuedAt lowLevelRecheck level profileLevel profileFetchedAt sourceUpdatedAt rosterObservedAt blizzardId";
@@ -182,7 +184,7 @@ export class ForeverRunner {
           nextFetchAt: new Date(completedAt.getTime() + delay) }, $inc: { failures: 1 } };
         if (useGuild) {
           const current = await ForeverGuild.findById(job._id).session(session);
-          if (current && !current.hidden && ["pending", "approved"].includes(current.status)) {
+          if (current && !current.hidden && (["pending", "approved"].includes(current.status) || (current.status === "proposed" && current.previewRequestedAt))) {
             if (failure) await ForeverGuild.updateOne({ _id: job._id }, updateFailure, { session });
             else {
               const guildInfo = info ? { ...(info.name ? { name: info.name } : {}), faction: info.faction, ruleset: info.ruleset,
@@ -190,7 +192,7 @@ export class ForeverRunner {
               await ForeverGuild.updateOne({ _id: job._id }, { $set: { roster: roster!.members, lastAttemptAt: completedAt, lastFetchedAt: completedAt,
                 failures: 0, rosterPollingVersion: 1, ...guildInfo,
                 nextFetchAt: current.status === "approved" ? nextRosterFetchAt(current, completedAt.getTime()) : null },
-                $unset: { errorCode: 1 } }, { session });
+                $unset: { errorCode: 1, previewRequestedAt: 1 } }, { session });
               if (current.status === "approved") {
                 const changedMembers = await applyApprovedRoster({ region: current.region, slug: current.slug,
                   name: info?.name ?? current.name, ruleset: info ? info.ruleset : current.ruleset }, roster!, completedAt, session);

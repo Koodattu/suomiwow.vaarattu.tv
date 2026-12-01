@@ -62,6 +62,8 @@ const guildSchema = new Schema({
   status: { type: String, enum: ["proposed", "pending", "approved", "paused", "rejected"], default: "pending", required: true },
   proposedBy: String, hidden: { type: Boolean, default: false },
   manualReviewAt: Date,
+  // Suggested guilds are fetched only after an admin asks for a roster preview; cleared by the next successful fetch.
+  previewRequestedAt: Date,
   autoReview: { type: new Schema({
     action: { type: String, enum: ["approved", "rejected"], required: true },
     reviewedAt: { type: Date, required: true },
