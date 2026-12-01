@@ -126,7 +126,7 @@
     "hub": {
       "intro": "Suomalaiset hahmot ja killat WoW Foreverissa.",
       "search": "Etsi hahmoa tai kiltaa",
-      "placeholder": "Hahmon tai killan nimi",
+      "placeholder": "Hahmo tai kilta",
       "noMatches": "Haulla ei löytynyt hahmoja tai kiltoja. Voit ehdottaa puuttuvaa hahmoa tai kiltaa seurantaan.",
       "matchCount": "{count, plural, one {Näytetään # tulos} other {Näytetään # tulosta}}",
       "milestones": "Viimeksi tasolle 60 nousseet",

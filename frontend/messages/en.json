@@ -126,7 +126,7 @@
     "hub": {
       "intro": "Finnish characters and guilds on WoW Forever.",
       "search": "Find a character or guild",
-      "placeholder": "Character or guild name",
+      "placeholder": "Character or guild",
       "noMatches": "No matching characters or guilds. You can suggest one for tracking.",
       "matchCount": "{count, plural, one {# result shown} other {# results shown}}",
       "milestones": "Latest to reach level 60",

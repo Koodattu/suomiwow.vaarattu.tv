@@ -1,11 +1,6 @@
 /* Forever hub. Links highlight on hover, never underline. */
 .shell { max-width: 1120px; margin: 0 auto; padding: clamp(12px, 3vw, 32px) 0 20px; }
 .shell > section, .shell > nav, .shell > div { margin-top: clamp(22px, 2.6vw, 30px); }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); align-items: center; gap: 12px 32px; }
-.intro { display: flex; align-items: center; gap: 18px; min-width: 0; }
-.intro h1 { font: 400 clamp(30px, 3.6vw, 44px)/1.05 "Forever Display", Georgia, serif; color: #f1d49a; text-shadow: 0 2px 8px #000; text-wrap: balance; }
-.intro p { margin-top: 6px; color: #d2cbb9; font-size: 14px; line-height: 1.5; text-wrap: pretty; }
-.crest { flex-shrink: 0; width: 72px; height: auto; filter: drop-shadow(0 4px 10px #000a); }
 .heading small, .people small, .metric span { color: #c0bba9; font-size: 12px; }
 .heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
 .heading h2 { font: 400 clamp(21px, 2.1vw, 25px)/1.2 Georgia, serif; color: #f1e5c9; }
@@ -16,14 +11,6 @@
 .error { display: flex; align-items: center; gap: 12px; }
 .quiet { margin-top: 6px; color: #c0bba9; font-size: 13px; line-height: 1.45; }
 
-/* Search, and a toggle that opens the suggestion form under it */
-.find { display: grid; justify-items: end; gap: 6px; min-width: 0; }
-.find > form { justify-self: stretch; }
-.suggestToggle { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; color: var(--forever-gold); font-size: 13px; font-weight: 600; transition: color .15s; }
-.suggestToggle:hover, .suggestToggle[aria-expanded="true"] { color: #fff0cd; }
-.suggestToggle svg { transition: transform .15s; }
-.suggestToggle[aria-expanded="true"] svg { transform: rotate(45deg); }
-.suggest { grid-column: 2; padding: 14px 18px 16px; border-radius: 12px; background: var(--surface); }
 
 /* Raid race */
 .raids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -67,18 +54,13 @@
 .people small { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .people b { color: #f2d498; font: 400 20px Georgia, serif; font-variant-numeric: tabular-nums; }
 
-@media (prefers-reduced-motion: reduce) { .shortcuts a, .cardTitle > svg, .more svg, .raids a, .people a, .suggestToggle, .suggestToggle svg { transition: none; transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { .shortcuts a, .cardTitle > svg, .more svg, .raids a, .people a { transition: none; transform: none !important; } }
 @media (max-width: 1000px) { .shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
-  .hero { grid-template-columns: 1fr; }
-  .suggest { grid-column: 1; }
   .raids { grid-template-columns: 1fr; }
   .columns { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .intro { gap: 12px; }
-  .crest { width: 52px; }
-  .intro p { font-size: 13px; }
   .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .shortcuts li:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .shortcuts a { padding: 12px; }
@@ -91,4 +73,4 @@
   .shortcuts { grid-template-columns: 1fr; }
 }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.more:hover, .more:hover svg, .suggestToggle:hover, .raids a:hover, .shortcuts a:hover, .shortcuts a:hover .cardTitle strong, .shortcuts a:hover .cardTitle > svg, .people a:hover { transition-duration: 0s; }
+.more:hover, .more:hover svg, .raids a:hover, .shortcuts a:hover, .shortcuts a:hover .cardTitle strong, .shortcuts a:hover .cardTitle > svg, .people a:hover { transition-duration: 0s; }

@@ -16,7 +16,7 @@ import styles from "./search.module.css";
  * Character and guild search with suggestions. Arrow keys pick a suggestion; Enter opens the picked one,
  * the only match, or the results page when there are several.
  */
-export default function ForeverSearch({ initial = "", large = false }: { initial?: string; large?: boolean }) {
+export default function ForeverSearch({ initial = "" }: { initial?: string }) {
   const t = useTranslations("forever"), router = useRouter(), client = useQueryClient(), id = useId();
   const [input, setInput] = useState(initial), [term, setTerm] = useState(initial.trim());
   const [open, setOpen] = useState(false), [active, setActive] = useState(-1);
@@ -61,7 +61,7 @@ export default function ForeverSearch({ initial = "", large = false }: { initial
     }
   };
 
-  return <form role="search" className={styles.search} data-large={large || undefined} aria-label={t("hub.search")}
+  return <form role="search" className={styles.search} aria-label={t("hub.search")}
     onSubmit={event => { event.preventDefault(); void submit(); }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
     <div className={styles.field}><FiSearch aria-hidden="true" />

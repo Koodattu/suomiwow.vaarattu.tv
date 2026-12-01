@@ -18,7 +18,7 @@ export default function ForeverSearchResults({ term }: { term: string }) {
   const data = term ? query.data : undefined;
   const total = data ? data.totals.characters + data.totals.guilds : 0;
   return <div className={world.world}><div className={world.shell}>
-    <ForeverHeader title={t("search.title")} search={term} />
+    <ForeverHeader title={t("search.title")} />
     {!term && <p className={styles.note}>{t("hub.search")}</p>}
     {term && query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
     {query.isError && <div className={styles.error}><ForeverErrorMessage error={query.error} />

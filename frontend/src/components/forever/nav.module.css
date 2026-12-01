@@ -4,13 +4,14 @@
   font-display: swap;
 }
 
-/* Forever's own top bar. Section buttons sit centred between the brand and the language switch. */
+/* Forever's own top bar. Section buttons sit centred, moving aside only when the tools need the room. */
 .page { display: flex; flex-direction: column; min-height: 100dvh; background: #101312; }
 .content { display: flex; flex-direction: column; flex: 1 0 auto; }
 .content > * { flex: 1 0 auto; }
-.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; min-height: 60px; padding: 6px clamp(10px, 1.4vw, 20px);
+.bar { --forever-gold: #d7b875; --row-line: #ffffff0b; --surface: #ffffff08; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 16px; min-height: 60px; padding: 6px clamp(10px, 1.4vw, 20px);
   border-bottom: 1px solid #d7b87524; background: linear-gradient(180deg, #1f1c15, #141712); box-shadow: 0 6px 18px #0006; }
 .bar :is(a, button):focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; border-radius: 6px; }
+.bar :is(input, select, summary):focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; }
 
 .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #d7b875; transition: opacity .15s, transform .12s; }
@@ -36,51 +37,81 @@
 .nav a[aria-current="page"]:hover { filter: brightness(1.06); }
 .nav a:active { transform: scale(.97); }
 
-/* Language switch and account, right-aligned. */
+/* Search, suggest, language and account, right-aligned. Each popover panel opens under its button. */
 .tools { justify-self: end; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.searchBox { width: 260px; min-width: 0; }
+.popover { position: relative; min-width: 0; }
 .tool { display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px;
   background: #ffffff0a; box-shadow: inset 0 0 0 1px #d7b8751f; color: #cfc7b2; font-size: 12px; font-weight: 700; cursor: pointer;
-  transition: color .15s, background-color .15s, box-shadow .15s, transform .12s; }
+  transition: color .15s, background-color .15s, box-shadow .15s, filter .15s, transform .12s; }
 .tool > svg { width: 15px; height: 15px; flex-shrink: 0; color: #d7b875; }
 .tool:hover { background: #d7b8751a; box-shadow: inset 0 0 0 1px #d7b87538; color: #f6e6c0; }
-.tool:active { transform: scale(.97); }
+.tool:active, .suggest:active { transform: scale(.97); }
 .pending { width: 42px; cursor: default; }
 .pending:hover { background: #ffffff0a; box-shadow: inset 0 0 0 1px #d7b8751f; }
 .language { letter-spacing: .04em; }
-.account { position: relative; min-width: 0; }
+.signIn > svg { color: #a9b3ff; }
+
+/* Suggest is secondary: a quiet text button, as the CCG uses for rewards and the character checker. */
+.suggest { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px; border: 0; background: none; color: #c9c2af; font-size: 12px; font-weight: 650; white-space: nowrap; cursor: pointer;
+  transition: color .15s, transform .12s; }
+.suggest > svg { width: 15px; height: 15px; flex-shrink: 0; color: #d7b875; transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.suggest:hover, .suggest[aria-expanded="true"] { color: #f6e6c0; }
+.suggest[aria-expanded="true"] > svg { transform: rotate(45deg); }
+
 .trigger { padding: 0 10px 0 5px; }
 .trigger img { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px #d7b87580; }
 .trigger > span { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eee9dc; }
 .trigger > svg { width: 13px; height: 13px; transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
 .trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.menu { position: absolute; z-index: 70; top: calc(100% + 6px); right: 0; width: 180px; padding: 4px; border-radius: 8px;
-  background: #171a14fa; box-shadow: 0 12px 28px #000a, inset 0 0 0 1px #d7b87526; }
+
+.panel { position: absolute; z-index: 70; top: calc(100% + 8px); right: 0; border-radius: 10px; background: #171a14fa; box-shadow: 0 16px 40px #000c, inset 0 0 0 1px #d7b87526; }
+.suggestPanel { width: min(460px, calc(100vw - 24px)); padding: 14px 16px 16px; }
+.menu { width: 180px; padding: 4px; }
 .menu :is(a, button) { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 0 10px; border: 0; border-radius: 5px;
   background: none; color: #ddd5c1; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; transition: background-color .15s, color .15s; }
 .menu :is(a, button):hover { background: #d7b8751a; color: #f6e6c0; }
 .menu svg { width: 14px; height: 14px; flex-shrink: 0; color: #d7b875; }
 .menu .logout, .menu .logout svg { color: #e7a397; }
 .menu .logout:hover { background: #e7a3971a; color: #ffd2c9; }
-.signIn > svg { color: #a9b3ff; }
 
-/* Narrower screens keep the avatar and Discord icon; the name and sign-in text stay available to screen readers. */
-@media (max-width: 1280px) {
+/* As the bar narrows, labels give way in order: account name, wordmark, suggest text, then section labels; the search field narrows too.
+   Hidden labels stay available to screen readers. */
+@media (max-width: 1600px) {
   .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .signIn { padding: 0 11px; }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1500px) {
   .wordmark { display: none; }
   .home { padding-left: 12px; }
 }
-@media (min-width: 761px) and (max-width: 940px) {
+@media (max-width: 1360px) {
+  .suggestLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .suggest { padding: 0 8px; }
+}
+@media (max-width: 1240px) {
+  .searchBox { width: 200px; }
   .nav { gap: 4px; }
   .nav a { padding: 0 10px; gap: 6px; font-size: 12px; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .searchBox { width: 180px; }
+  .nav a { width: 42px; padding: 0; }
+  .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+@media (min-width: 761px) and (max-width: 860px) {
+  .back img { display: none; }
 }
 
 /* Phones: sections move to a tab bar along the bottom edge, as in the CCG. */
 @media (max-width: 760px) {
   .page { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
-  .bar { grid-template-columns: minmax(0, 1fr) auto; min-height: 54px; }
+  /* The search gets its own full-width row under the brand and buttons. */
+  .bar { position: relative; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 8px 6px; min-height: 54px; padding-bottom: 10px; }
+  .tools { display: contents; }
+  .searchBox { grid-column: 1 / -1; grid-row: 2; width: auto; }
+  .popover { position: static; }
   .back img { height: 34px; }
   .crest { width: 38px; }
   .wordmark { display: flex; }
@@ -96,6 +127,10 @@
   .icon svg { width: 17px; height: 17px; }
   .nav a[aria-current="page"] .icon { background: linear-gradient(135deg, #efd393, #c9a45c 52%, #8d9455); box-shadow: 0 3px 10px #c9a45c33, inset 0 1px #ffffff5c; color: #1f1709; }
   .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .suggestPanel { top: calc(100% + 6px); right: 8px; left: 8px; width: auto; }
+}
+@media (max-width: 360px) {
+  .wordmark { display: none; }
 }
 @media (max-width: 400px) {
   .brand { gap: 10px; }
@@ -104,5 +139,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .back, .home, .nav a, .tool, .trigger > svg, .menu :is(a, button), .icon { transition: none; }
+  .back, .home, .nav a, .tool, .suggest, .suggest > svg, .trigger > svg, .menu :is(a, button), .icon { transition: none; }
 }
