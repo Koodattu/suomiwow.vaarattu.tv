@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { FaArrowRight, FaChartLine, FaCrosshairs, FaNetworkWired, FaScaleBalanced } from "react-icons/fa6";
+import { FaArrowRight, FaCalendarDays, FaChartLine, FaCrosshairs, FaNetworkWired, FaScaleBalanced } from "react-icons/fa6";
 
 const ANALYTICS_OPTIONS = [
   {
@@ -32,6 +32,13 @@ const ANALYTICS_OPTIONS = [
     Icon: FaCrosshairs,
     iconClass: "bg-rose-500/15 text-rose-200 shadow-[0_0_0_1px_rgba(251,113,133,0.22)]",
     hoverShadow: "hover:shadow-[0_0_0_1px_rgba(251,113,133,0.4)]",
+  },
+  {
+    href: "/timetable",
+    key: "timetable",
+    Icon: FaCalendarDays,
+    iconClass: "bg-violet-500/15 text-violet-200 shadow-[0_0_0_1px_rgba(167,139,250,0.22)]",
+    hoverShadow: "hover:shadow-[0_0_0_1px_rgba(167,139,250,0.4)]",
   },
 ] as const;
 

@@ -35,11 +35,11 @@ const NAVIGATION_LINKS = [
   { href: "/characters", labelKey: "characterRankings", compactVisibilityClass: "flex", overflowVisibilityClass: "hidden" },
   { href: "/tierlists", labelKey: "tierLists", compactVisibilityClass: "hidden min-[1120px]:flex", overflowVisibilityClass: "min-[1120px]:hidden" },
   { href: "/analytics", labelKey: "raidAnalytics", compactVisibilityClass: "flex", overflowVisibilityClass: "hidden" },
-  { href: "/timetable", labelKey: "raidTimetable", compactVisibilityClass: "hidden min-[1360px]:flex", overflowVisibilityClass: "min-[1360px]:hidden" },
   { href: "/livestreams", labelKey: "livestreams", compactVisibilityClass: "hidden min-[1460px]:flex", overflowVisibilityClass: "min-[1460px]:hidden" },
   { href: "/events", labelKey: "latestEvents", compactVisibilityClass: "hidden", overflowVisibilityClass: "block" },
   { href: "/pickems", labelKey: "pickems", compactVisibilityClass: "hidden min-[1200px]:flex", overflowVisibilityClass: "min-[1200px]:hidden" },
   { href: "/ccg", labelKey: "ccg", compactVisibilityClass: "hidden min-[1280px]:flex", overflowVisibilityClass: "min-[1280px]:hidden" },
+  { href: "/forever", labelKey: "forever", compactVisibilityClass: "hidden min-[1360px]:flex", overflowVisibilityClass: "min-[1360px]:hidden" },
 ] as const;
 
 const getDesktopNavLinkClass = (isCurrent: boolean, previousIsCurrent: boolean, nextIsCurrent: boolean, compact = false) =>
@@ -313,6 +313,9 @@ export default function Navigation() {
   const isActive = (path: string) => {
     if (path === "/") {
       return pathname === "/" || pathname === "/progress";
+    }
+    if (path === "/analytics") {
+      return pathname.startsWith(path) || pathname.startsWith("/timetable");
     }
     return pathname.startsWith(path);
   };

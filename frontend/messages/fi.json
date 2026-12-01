@@ -1027,7 +1027,7 @@
   },
   "analyticsLanding": {
     "eyebrow": "Analytiikka",
-    "description": "Tutki raidien etenemistä, vertaa kiltoja, seuraa hahmojen yhteyksiä tai katso, keihin samat mekaniikat osuvat kerta toisensa jälkeen.",
+    "description": "Tutki raidien etenemistä, vertaa kiltoja, seuraa hahmojen yhteyksiä, katso, keihin samat mekaniikat osuvat kerta toisensa jälkeen, tai tarkista kiltojen raidiajat.",
     "raids": {
       "title": "Raidianalytiikka",
       "description": "Tutki seurattujen kiltojen etenemistä, pomokaatoja, raidiaktiivisuutta ja suoritusten kehitystä."
@@ -1043,6 +1043,10 @@
     "mechanics": {
       "title": "Osumamagneetit",
       "description": "Kehen osuu taas? Vertaa Mythic-pomojen tuttujen mekaniikkojen aiheuttamaa vahinkoa ja osumia."
+    },
+    "timetable": {
+      "title": "Aikataulu",
+      "description": "Katso, minä päivinä ja mihin aikaan killat raidaavat."
     }
   },
   "mechanicLeaderboard": {
@@ -1212,7 +1216,6 @@
     "progressLeaderboard": "Edistyminen",
     "allGuilds": "Killat",
     "compare": "Vertailu",
-    "raidTimetable": "Aikataulu",
     "characterRankings": "Hahmot",
     "livestreams": "Suoratoistot",
     "tierLists": "Tier Listat",
@@ -1263,7 +1266,8 @@
     "horseRaceCharacters": "Characters",
     "horseRaceBackground": "Background",
     "more": "Lisää",
-    "ccg": "CCG"
+    "ccg": "CCG",
+    "forever": "Forever"
   },
   "searchPage": {
     "title": "Haku",

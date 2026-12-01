@@ -1027,7 +1027,7 @@
   },
   "analyticsLanding": {
     "eyebrow": "Analytics",
-    "description": "Explore raid progression, compare guilds, follow character connections, or see who keeps finding the same mechanic.",
+    "description": "Explore raid progression, compare guilds, follow character connections, see who keeps finding the same mechanic, or check when guilds raid.",
     "raids": {
       "title": "Raid Analytics",
       "description": "Inspect progression, boss kills, raid activity, and performance trends across tracked guilds."
@@ -1043,6 +1043,10 @@
     "mechanics": {
       "title": "Mechanic magnets",
       "description": "Who keeps getting hit? Compare damage and hits from iconic Mythic boss mechanics."
+    },
+    "timetable": {
+      "title": "Timetable",
+      "description": "See which days and hours each guild raids."
     }
   },
   "mechanicLeaderboard": {
@@ -1212,7 +1216,6 @@
     "progressLeaderboard": "Progress",
     "allGuilds": "Guilds",
     "compare": "Compare",
-    "raidTimetable": "Timetable",
     "characterRankings": "Characters",
     "livestreams": "Livestreams",
     "tierLists": "Tier Lists",
@@ -1263,7 +1266,8 @@
     "horseRaceCharacters": "Characters",
     "horseRaceBackground": "Background",
     "more": "More",
-    "ccg": "CCG"
+    "ccg": "CCG",
+    "forever": "Forever"
   },
   "searchPage": {
     "title": "Search",
