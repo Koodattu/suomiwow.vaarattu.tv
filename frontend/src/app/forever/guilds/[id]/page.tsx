@@ -11,7 +11,7 @@ import { GuildDirectoryBackLink, GuildHeader, guildPageSize } from "@/components
 import { classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, Skeleton, SkeletonLines } from "@/components/forever/ForeverShared";
 import { ClassIcon, GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
 import { KillFeed, KillTime, RaidOpens, RaidPips, raidStatus } from "@/components/forever/ForeverRaidParts";
-import { foreverApi, foreverCharacterPath, foreverGuildPath, foreverRace, foreverRouteIdentity } from "@/lib/forever-api";
+import { foreverApi, ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRace, foreverRouteIdentity } from "@/lib/forever-api";
 import { filterForeverRoster, rosterSorts, type ForeverGuildDirectory, type RosterSort, type PublicForeverGuildDetail } from "@/lib/forever-guilds";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/guilds.module.css";
@@ -162,13 +162,18 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
   </section>;
 }
 
+// Why a guild has no page: rejected as not Finnish, or not tracked. Neither changes on a retry.
+const UNTRACKED: Record<string, "guilds.notFinnish" | "guilds.notTracked"> = { guild_not_finnish: "guilds.notFinnish", guild_not_tracked: "guilds.notTracked" };
+const untrackedReason = (error: unknown) => error instanceof ForeverApiError ? UNTRACKED[error.code] : undefined;
+
 export default function ForeverGuildPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: segment } = use(params), t = useTranslations("forever"), router = useRouter(), client = useQueryClient();
   const id = foreverRouteIdentity(segment);
   const query = useQuery<PublicForeverGuildDetail>({
     queryKey: ["forever", "guild", id],
     queryFn: ({ signal }) => foreverApi<PublicForeverGuildDetail>(`forever/guilds/${encodeURIComponent(id)}`, "GET", undefined, signal),
-    staleTime: 30_000, refetchInterval: 60_000,
+    staleTime: 30_000, refetchInterval: query => untrackedReason(query.state.error) ? false : 60_000,
+    retry: (failures, error) => !untrackedReason(error) && failures < 1,
     // The directory row, if loaded, fills the header while the roster and overview arrive.
     placeholderData: () => {
       const row = client.getQueryData<ForeverGuildDirectory>(["forever", "guilds"])?.guilds.find(guild => guild._id === id || (guild.region === "eu" && guild.slug === id));
@@ -179,6 +184,7 @@ export default function ForeverGuildPage({ params }: { params: Promise<{ id: str
   const guild = query.data ?? (loading ? { _id: id, name: "", region: "eu", slug: id, rosterCount: 0, lastFetchedAt: null, faction: null, ruleset: null,
     level60: 0, crest: null, armoryUrl: "", foundedAt: null, roster: [] } : undefined);
   const loaded = query.isPlaceholderData ? undefined : query.data;
+  const untracked = untrackedReason(query.error);
   // Old links used the guild's ID; EU guilds now live at their name.
   useEffect(() => {
     const guild = loaded;
@@ -188,7 +194,9 @@ export default function ForeverGuildPage({ params }: { params: Promise<{ id: str
   }, [loaded, id, router, client]);
   return <div className={world.world}><div className={world.shell}>
     <GuildHeader />
-    {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button>
+    {untracked ? <section className={world.empty}><h2>{t("guilds.notTrackedTitle")}</h2><p>{t(untracked)}</p>
+      <Link className={`${world.backToBoard} ${styles.untrackedBack}`} href="/forever/guilds"><FiArrowLeft aria-hidden="true" />{t("guilds.back")}</Link></section>
+      : query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button>
       <Link className={world.backToBoard} href="/forever/guilds">{t("guilds.back")}</Link></div>}
     <p className="sr-only" role="status">{loading ? t("loading") : ""}</p>
     {guild && loading && <div aria-busy="true">

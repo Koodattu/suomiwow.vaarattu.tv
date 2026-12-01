@@ -59,7 +59,12 @@ export async function publicGuildDetail(id: Types.ObjectId | string) {
     try { identity = { region: "eu", slug: normalizeSlug(id) }; } catch { throw new ForeverError("not_found", 404); }
   }
   const guild = await ForeverGuild.findOne({ ...publicGuildFilter, ...identity }).select(guildFields).lean<Guild | null>();
-  if (!guild) throw new ForeverError("not_found", 404);
+  if (!guild) {
+    // Profiles link to every character's guild, so say why there is no page: guilds are rejected for not being
+    // Finnish; any other guild (unknown, suggested, awaiting review, paused or hidden) is simply not tracked.
+    const known = await ForeverGuild.findOne(identity).select("status").lean();
+    throw new ForeverError(known?.status === "rejected" ? "guild_not_finnish" : "guild_not_tracked", 404);
+  }
   const members = await ForeverCharacter.find({
     status: "tracked", region: guild.region, slug: { $in: guild.roster.map(member => member.slug) },
   }).select("region slug guild avatarUrl source independentlyTracked").lean();

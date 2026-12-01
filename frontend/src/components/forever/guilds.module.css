@@ -1,5 +1,7 @@
 /* Guild directory and guild profile. Links highlight on hover, never underline. */
 .error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; }
+/* Leads back from a guild without a page; sits under the explanation, not flush against it. */
+.untrackedBack { margin: 18px 0 0; }
 .quiet { color: #c0bba9; font-size: 13px; }
 .gold { color: #f2d498; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }

@@ -76,11 +76,19 @@ test("public roster includes untracked members without exposing admin fields", a
     "current raids are listed before anyone has a kill");
 });
 
-test("hidden, unapproved and missing guilds cannot be opened directly", async t => {
+test("hidden, unapproved and missing guilds cannot be opened, and say why", async t => {
+  let stored: { status: string; hidden?: boolean } | null = null;
   t.mock.method(ForeverGuild, "findOne", (filter: Record<string, unknown>) => {
+    if (filter.status === undefined) { assert.deepEqual(filter, { _id: guildId }); return query(stored); }
     assert.equal(filter.status, "approved"); assert.deepEqual(filter.hidden, { $ne: true });
     return query(null);
   });
   t.mock.method(ForeverCharacter, "find", () => { throw new Error("Unexpected roster query"); });
-  await assert.rejects(publicGuildDetail(guildId), { code: "not_found", status: 404 });
+  stored = { status: "rejected", hidden: true };
+  await assert.rejects(publicGuildDetail(guildId), { code: "guild_not_finnish", status: 404 }, "rejected guilds are not Finnish");
+  for (const state of [null, { status: "proposed" }, { status: "pending" }, { status: "paused", hidden: true }, { status: "approved", hidden: true }]) {
+    stored = state;
+    await assert.rejects(publicGuildDetail(guildId), { code: "guild_not_tracked", status: 404 }, JSON.stringify(state));
+  }
+  await assert.rejects(publicGuildDetail("x".repeat(500)), { code: "not_found", status: 404 }, "not a guild name at all");
 });
