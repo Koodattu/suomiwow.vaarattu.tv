@@ -22,6 +22,16 @@ export function mayFetchProfile(level?: number | null, rosterLevel?: number | nu
 export const lowLevelCharacters = { $or: [{ level: { $gte: 1, $lt: MIN_PROFILE_LEVEL } },
   { level: null, rosterLevel: { $gte: 1, $lt: MIN_PROFILE_LEVEL } }] };
 
+// Outside every approved roster, a profile that has failed for a week most likely no longer exists under
+// this name: the character was deleted or renamed (a forced rename shows as "Player…" first). Its last
+// guild would otherwise keep claiming it, and its slow retries would never end.
+export const MISSING_AFTER = 7 * 24 * 60 * MINUTE;
+export function missingCharacters(now: Date) {
+  const cutoff = new Date(now.getTime() - MISSING_AFTER);
+  return { status: "tracked" as const, rosterCoverageUntil: null, failures: { $gte: 5 }, errorCode: { $in: ["not_found", "upstream_error"] },
+    $or: [{ lastFetchedAt: { $lt: cutoff } }, { lastFetchedAt: null, createdAt: { $lt: cutoff } }] };
+}
+
 function identityPhase(identity: { region: string; slug: string }, interval: number) {
   return createHash("sha256").update(`${identity.region}:${identity.slug}`).digest().readUInt32BE(0) % interval;
 }

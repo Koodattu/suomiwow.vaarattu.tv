@@ -72,7 +72,7 @@ export async function addCharacter(url: unknown, source: "admin" | "proposal", u
   } catch (error) { if ((error as { code?: number }).code !== 11000) throw error; }
   if (source === "admin") {
     // Explicit admin action may resume a paused/rejected character. Existing retry deadlines remain intact.
-    await ForeverCharacter.updateOne(identity, { $set: { status: "tracked", independentlyTracked: true } });
+    await ForeverCharacter.updateOne(identity, { $set: { status: "tracked", independentlyTracked: true, failures: 0 }, $unset: { retiredAt: 1 } });
   }
   const character = await ForeverCharacter.findOne(identity).select("status").lean();
   if (twitchChannel !== undefined) await setCharacterTwitch(String(character!._id), twitchChannel);
@@ -109,7 +109,10 @@ export async function setGuildVisibility(id: unknown, hidden: unknown) {
 
 export async function setCharacterStatus(id: unknown, status: unknown) {
   if (!["tracked", "paused", "rejected"].includes(String(status))) throw new ForeverError("invalid_input");
-  const result = await ForeverCharacter.updateOne({ _id: objectId(id) }, { $set: { status, ...(status === "tracked" ? { independentlyTracked: true } : {}) } });
+  // An admin's decision replaces the worker's missing-character pause, which a roster would undo.
+  // A resumed character gets a fresh run of attempts before it can count as missing again.
+  const result = await ForeverCharacter.updateOne({ _id: objectId(id) }, { $set: { status, ...(status === "tracked" ? { independentlyTracked: true, failures: 0 } : {}) },
+    $unset: { retiredAt: 1 } });
   if (!result.matchedCount) throw new ForeverError("not_found", 404);
   await invalidateForeverLeaderboard();
 }
@@ -126,8 +129,8 @@ export async function adminCharacterAction(ids: unknown, action: unknown) {
   else if (action === "rejected") filter.status = "pending";
   else filter.$or = [{ status: { $ne: "tracked" } }, { independentlyTracked: { $ne: true } }];
   // Admin retries override an individual backoff, never the shared Retry-After pause.
-  const result = await ForeverCharacter.updateMany(filter, { $set: action === "retry" ? { nextFetchAt: new Date(), refreshQueuedAt: new Date() }
-    : { status: action, ...(action === "tracked" ? { independentlyTracked: true } : {}) } });
+  const result = await ForeverCharacter.updateMany(filter, action === "retry" ? { $set: { nextFetchAt: new Date(), refreshQueuedAt: new Date() } }
+    : { $set: { status: action, ...(action === "tracked" ? { independentlyTracked: true, failures: 0 } : {}) }, $unset: { retiredAt: 1 } });
   if (result.modifiedCount && action !== "retry") await invalidateForeverLeaderboard();
   return { updated: result.modifiedCount, skipped: uniqueIds.length - result.modifiedCount };
 }

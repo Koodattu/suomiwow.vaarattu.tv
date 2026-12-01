@@ -5,7 +5,7 @@ import { ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker } fr
 import { ArmoryError, fetchForeverCharacter, fetchForeverGuild, fetchForeverRoster, ForeverGuildData, ForeverIdentity, ForeverProfile, ForeverRoster } from "./forever-armory";
 import { armoryQueueHealth, failureDelay, lowLevelCharacters, LOW_LEVEL_RECHECK_INTERVAL, MIN_PROFILE_LEVEL, nextRosterFetchAt, profileFetchEligibility, refreshDelay, validateProgress } from "./forever-policy";
 import { visibleForeverCharacters } from "./forever-visibility";
-import { applyApprovedRoster, releaseRosterCoverage, scheduleUncoveredLowLevels } from "./forever-roster-sync";
+import { applyApprovedRoster, releaseRosterCoverage, retireMissingCharacters, scheduleUncoveredLowLevels } from "./forever-roster-sync";
 import { foreverSeedRecords } from "./forever-seed";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 import { recordOnline } from "./forever-analytics-timeline";
@@ -100,6 +100,8 @@ export class ForeverRunner {
       if (now.getTime() >= this.nextCoverageSweep) {
         await releaseRosterCoverage({ rosterCoverageUntil: { $lte: now, $ne: null } }, now);
         await scheduleUncoveredLowLevels(now);
+        // Failures during an outage say nothing about single characters.
+        if (lease.lastSuccessAt && now.getTime() - lease.lastSuccessAt.getTime() < 10 * 60_000) await retireMissingCharacters(now);
         this.nextCoverageSweep = now.getTime() + COVERAGE_SWEEP_MS;
       }
       const visible = await visibleForeverCharacters();

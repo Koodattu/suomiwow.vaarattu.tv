@@ -392,7 +392,8 @@ Unavailable profiles wait at least six hours before another attempt; longer erro
 backoff/Retry-After still applies. This lane uses regular character turns, not new
 character priority. Fresh roster presence cancels it. A successful level-10+ profile clears the
 flag and resumes normal tracking. These deadlines and failures survive restart;
-no speculative level changes are stored.
+no speculative level changes are stored. Each unavailable check counts as a failure, so
+a character that stays unpublished is retired as missing after a week (see below).
 
 Hiding a guild only hides guild-dependent imports. Seeded characters, direct admin
 additions and individually approved characters remain visible and continue polling
@@ -547,7 +548,21 @@ bypasses retry deadlines, moderation, visibility, or the level-10 profile thresh
   issues do not establish an outage. The evidence resets after an outage pause.
 - HTTP 429, 401/403 and explicit Retry-After responses pause the shared queue
   immediately for at least two minutes, respecting longer Retry-After values.
-  No failure deletes data or abandons a job.
+  No failure deletes data. Guilds and roster-covered characters are never abandoned.
+- Missing characters: a tracked character outside every approved roster with at least
+  five failed profile checks (404 or upstream error) and no roster sighting or successful
+  profile for seven days is paused with `retiredAt`, keeping its history. It most likely
+  was deleted or renamed. Retirement runs only while the Armory answered successfully
+  within the last ten minutes. Any approved roster listing it again resumes it; an admin
+  status change replaces the worker's pause, and an admin pause is never undone by a roster.
+- Renames: a character keeps its Blizzard ID through a rename. When a roster lists a known
+  ID under a new name, the record moves to that name with its history, Twitch channel and
+  details, and its name rating is cleared for the new name. If the new name is already
+  tracked, the old record's earlier history, online days, Twitch channel and details fold
+  into it and the old record is deleted, freeing its name. Forced renames show as
+  `PlayerXXXXXX YYYYYY` placeholders until the owner picks a new name.
+  `npm run merge:forever-renames` previews, and with `--apply` merges, six November 2026
+  placeholders that predate roster character IDs. It skips pairs already merged or no longer matching.
 
 These are eligibility intervals, not freshness promises. Response times, queue
 size, and upstream backoff determine actual freshness. The public

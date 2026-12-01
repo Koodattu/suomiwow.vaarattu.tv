@@ -27,6 +27,8 @@ const characterSchema = new Schema({
   // so analytics can tell who was online in any 24 hours ending at a day's end or now.
   onlineDays: { type: [{ type: Date }], default: undefined },
   lowLevelRecheck: Boolean,
+  // Set when the worker paused a missing character; any approved roster listing it again resumes tracking.
+  retiredAt: Date,
   rosterObservedAt: Date, rosterLevel: Number, rosterGuildSlug: String, rosterCoverageUntil: Date,
   guild: { type: new Schema({ ...identity, name: String }, { _id: false }), default: null },
   history: { type: [new Schema({ level: { type: Number, required: true }, observedAt: { type: Date, required: true }, sourceUpdatedAt: Date,
@@ -48,6 +50,8 @@ characterSchema.index({ status: 1, profileFetchedAt: 1, sourceUpdatedAt: 1, next
 characterSchema.index({ rosterCoverageUntil: 1 });
 characterSchema.index({ status: 1, lowLevelRecheck: 1, rosterCoverageUntil: 1 });
 characterSchema.index({ region: 1, rosterGuildSlug: 1 });
+characterSchema.index({ failures: 1, _id: 1 }, { partialFilterExpression: { failures: { $gte: 5 } } });
+characterSchema.index({ region: 1, blizzardId: 1 }, { partialFilterExpression: { blizzardId: { $type: "number" } } });
 characterSchema.index({ region: 1, status: 1, "guild.slug": 1 });
 
 const guildSchema = new Schema({

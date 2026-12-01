@@ -1,7 +1,8 @@
 import { AnyBulkWriteOperation, ClientSession, InferSchemaType } from "mongoose";
 import { characterRenders, ForeverRegion, ForeverRoster } from "./forever-armory";
 import { ForeverCharacter } from "./forever.models";
-import { lowLevelCharacters, nextLowLevelRecheckAt, profileFetchEligibility, ROSTER_COVERAGE } from "./forever-policy";
+import { lowLevelCharacters, missingCharacters, nextLowLevelRecheckAt, profileFetchEligibility, ROSTER_COVERAGE } from "./forever-policy";
+import { linkRenamedMembers } from "./forever-renames";
 
 // Bulk updates contain plain history entries and nullable (unscheduled) queue deadlines.
 type StoredCharacter = Omit<InferSchemaType<typeof ForeverCharacter.schema>, "history" | "nextFetchAt"> & {
@@ -19,7 +20,8 @@ export async function releaseRosterCoverage(filter: Record<string, unknown>, now
 }
 
 /** A historical sub-10 level is not permanent proof that a departed character
- * is still below 10. Only uncovered characters enter this slow discovery lane. */
+ * is still below 10. Only uncovered characters enter this slow discovery lane, and each of its misses
+ * counts as a failure, so a character that stays unpublished is retired as missing after a week. */
 export async function scheduleUncoveredLowLevels(now: Date) {
   const characters = await ForeverCharacter.find({ $and: [lowLevelCharacters, { status: "tracked", lowLevelRecheck: { $ne: true }, rosterCoverageUntil: null }] })
     .select("region slug nextFetchAt failures").lean();
@@ -29,6 +31,12 @@ export async function scheduleUncoveredLowLevels(now: Date) {
     update: { $set: { lowLevelRecheck: true, nextFetchAt: new Date(Math.max(nextLowLevelRecheckAt(character, now.getTime()).getTime(),
       character.failures ? character.nextFetchAt?.getTime() || 0 : 0)) } },
   } })));
+}
+
+/** Pauses characters that have gone missing (see `missingCharacters`). Their history stays; a roster resumes them. */
+export async function retireMissingCharacters(now: Date) {
+  const result = await ForeverCharacter.updateMany(missingCharacters(now), { $set: { status: "paused", retiredAt: now } });
+  return result.modifiedCount;
 }
 
 /**
@@ -45,12 +53,15 @@ export async function applyApprovedRoster(
   await releaseRosterCoverage({ region: guild.region, rosterGuildSlug: guild.slug, slug: { $nin: slugs } }, now, session);
   if (!roster.length) return false;
 
+  const renamed = await linkRenamedMembers(guild.region as ForeverRegion, roster, session);
   await ForeverCharacter.bulkWrite<StoredCharacter>(roster.map(member => ({ updateOne: {
     filter: { region: member.region, slug: member.slug },
     update: { $setOnInsert: { region: member.region, slug: member.slug, source: "guild", status: "tracked", nextFetchAt: null } }, upsert: true,
   } })), { session });
   const promoted = await ForeverCharacter.updateMany({ region: guild.region, slug: { $in: slugs }, status: "pending" },
     { $set: { status: "tracked", independentlyTracked: false } }, { session });
+  const resumed = await ForeverCharacter.updateMany({ region: guild.region, slug: { $in: slugs }, status: "paused", retiredAt: { $ne: null } },
+    { $set: { status: "tracked", failures: 0, nextFetchAt: now }, $unset: { retiredAt: 1, errorCode: 1 } }, { session });
   const characters = await ForeverCharacter.find({ region: guild.region, slug: { $in: slugs }, status: "tracked" })
     .select("slug level guild nameRating nextFetchAt sourceUpdatedAt rosterGuildSlug").session(session).lean();
   const members = new Map(roster.map(member => [member.slug, member]));
@@ -61,7 +72,7 @@ export async function applyApprovedRoster(
     character.guild?.slug !== guild.slug);
   if (departed.length) await releaseRosterCoverage({ _id: { $in: departed.map(character => character._id) }, rosterGuildSlug: guild.slug }, now, session);
 
-  let ratingMembershipChanged = promoted.modifiedCount > 0;
+  let ratingMembershipChanged = renamed || promoted.modifiedCount > 0 || resumed.modifiedCount > 0;
   const writes: AnyBulkWriteOperation<StoredCharacter>[] = characters.filter(character => !departed.includes(character)).map(character => {
     const member = members.get(character.slug)!;
     // Levels only rise; history keeps the first observation of each.

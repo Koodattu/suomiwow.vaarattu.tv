@@ -10,6 +10,7 @@ import { releaseRosterCoverage, scheduleUncoveredLowLevels } from "../src/featur
 import * as service from "../src/features/forever/forever.service";
 import { seedForeverCharacters } from "../src/features/forever/forever-seed";
 import { foreverLeaderboardCache, invalidateForeverLeaderboard } from "../src/features/forever/forever-leaderboard";
+import { ForeverCharacterDetail } from "../src/features/forever/forever-details.models";
 
 const DAY = 86_400_000;
 const uri = process.env.FOREVER_TEST_MONGODB_URI;
@@ -471,6 +472,89 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       const covered = await ForeverCharacter.collection.findOne({ slug: "covered-member" });
       assert.deepEqual([covered!.ruleset, "rulesetInferredFromGuild" in covered!, covered!.nextFetchAt], ["Normal", false, null]);
       assert.equal((await ForeverCharacter.collection.findOne({ slug: "covered-60" }))!.nextFetchAt.getTime(), future.getTime());
+    });
+
+    await t.test("characters failing outside every roster for a week are retired until a roster or an admin resumes them", async () => {
+      const future = new Date(Date.now() + DAY), weekAgo = new Date(Date.now() - 8 * DAY);
+      const failing = { failures: 6, errorCode: "not_found", lastFetchedAt: weekAgo, nextFetchAt: future, guild: guildIdentity };
+      await ForeverWorker.updateOne({ _id: "armory" }, { $set: { lastSuccessAt: new Date() } });
+      const ghost = await tracked("ghost-member", { ...failing, level: 60 });
+      const lowGhost = await tracked("low-ghost", { ...failing, level: 5, lowLevelRecheck: true });
+      const upstream = await tracked("upstream-ghost", { ...failing, errorCode: "upstream_error" });
+      const recent = await tracked("recent-failure", { ...failing, lastFetchedAt: new Date(Date.now() - 2 * DAY) });
+      const few = await tracked("few-failures", { ...failing, failures: 4 });
+      const covered = await tracked("covered-failure", { ...failing, rosterCoverageUntil: future });
+      const stale = await tracked("stale-failure", { ...failing, errorCode: "stale_data" });
+      const idle = () => new ForeverRunner({ roster: async () => roster([]), character: async () => { throw new Error("nothing is due"); } }).tick();
+      await ready(); await idle();
+      const status = async (id: unknown) => (await ForeverCharacter.findById(id).lean())!;
+      for (const record of [ghost, lowGhost, upstream]) {
+        const stored = await status(record._id);
+        assert.equal(stored.status, "paused", record.slug); assert.ok(stored.retiredAt instanceof Date, record.slug);
+        assert.equal(stored.history.length, 1, "history is kept");
+      }
+      for (const record of [recent, few, covered, stale]) assert.equal((await status(record._id)).status, "tracked", record.slug);
+      assert.equal((await service.leaderboard()).characters.some(character => character.slug === "ghost-member"), false, "a retired character no longer counts for its guild");
+
+      // Failures while the Armory itself is failing are no evidence against single characters.
+      await ForeverWorker.updateOne({ _id: "armory" }, { $set: { lastSuccessAt: new Date(Date.now() - 60 * MINUTE) } });
+      const duringOutage = await tracked("outage-failure", failing);
+      await ready(); await idle();
+      assert.equal((await status(duringOutage._id)).status, "tracked");
+
+      await guild();
+      await run([member("ghost-member", 60), member("low-ghost", 6)], async identity => profile(identity.slug, 60));
+      const resumed = await status(ghost._id);
+      assert.deepEqual([resumed.status, resumed.retiredAt, resumed.failures, resumed.errorCode], ["tracked", undefined, 0, undefined]);
+      assert.ok(resumed.nextFetchAt instanceof Date && resumed.nextFetchAt <= new Date(), "a resumed level 60 is checked right away");
+      const resumedLow = await status(lowGhost._id);
+      assert.deepEqual([resumedLow.status, resumedLow.level, resumedLow.nextFetchAt], ["tracked", 6, null]);
+
+      await service.setCharacterStatus(String(upstream._id), "tracked");
+      const byAdmin = await status(upstream._id);
+      assert.deepEqual([byAdmin.status, byAdmin.retiredAt, byAdmin.failures], ["tracked", undefined, 0], "an admin resume starts a fresh run of attempts");
+      await service.setCharacterStatus(String(upstream._id), "paused");
+      await run([member("upstream-ghost")]);
+      assert.equal((await status(upstream._id)).status, "paused", "a roster never undoes an admin pause");
+    });
+
+    await t.test("a roster member whose character ID is tracked under another name is that character renamed", async () => {
+      await guild();
+      const now = Date.now(), day = (days: number) => new Date(now - days * DAY);
+      const old = await tracked("old-name", { blizzardId: 4242, twitchChannel: "streamer", rosterGuildSlug: guildIdentity.slug,
+        nameRating: { name: "old name", score: 7, category: "pun" }, level: 20,
+        history: [{ level: 18, observedAt: day(2) }, { level: 20, observedAt: day(1) }] });
+      await ForeverCharacterDetail.create({ region: "eu", slug: "old-name", armory: { fetchedAt: new Date() } });
+      await ForeverCharacterDetail.create({ region: "eu", slug: "new-name", armory: { fetchedAt: day(30) } });
+      await run([{ ...member("new-name", 21), blizzardId: 4242 }]);
+      assert.equal(await ForeverCharacter.countDocuments({ slug: "old-name" }), 0);
+      const renamed = await find("new-name");
+      assert.equal(String(renamed._id), String(old._id), "the record moves with its history");
+      assert.deepEqual([renamed.name, renamed.twitchChannel, renamed.nameRating], ["new name", "streamer", undefined]);
+      assert.deepEqual(renamed.history.map(point => point.level), [18, 20, 21]);
+      const details = await ForeverCharacterDetail.find({ region: "eu" }).lean();
+      assert.deepEqual(details.map(detail => [detail.slug, detail.armory!.fetchedAt.getTime() > day(1).getTime()]), [["new-name", true]],
+        "the character's own details move; the former holder's are dropped");
+      await ForeverCharacterDetail.deleteMany({});
+    });
+
+    await t.test("a rename already tracked under its new name absorbs the old record", async () => {
+      await guild();
+      const now = Date.now(), day = (days: number) => new Date(now - days * DAY);
+      await tracked("playerabcdef-ghijkl", { blizzardId: 777, twitchChannel: "streamer", independentlyTracked: true, level: 44,
+        history: [{ level: 40, observedAt: day(5) }, { level: 44, observedAt: day(3) }], onlineDays: [day(4)] });
+      await ForeverCharacterDetail.create({ region: "eu", slug: "playerabcdef-ghijkl", armory: { fetchedAt: day(3) } });
+      const current = await tracked("real-name", { level: 44, lastLevelAt: day(1), history: [{ level: 44, observedAt: day(1) }], onlineDays: [day(1)] });
+      await run([{ ...member("real-name", 44), blizzardId: 777 }]);
+      assert.equal(await ForeverCharacter.countDocuments({ slug: "playerabcdef-ghijkl" }), 0, "the old name is free again");
+      const merged = await find("real-name");
+      assert.equal(String(merged._id), String(current._id));
+      assert.deepEqual(merged.history.map(point => [point.level, point.observedAt.getTime()]), [[40, day(5).getTime()], [44, day(3).getTime()]]);
+      assert.equal(merged.lastLevelAt?.getTime(), day(3).getTime(), "the level was reached under the old name");
+      assert.deepEqual([merged.twitchChannel, merged.independentlyTracked, merged.blizzardId], ["streamer", true, 777]);
+      assert.deepEqual(merged.onlineDays?.map(at => at.getTime()), [day(4).getTime(), day(1).getTime()].sort((a, b) => a - b));
+      assert.deepEqual((await ForeverCharacterDetail.find({ region: "eu" }).lean()).map(detail => detail.slug), ["real-name"]);
+      await ForeverCharacterDetail.deleteMany({});
     });
 
     await t.test("a thousand-member roster uses bounded bulk operations and one upstream call", async () => {
