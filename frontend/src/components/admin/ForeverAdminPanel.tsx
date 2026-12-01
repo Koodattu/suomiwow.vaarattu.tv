@@ -193,8 +193,12 @@ export default function ForeverAdminPanel() {
             <p className={styles.adminHelp}>{t("guildApprovalNote")}</p>
             {activeGuild.lastFetchedAt ? <>
               <label className={styles.adminSearch}>{t("admin.searchRoster")}<input className={styles.input} type="search" value={rosterSearch} onChange={(event) => setRosterSearch(event.target.value)} /></label>
-              <div className={styles.tableScroll} tabIndex={0} role="region" aria-label={t("previewRoster")}><table className={`${styles.table} ${styles.rosterTable}`}><thead><tr>{["character", "className", "level", "status"].map((key) => <th key={key} scope="col">{t(key)}</th>)}</tr></thead><tbody>
-                {members.map((member) => <tr key={member.slug}><td><a className={styles.adminLink} style={{ color: classColor(member.className) }} href={`https://worldofwarcraft.blizzard.com/en-gb/forever/${member.region}/armory/character/${encodeURIComponent(member.slug)}`} target="_blank" rel="noreferrer">{member.name} ↗</a></td><td style={{ color: classColor(member.className) }}>{member.className}</td><td>{member.level}</td><td>{member.trackingStatus && member.trackingStatus !== "untracked" ? t(`statuses.${member.trackingStatus}`) : t("admin.untracked")}</td></tr>)}
+              <div className={styles.tableScroll} tabIndex={0} role="region" aria-label={t("previewRoster")}><table className={`${styles.table} ${styles.rosterTable}`}><thead><tr>{["character", "className", "level", "status", "actions"].map((key) => <th key={key} scope="col">{t(key)}</th>)}</tr></thead><tbody>
+                {members.map((member) => {
+                  const armoryLink = `https://worldofwarcraft.blizzard.com/en-gb/forever/${member.region}/armory/character/${encodeURIComponent(member.slug)}`;
+                  return <tr key={member.slug}><td><a className={styles.adminLink} style={{ color: classColor(member.className) }} href={armoryLink} target="_blank" rel="noreferrer">{member.name} ↗</a></td><td style={{ color: classColor(member.className) }}>{member.className}</td><td>{member.level}</td><td>{member.trackingStatus && member.trackingStatus !== "untracked" ? t(`statuses.${member.trackingStatus}`) : t("admin.untracked")}</td>
+                    <td><div className={styles.adminActions}>{member.trackingStatus !== "tracked" && <button className={buttonClass} disabled={busy} onClick={() => void act("characters", "POST", { url: armoryLink })}>{t("approveCharacter")}</button>}</div></td></tr>;
+                })}
               </tbody></table></div>{!members.length && <p className={styles.adminHelp}>{t("admin.noRosterMatches")}</p>}
             </> : <p className={styles.adminEmptyRoster}>{t(activeGuild.errorCode ? "admin.rosterUnavailable" : "awaitingRoster")}</p>}
           </>}
