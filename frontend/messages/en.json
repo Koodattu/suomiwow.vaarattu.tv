@@ -268,6 +268,7 @@
       "matrixScroll": "Race and class counts — scroll horizontally for all classes",
       "activity": "Leveling activity",
       "activityRule": "Characters at levels 1–9 and 60 always count as active. At levels 10–59, characters count as active for 24 hours after we first see them or record a level gain.",
+      "activityRuleOnline": "Characters at levels 1–9 always count as active. At levels 10–59, a character counts as active for 24 hours after we first see it or record a level gain. A level 60 character counts as active for 24 hours after it was last online; before {since}, it always counts as active.",
       "activeShort": "active",
       "inactiveShort": "inactive",
       "active": "Active characters",

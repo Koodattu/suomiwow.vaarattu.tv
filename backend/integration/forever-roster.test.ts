@@ -134,6 +134,7 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       assert.equal(after.level, 31); assert.equal(after.profileLevel, 20); assert.equal(after.failures, 0);
       assert.equal(after.history.length, 2); assert.equal(after.lastLevelAt?.getTime(), before.lastLevelAt?.getTime());
       assert.equal(after.nextFetchAt, null, "still covered below 60");
+      assert.equal(after.onlineDays, undefined, "online times are kept for level 60s only");
       await ForeverCharacter.updateOne({ _id: after._id }, { $set: { nextFetchAt: new Date(0) } });
       await run(roster([]), async () => profile("first-member", 19));
       const regressed = await find("first-member");
@@ -193,11 +194,14 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       await run(roster([]), async (identity: { slug: string }, after?: Date | null) => { since.push(after); return null; });
       const checked = await find("capped-member");
       assert.equal(since[0]?.getTime(), checked.sourceUpdatedAt?.getTime(), "asks only for a newer save");
-      assert.deepEqual([checked.level, checked.failures, checked.statsNextCheckAt], [60, 0, undefined]);
+      assert.deepEqual([checked.level, checked.failures, checked.statsNextCheckAt, checked.onlineDays], [60, 0, undefined, undefined]);
       assert.ok(checked.nextFetchAt!.getTime() > Date.now() + LEVEL_60_INTERVAL - MINUTE && checked.nextFetchAt!.getTime() <= Date.now() + LEVEL_60_INTERVAL);
       await ForeverCharacter.updateOne({ _id: checked._id }, { $set: { nextFetchAt: new Date(0) } });
-      await run(roster([]), async () => ({ ...profile("capped-member", 60), sourceUpdatedAt: new Date() }));
-      assert.ok((await find("capped-member")).statsNextCheckAt! <= new Date(), "a new save makes the profile details due");
+      const savedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+      await run(roster([]), async () => ({ ...profile("capped-member", 60), sourceUpdatedAt: savedAt }));
+      const saved = await find("capped-member");
+      assert.ok(saved.statsNextCheckAt! <= new Date(), "a new save makes the profile details due");
+      assert.deepEqual(saved.onlineDays, [savedAt], "a level 60's save time is when it was last online");
     });
 
     await t.test("manual refresh requests survive roster updates for level 60s and instant refresh precedes a due guild", async t => {
@@ -442,9 +446,12 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       const failed = await ForeverGuild.create({ ...guildIdentity, slug: "failed-guild", status: "approved", failures: 4, nextFetchAt: future });
       await initializeForever();
       const first = await ForeverGuild.findById(g._id).lean();
+      const since = (await ForeverWorker.findById("armory").lean())?.onlineSince;
+      assert.ok(since instanceof Date, "online tracking has a start");
       assert.equal(first?.rosterPollingVersion, 1); assert.ok(first!.nextFetchAt!.getTime() <= Date.now() + ROSTER_INTERVAL);
       await initializeForever();
       assert.equal((await ForeverGuild.findById(g._id).lean())?.nextFetchAt?.getTime(), first?.nextFetchAt?.getTime());
+      assert.equal((await ForeverWorker.findById("armory").lean())?.onlineSince?.getTime(), since.getTime(), "set once");
       assert.equal((await ForeverGuild.findById(failed._id).lean())?.nextFetchAt?.getTime(), future.getTime());
     });
 

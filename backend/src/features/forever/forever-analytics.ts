@@ -1,20 +1,21 @@
 import { ForeverCharacter } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
-import { buildForeverAnalyticsTimeline } from "./forever-analytics-timeline";
+import { buildForeverAnalyticsTimeline, onlineTimes } from "./forever-analytics-timeline";
+import { ForeverWorker } from "./forever.models";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 interface AnalyticsCharacter {
   level?: number | null; race?: string | null; className?: string | null; faction?: string | null; ruleset?: string | null;
-  history?: { level: number; observedAt: Date }[];
+  history?: { level: number; observedAt: Date }[]; onlineDays?: Date[] | null;
 }
 const raceName = (name?: string | null) => ["Windshaper Skyborne", "High Order Skyborne"].includes(name || "") ? "Skyborne" : name?.trim() || null;
 const namedCounts = (counts: Map<string | null, number>) => [...counts].map(([name, count]) => ({ name, count }))
   .sort((a, b) => b.count - a.count || (a.name || "").localeCompare(b.name || "", "fi"));
 
-/** Current visible EU cohort; a first observation or observed gain starts a 24h active window.
- * First observations contribute no invented level gains. This does not measure logins. */
+/** Current visible EU cohort; a first observation, an observed gain or a recorded online time (level 60)
+ * starts a 24h active window. First observations contribute no invented level gains. */
 export function buildForeverAnalytics(characters: AnalyticsCharacter[], now = Date.now()) {
   const levels = Array.from({ length: 60 }, (_, index) => ({ level: index + 1, count: 0 }));
   const classes = new Map<string | null, number>(), races = new Map<string | null, number>();
@@ -53,17 +54,23 @@ export function buildForeverAnalytics(characters: AnalyticsCharacter[], now = Da
     historyCharacters++;
     coverageStart = Math.min(coverageStart ?? history[0].at, history[0].at);
     events.push({ at: history[0].at, active: 0, observed: 1 });
+    const starts = [history[0].at];
     let highest = history[0].level;
-    let interval = { start: history[0].at, end: history[0].at + DAY };
-    // Merge overlapping windows per character so multiple gains count only once.
     for (const point of history.slice(1)) {
       if (point.level <= highest) continue;
       if (point.at > now - DAY) levelsGained24h += point.level - highest;
       highest = point.level;
-      if (point.at <= interval.end) interval.end = point.at + DAY;
+      starts.push(point.at);
+    }
+    starts.push(...onlineTimes(character, now).filter(at => at > history[0].at));
+    starts.sort((a, b) => a - b);
+    // Merge overlapping windows per character so a character counts only once.
+    let interval = { start: starts[0], end: starts[0] + DAY };
+    for (const at of starts.slice(1)) {
+      if (at <= interval.end) interval.end = at + DAY;
       else {
         events.push({ at: interval.start, active: 1, observed: 0 }, { at: interval.end, active: -1, observed: 0 });
-        interval = { start: point.at, end: point.at + DAY };
+        interval = { start: at, end: at + DAY };
       }
     }
     events.push({ at: interval.start, active: 1, observed: 0 }, { at: interval.end, active: -1, observed: 0 });
@@ -127,10 +134,11 @@ export function latestLevel60s(characters: MilestoneCandidate[], now: number) {
 export const foreverAnalyticsCache = new ForeverSnapshotCache("forever:analytics:v2", async () => {
   const visible = await foreverVisibility();
   const candidates = await ForeverCharacter.find({ region: "eu", status: "tracked", level: { $gte: 1, $lte: 60 } })
-    .select("-_id region slug name avatarUrl guild.slug source independentlyTracked level race className faction ruleset history.level history.observedAt").lean();
+    .select("-_id region slug name avatarUrl guild.slug source independentlyTracked level race className faction ruleset history.level history.observedAt onlineDays").lean();
   const characters = candidates.filter(visible.includes);
+  const worker = await ForeverWorker.findById("armory").select("onlineSince").lean();
   const now = Date.now();
-  return { analytics: { ...buildForeverAnalytics(characters, now), timeline: buildForeverAnalyticsTimeline(characters, now) },
+  return { analytics: { ...buildForeverAnalytics(characters, now), timeline: buildForeverAnalyticsTimeline(characters, now, worker?.onlineSince ?? null) },
     milestones: latestLevel60s(characters, now) };
 });
 

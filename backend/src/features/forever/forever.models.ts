@@ -23,6 +23,9 @@ const characterSchema = new Schema({
   // character; missing means never fetched, null means up to date.
   statsNextCheckAt: Date, statsFailures: Number,
   profileFetchedAt: Date, profileLevel: Number,
+  // A level 60's latest save time on each Helsinki day: Blizzard saves a character while it is online,
+  // so analytics can tell who was online in any 24 hours ending at a day's end or now.
+  onlineDays: { type: [{ type: Date }], default: undefined },
   lowLevelRecheck: Boolean,
   rosterObservedAt: Date, rosterLevel: Number, rosterGuildSlug: String, rosterCoverageUntil: Date,
   guild: { type: new Schema({ ...identity, name: String }, { _id: false }), default: null },
@@ -90,6 +93,8 @@ const workerSchema = new Schema({
   consecutiveNewGuilds: { type: Number, default: 0 },
   namegameRevision: { type: Number, default: 0 },
   leaderboardRevision: { type: Number, default: 0 },
+  /** When level 60 online times started being recorded; earlier days have none. */
+  onlineSince: Date,
 }, { collection: "forever_worker" });
 const limitSchema = new Schema({ _id: String, count: { type: Number, default: 0 }, expiresAt: Date }, { collection: "forever_request_limits" });
 limitSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

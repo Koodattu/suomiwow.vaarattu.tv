@@ -272,9 +272,18 @@ distribution. The minimum-level slider (1–60 inclusive) filters population cha
 and totals, while the level histogram keeps the entire selected day's distribution:
 levels below the cutoff are gray, with unchanged heights and full-population tooltip
 percentages. The Leveling activity chart uses each character's level on the sampled
-day and ends at the selected date. Levels 1–9 and 60 always count toward both the
+day and ends at the selected date. Levels 1–9 always count toward both the
 active and observed totals. At levels 10–59, a first sighting or level gain in the
-preceding 24 hours counts as active.
+preceding 24 hours counts as active. At level 60, so does being online in those 24 hours;
+samples whose 24 hours begin before online times were recorded (`onlineSince`) count
+level 60s as always active, as before.
+
+**Online times.** Blizzard's `last_login_timestamp` equals the profile's `Last-Modified`
+save time (checked on twelve level 60s on 1 December 2026), so the save time read every two
+hours is when a level 60 was last online, at most two hours late. Each level 60 keeps its
+latest save of each Helsinki day (`onlineDays`), which answers "online in the 24 hours before"
+exactly for every day end and for now. `onlineSince` on the `armory` worker record marks when
+recording started.
 
 `GET /api/forever/analytics/timeline` returns sparse daily buckets keyed by level and a shared
 race/class/faction/ruleset dictionary. Each bucket stores count, active/new counts,
@@ -291,13 +300,13 @@ The selected view's activity series uses daily samples; the legacy top-level API
 activity remains sampled every six hours. A level cutoff shows the population at
 or above a level, not a measured abandonment rate or the reason someone stopped.
 
-The **Active · 24 h** summary and legacy API activity series use a rolling 24-hour count of distinct characters first observed or gaining
-at least one level. First observations start an active window without inventing any
+The **Active · 24 h** summary and legacy API activity series use a rolling 24-hour count of distinct characters first observed,
+gaining at least one level or, at level 60, online. First observations start an active window without inventing any
 level gains. Repeated/lower levels, malformed and future observations do not extend
 activity. Multiple overlapping windows per character merge so a character counts
 only once. An observation at exactly `sample time - 24h` has expired. Level-one
-characters are excluded from this metric. Newly observed level-60 characters and
-recently capped characters are active for 24 hours, then leave the active count.
+characters are excluded from this metric. Newly observed and recently capped level-60 characters
+are active for 24 hours, and later for 24 hours after each time they are online.
 The original API series samples every six hours for up to thirty days, plus the current endpoint;
 the interactive UI uses daily samples, offers 7/30-day views and shows the number of cohort members observed by each
 sample. There is no invented history before the first observation. The summary also
@@ -306,7 +315,7 @@ actual observed level increases in that window. Duplicate or regressed levels ne
 inflate this sum, and first sightings contribute zero gains.
 
 History is retrospective for the **currently tracked cohort**, not a historical
-snapshot of all users or proof of logins/churn. Moderation/removal changes that cohort.
+snapshot of all users or proof of churn. Moderation/removal changes that cohort.
 First discovery now contributes to activity, so bulk imports can increase that
 metric without proving in-game activity. Armory delays can shift when gains become observable. Dates use
 Finnish formatting in Europe/Helsinki in both languages.

@@ -153,3 +153,15 @@ test("empty and missing history produce no invented timeline or averages", () =>
   const unobserved = buildForeverAnalytics([{ level: 40, history: [{ level: 40, observedAt: new Date("invalid") }] }], now);
   assert.equal(unobserved.historyCharacters, 0); assert.deepEqual(unobserved.activity, []);
 });
+
+test("a level 60's online times start 24h active windows that merge with level gains", () => {
+  const online = (...hours: number[]) => hours.map(hoursAgo => new Date(now - hoursAgo * 3_600_000));
+  const result = buildForeverAnalytics([
+    { level: 60, history: [point(59, 200), point(60, 100)], onlineDays: online(50, 3) },
+    { level: 60, history: [point(59, 200), point(60, 100)], onlineDays: online(30) }, // Online, but not in the last 24 hours.
+    { level: 60, history: [point(60, 10)], onlineDays: online(20, 2) }, // Saves before the first sighting add nothing more.
+    { level: 60, history: [point(59, 200), point(60, 100)], onlineDays: online(-1) }, // Future data cannot count.
+  ], now);
+  assert.equal(result.active24h, 2);
+  assert.ok(result.activity.every(row => row.active <= row.observed));
+});

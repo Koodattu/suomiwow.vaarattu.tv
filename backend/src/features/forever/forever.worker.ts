@@ -8,6 +8,7 @@ import { visibleForeverCharacters } from "./forever-visibility";
 import { applyApprovedRoster, releaseRosterCoverage, scheduleUncoveredLowLevels } from "./forever-roster-sync";
 import { foreverSeedRecords } from "./forever-seed";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
+import { recordOnline } from "./forever-analytics-timeline";
 
 // One request start every 250 ms at most: about a tenth of the API's per-second limit.
 const SPACING_MS = 250;
@@ -47,6 +48,7 @@ export async function initializeForever({ maintenance = true } = {}) {
   await ForeverCharacter.updateMany({ status: "tracked", level: { $lt: 60 }, rosterCoverageUntil: { $gt: new Date() }, nextFetchAt: { $ne: null } },
     { $set: { nextFetchAt: null, failures: 0 }, $unset: { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 } }, { timestamps: false });
   await ForeverWorker.deleteOne({ _id: "level60" });
+  await ForeverWorker.updateOne({ _id: "armory", onlineSince: { $exists: false } }, { $set: { onlineSince: new Date() } });
 }
 
 async function fence(token: string, session: ClientSession) {
@@ -228,11 +230,13 @@ export class ForeverRunner {
                 // Its dated level can disprove an already published Legacy estimate.
                 const estimate = current.estimatedLevel60At;
                 const disproved = estimate && (profile.level < 60 ? profile.sourceUpdatedAt >= estimate : profile.sourceUpdatedAt < estimate);
+                // Blizzard saves a character while it is online, so a level 60's save time is when it was last online.
+                const onlineDays = level === 60 ? recordOnline(current.onlineDays ?? [], profile.sourceUpdatedAt) : null;
                 await ForeverCharacter.updateOne({ _id: job._id }, { $set: { ...profile,
                   level, profileLevel: profile.level, profileFetchedAt: completedAt,
                   lastLevelAt, lastAttemptAt: completedAt, lastFetchedAt: completedAt, failures: 0, nextFetchAt: schedule(level, lastLevelAt),
                   // A new save of a level 60 brings its gear, talents and statistics up to date.
-                  ...(level === 60 ? { statsNextCheckAt: completedAt } : {}),
+                  ...(level === 60 ? { statsNextCheckAt: completedAt } : {}), ...(onlineDays ? { onlineDays } : {}),
                 }, $unset: { errorCode: 1, lowLevelRecheck: 1, ...(disproved ? { estimatedLevel60At: 1 } : {}),
                   ...(!covered ? { rosterCoverageUntil: 1 } : {}) }, ...(changed ? { $push: { history: {
                   level: profile.level, observedAt: completedAt, sourceUpdatedAt: profile.sourceUpdatedAt, source: "character",

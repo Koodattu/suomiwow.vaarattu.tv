@@ -4,14 +4,27 @@ const helsinkiHour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Helsin
 
 export interface TimelineCharacter {
   level?: number | null; race?: string | null; className?: string | null; faction?: string | null; ruleset?: string | null;
-  history?: { level: number; observedAt: Date }[];
+  history?: { level: number; observedAt: Date }[]; onlineDays?: Date[] | null;
+}
+
+/** Keeps the latest save of each Helsinki day; null when `savedAt` adds nothing. */
+export function recordOnline(days: readonly Date[], savedAt: Date): Date[] | null {
+  const last = days[days.length - 1];
+  if (last && savedAt.getTime() <= last.getTime()) return null;
+  return last && helsinkiDate.format(last) === helsinkiDate.format(savedAt) ? [...days.slice(0, -1), savedAt] : [...days, savedAt];
+}
+
+/** Online times sorted and bounded by `now`. */
+export function onlineTimes(character: Pick<TimelineCharacter, "onlineDays">, now: number): number[] {
+  return (character.onlineDays || []).map(at => new Date(at).getTime()).filter(at => Number.isFinite(at) && at <= now).sort((a, b) => a - b);
 }
 // Sparse counts, not character records. A facet identifies race/class/faction/ruleset.
 type Bucket = [facet: number, level: number, count: number, active: number, added: number, gains: number, observed: number];
 
 /** One sweep over each history, sampled at Helsinki day ends (today ends at now).
- * Metadata is current: only levels and observation timestamps are historized. */
-export function buildForeverAnalyticsTimeline(characters: TimelineCharacter[], now = Date.now()) {
+ * Metadata is current: only levels, observation timestamps and level 60 online times are historized.
+ * A character is active on a day when it was first seen, gained a level or was online in the 24 hours before. */
+export function buildForeverAnalyticsTimeline(characters: TimelineCharacter[], now = Date.now(), onlineSince: Date | null = null) {
   const facets: { race: string | null; className: string | null; faction: string | null; ruleset: string | null }[] = [];
   const facetIds = new Map<string, number>();
   const validLevel = (level?: number | null): level is number => Number.isInteger(level) && level! >= 1 && level! <= 60;
@@ -27,6 +40,7 @@ export function buildForeverAnalyticsTimeline(characters: TimelineCharacter[], n
       .sort((a, b) => a.at - b.at || a.level - b.level);
     if (history.length) first = Math.min(first, history[0].at);
     return { character, facet: id, history, cursor: 0, level: 0, highest: 0, lastActive: -Infinity,
+      online: onlineTimes(character, now), onlineCursor: 0,
       gains: [] as { at: number; amount: number }[], gainCursor: 0, gainTotal: 0 };
   });
   const today = helsinkiDate.format(now);
@@ -50,6 +64,9 @@ export function buildForeverAnalyticsTimeline(characters: TimelineCharacter[], n
         state.highest = Math.max(state.highest, point.level);
         state.level = point.level; state.cursor++;
       }
+      while (state.onlineCursor < state.online.length && state.online[state.onlineCursor] <= at) {
+        state.lastActive = Math.max(state.lastActive, state.online[state.onlineCursor++]);
+      }
       while (state.gainCursor < state.gains.length && state.gains[state.gainCursor].at <= at - DAY) {
         state.gainTotal -= state.gains[state.gainCursor++].amount;
       }
@@ -72,5 +89,5 @@ export function buildForeverAnalyticsTimeline(characters: TimelineCharacter[], n
     days.push({ date, at: new Date(at).toISOString(), buckets: [...buckets.values()] });
     if (current) break;
   }
-  return { startedAt: new Date(first).toISOString(), facets, days };
+  return { startedAt: new Date(first).toISOString(), onlineSince: onlineSince?.toISOString() ?? null, facets, days };
 }

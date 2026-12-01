@@ -268,6 +268,7 @@
       "matrixScroll": "Rotujen ja luokkien hahmomäärät — vieritä sivulle nähdäksesi kaikki luokat",
       "activity": "Hahmojen aktiivisuus",
       "activityRule": "Tasojen 1–9 ja 60 hahmot lasketaan aina aktiivisiksi. Tasoilla 10–59 hahmo lasketaan aktiiviseksi 24 tunnin ajan ensihavainnosta tai havaitusta tasonnoususta.",
+      "activityRuleOnline": "Tasojen 1–9 hahmot lasketaan aina aktiivisiksi. Tasoilla 10–59 hahmo lasketaan aktiiviseksi 24 tunnin ajan ensihavainnosta tai havaitusta tasonnoususta. Tason 60 hahmo lasketaan aktiiviseksi 24 tunnin ajan siitä, kun se oli viimeksi pelissä; ennen {since} se lasketaan aina aktiiviseksi.",
       "activeShort": "aktiivisia",
       "inactiveShort": "epäaktiivisia",
       "active": "Aktiiviset hahmot",

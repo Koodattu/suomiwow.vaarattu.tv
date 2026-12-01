@@ -95,3 +95,14 @@ test("empty filtered view has zero counts, no invented median, and does not muta
 test("median averages the two middle levels in an even population", () => {
   assert.equal(selectForeverAnalytics({ ...timeline, days: [{ ...timeline.days[0], buckets: [[0, 10, 2, 0, 0, 0, 2], [1, 30, 2, 0, 0, 0, 2]] }] }, 0, 1).medianLevel, 20);
 });
+
+test("once online times are known, level 60s count as active only when online in the 24 hours before", () => {
+  const day = (at, active) => ({ date: at.slice(0, 10), at, buckets: [[0, 60, 4, active, 0, 0, 4], [0, 5, 1, 0, 0, 0, 1]] });
+  const history = { ...timeline, onlineSince: "2026-11-08T12:00:00Z",
+    days: [day("2026-11-08T21:59:59.999Z", 1), day("2026-11-09T21:59:59.999Z", 1), day("2026-11-10T10:00:00Z", 3)] };
+  const result = selectForeverAnalytics(history, 2, 1);
+  assert.deepEqual(result.activity.map(point => [point.active, point.observed]), [[5, 5], [2, 5], [4, 5]],
+    "a sample whose 24 hours start before tracking keeps the old rule; level 5 is always active");
+  assert.equal(result.onlineSince, "2026-11-08T12:00:00Z");
+  assert.deepEqual(selectForeverAnalytics({ ...history, onlineSince: undefined }, 2, 1).activity.map(point => point.active), [5, 5, 5]);
+});

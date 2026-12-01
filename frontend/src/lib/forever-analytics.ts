@@ -50,12 +50,15 @@ export function selectForeverAnalytics(timeline: ForeverAnalyticsTimeline, dayIn
     cumulative = 0;
     return levels.find(row => (cumulative += row.count) >= position)?.level || 0;
   };
+  const onlineSince = timeline.onlineSince ? Date.parse(timeline.onlineSince) : Infinity;
   const activity = timeline.days.slice(0, index + 1)
     .map(sample => {
       let active = 0, observed = 0;
+      // Level 60s are active when they were online in the 24 hours before, once online times are known.
+      const capOnline = Date.parse(sample.at) - 86400_000 >= onlineSince;
       for (const [, level, count, activeCount, , , observedCount] of sample.buckets) {
         if (level < minimum) continue;
-        const alwaysActive = level < 10 || level === 60;
+        const alwaysActive = level < 10 || (level === 60 && !capOnline);
         active += alwaysActive ? count : activeCount;
         observed += alwaysActive ? count : observedCount;
       }
@@ -67,7 +70,7 @@ export function selectForeverAnalytics(timeline: ForeverAnalyticsTimeline, dayIn
     atMaxLevel: levels[59].count, active24h, new24h, levelsGained24h, historyCharacters,
     coverageStart: timeline.startedAt, levels, classes: counts(classes),
     races: [...races.values()].sort((a, b) => b.count - a.count || (a.name || "").localeCompare(b.name || "", "fi")),
-    combinations: [...combinations.values()], activity,
+    combinations: [...combinations.values()], activity, onlineSince: timeline.onlineSince ?? null,
     statistics: { factions: counts(factions), rulesets: counts(rulesets), combinations: [...factionRulesets.values()],
       averageLevel: total ? sum / total : null, atMaxLevel: levels[59].count },
   };

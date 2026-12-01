@@ -161,9 +161,11 @@ export interface ForeverAnalytics {
   races: { name: string | null; count: number; factions: { alliance: number; horde: number; unknown: number } }[];
   combinations: { race: string | null; className: string | null; count: number; factions: { alliance: number; horde: number; unknown: number } }[];
   activity: { at: string; active: number; observed: number; partial: boolean }[];
+  /** From when level 60 online times are known; before it, level 60s always count as active. */
+  onlineSince?: string | null;
 }
 export interface ForeverAnalyticsTimeline {
-  startedAt: string;
+  startedAt: string; onlineSince?: string | null;
   facets: { race: string | null; className: string | null; faction: string | null; ruleset: string | null }[];
   days: { date: string; at: string;
     buckets: [facet: number, level: number, count: number, active: number, added: number, gains: number, observed: number][] }[];

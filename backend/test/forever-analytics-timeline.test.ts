@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildForeverAnalyticsTimeline } from "../src/features/forever/forever-analytics-timeline";
+import { buildForeverAnalyticsTimeline, recordOnline } from "../src/features/forever/forever-analytics-timeline";
 
 const point = (level: number, at: string) => ({ level, observedAt: new Date(at) });
 const now = Date.parse("2026-11-09T10:00:00Z");
@@ -52,4 +52,25 @@ test("empty datasets still expose today, without invented history or character r
   const result = buildForeverAnalyticsTimeline([], now);
   assert.deepEqual(result.days, [{ date: "2026-11-09", at: new Date(now).toISOString(), buckets: [] }]);
   assert.deepEqual(result.facets, []);
+});
+
+test("online times keep each Helsinki day's latest save; older or repeated saves add nothing", () => {
+  const at = (iso: string) => new Date(iso);
+  let days = recordOnline([], at("2026-11-08T08:00:00Z"))!;
+  days = recordOnline(days, at("2026-11-08T21:30:00Z"))!; // 23:30 in Helsinki: the same day.
+  assert.deepEqual(days, [at("2026-11-08T21:30:00Z")]);
+  days = recordOnline(days, at("2026-11-08T22:30:00Z"))!; // 00:30 in Helsinki: the next day.
+  assert.deepEqual(days, [at("2026-11-08T21:30:00Z"), at("2026-11-08T22:30:00Z")]);
+  assert.equal(recordOnline(days, at("2026-11-08T22:30:00Z")), null);
+  assert.equal(recordOnline(days, at("2026-11-08T12:00:00Z")), null);
+});
+
+test("a level 60 counts as active on days it was online within the 24 hours before; the tracking start is published", () => {
+  const capped = { level: 60, history: [point(59, "2026-11-06T10:00:00Z"), point(60, "2026-11-06T12:00:00Z")],
+    onlineDays: [new Date("2026-11-07T08:00:00Z"), new Date("2026-11-09T09:30:00Z"), new Date("2026-11-10T09:00:00Z")] };
+  const result = buildForeverAnalyticsTimeline([capped], now, new Date("2026-11-07T00:00:00Z"));
+  assert.equal(result.onlineSince, "2026-11-07T00:00:00.000Z");
+  const active = Object.fromEntries(result.days.map(day => [day.date, day.buckets[0][3]]));
+  assert.deepEqual(active, { "2026-11-06": 1, "2026-11-07": 1, "2026-11-08": 0, "2026-11-09": 1 }, "capping, online, nothing, online; future saves ignored");
+  assert.equal(buildForeverAnalyticsTimeline([], now).onlineSince, null);
 });
