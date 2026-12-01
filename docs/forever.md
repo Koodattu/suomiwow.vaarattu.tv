@@ -110,14 +110,30 @@ the table; leveling takes their renders from the records snapshot, so it adds no
 does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
 first kills and that raid's recent group kills. Verified 30 November 2026.
 
-**Gear, talents, professions, PvP, statistics and achievements** of level 60 characters come from the
-official profile API (`profile-forever-eu`): `/equipment`, `/specializations`, `/professions`, `/pvp-summary`,
+**Gear, talents, professions, PvP, statistics and achievements** of every character from level 10 come from
+the official profile API (`profile-forever-eu`): `/equipment`, `/specializations`, `/professions`, `/pvp-summary`,
 `/achievements` and `/achievements/statistics`. The Blizzard worker (`forever-blizzard.worker.ts`, lease
-`blizzard`) reads all six when the profile worker sees a new save (`statsNextCheckAt` set; null once read),
-so idle characters cost nothing. A user's **Request refresh** also brings this forward, at most once per
-half hour per character. A 404 waits a day; other failures back off from an hour. Rate limits and
-authorization errors pause the worker. Characters below 60 have no details; details stored before they
-reached 60 stay as they were and records boards rank level 60s only.
+`blizzard`) reads a level 60 when the profile worker sees a new save (`statsNextCheckAt` set; null once read),
+so idle 60s cost nothing. Below 60 there is no save signal, so characters are checked on a schedule
+(`DETAIL_TIERS` in `forever-policy.ts`): levels 40 to 59 every 12 hours and levels 10 to 39 weekly, with
+never-read characters due at once. A check starts with `/achievements` sent `If-Modified-Since` the last save
+seen; every section shares that time, so a character not played since answers 304 and costs one request.
+Each four-second turn takes one character: a due level 60 first, then 40 to 59, then 10 to 39, each from its
+own partial index. A user's **Request refresh** also brings a level 60's read forward, at most once per half
+hour per character. A 404 waits a day; other failures back off from an hour. Rate limits and authorization
+errors pause the worker. Records boards rank characters from level 40, whose details are read at least twice a
+day; the item level board, guild average item levels and the hub's best geared rank level 60s only, since
+leveling gear is replaced too often to compare.
+
+**Alts** are matched by account-wide achievements (`forever-accounts.ts`). Class and profession milestones,
+Spelunker, PvP ranks and similar achievements are earned once per account and show on each of its characters
+with the same completion time, rounded to the whole minute; exploration and other per-character achievements
+carry exact seconds. Every details read stores a character's whole-minute completions in
+`forever_account_signals`. Two characters are on one account when they share at least five and disagree on
+none; a completion one lacks is no evidence, as an alt learns newer ones only when played. Profiles list the
+other visible characters of the group (`alts`), grown through matches of matches, and list none if any two
+members disagree or the group passes 50. On first start the worker seeds the collection from stored details.
+Verified against production data on 1 December 2026: pairs sharing four or more never disagreed.
 
 Each item carries its name, quality, stats, enchants, set bonuses, equip effects and required level, which
 is enough for tooltips. Talents come from the active talent group; pages show points per tree. Sections are

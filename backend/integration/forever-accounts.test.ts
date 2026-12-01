@@ -14,7 +14,7 @@ import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderb
 
 const uri = process.env.FOREVER_TEST_MONGODB_URI;
 
-test("alts are matched to their account by shared account-wide completion times (isolated replica-set database)", { skip: !uri }, async t => {
+test("profile details are read by level tier, and alts matched by shared account-wide completion times (isolated replica-set database)", { skip: !uri }, async t => {
   await mongoose.connect(uri!, { dbName: `forever_test_${randomUUID().replace(/-/g, "")}`, serverSelectionTimeoutMS: 5000 });
   t.after(async () => {
     await Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop(), foreverLeaderboardCache.stop()]);
@@ -36,12 +36,14 @@ test("alts are matched to their account by shared account-wide completion times 
     "pieni-alt": account(7),
   };
   const base = { region: "eu", status: "tracked", source: "admin", className: "Mage", nextFetchAt: new Date(Date.now() + 86_400_000) } as const;
-  const [main, oldAlt, newAlt, stranger, lowAlt] = await ForeverCharacter.insertMany([
-    { ...base, slug: "paa-hahmo", name: "Pää", level: 60 },
-    { ...base, slug: "vanha-alt", name: "Vanha", level: 45 },
+  // Inserted lowest priority first, so the read order below comes from the level tiers, not insertion order.
+  const [tiny, , newAlt, stranger, oldAlt, main] = await ForeverCharacter.insertMany([
+    { ...base, slug: "vauva-alt", name: "Vauva", level: 5 },
+    { ...base, slug: "pieni-alt", name: "Pieni", level: 20 },
     { ...base, slug: "uusi-alt", name: "Uusi", level: 35 },
     { ...base, slug: "vieras-hahmo", name: "Vieras", level: 40 },
-    { ...base, slug: "pieni-alt", name: "Pieni", level: 20 },
+    { ...base, slug: "vanha-alt", name: "Vanha", level: 45 },
+    { ...base, slug: "paa-hahmo", name: "Pää", level: 60 },
   ]);
   // Achievements already stored with profile details seed the account data once.
   await ForeverCharacterDetail.create({ _id: oldAlt._id, region: "eu", slug: "vanha-alt", blizzard: { fetchedAt: new Date(),
@@ -63,11 +65,14 @@ test("alts are matched to their account by shared account-wide completion times 
       case "achievements/statistics": return { character, categories: [] };
     }
   };
+  const requests: string[] = [];
   const runner = new ForeverBlizzardRunner({
-    section: async (identity, section) => payload(identity.slug, section),
+    section: async (identity, section) => { requests.push(`${identity.slug}:${section}`); return payload(identity.slug, section); },
     item: async () => null, media: async () => null,
+    // Every section shares the last save time: an unchanged one answers 304.
     achievements: async (identity, since) => {
       reads.push(`${identity.slug}:${since?.toISOString() ?? "first"}`);
+      requests.push(`${identity.slug}:achievements`);
       return since ? null : { body: payload(identity.slug, "achievements"), modifiedAt };
     },
   });
@@ -78,22 +83,31 @@ test("alts are matched to their account by shared account-wide completion times 
     }
   };
   await drain();
-  assert.deepEqual(reads.sort(), ["uusi-alt:first", "vanha-alt:first", "vieras-hahmo:first"], "each alt from level 30 to 59 is read once; lower ones never");
-  const checked = await ForeverCharacter.findById(newAlt._id).lean();
-  assert.ok(checked?.accountNextCheckAt && checked.accountNextCheckAt.getTime() > Date.now() + 23 * 3_600_000, "rechecked about a day later");
-  assert.equal((await ForeverAccountSignal.findById(main._id).lean())?.tokens.length, 7, "a level 60's profile read saves its account data");
-  assert.equal((await ForeverAccountSignal.findById(lowAlt._id).lean()), null);
+  // Within a tier, the longest due goes first; never-read characters in the order they were added.
+  assert.deepEqual(reads, ["paa-hahmo:first", "vieras-hahmo:first", "vanha-alt:first", "pieni-alt:first", "uusi-alt:first"],
+    "one character per turn: level 60s first, then 40 to 59, then 10 to 39; below 10 never");
+  assert.equal(requests.length, 5 * 6, "a first read takes all six sections");
+  const due = async (id: mongoose.Types.ObjectId) => (await ForeverCharacter.findById(id).lean())?.statsNextCheckAt;
+  const hours = (date: Date | null | undefined) => date ? Math.round((date.getTime() - Date.now()) / 3_600_000) : date;
+  assert.equal(await due(main._id), null, "a level 60 waits for its next save");
+  assert.equal(hours(await due(oldAlt._id)), 12);
+  assert.equal(hours(await due(newAlt._id)), 7 * 24);
+  assert.equal(await due(tiny._id), undefined);
+  assert.equal((await ForeverCharacterDetail.findById(newAlt._id).lean())?.blizzard?.modifiedAt?.getTime(), modifiedAt.getTime());
+  assert.equal((await ForeverAccountSignal.findById(main._id).lean())?.tokens.length, 7, "every details read saves account data");
 
   const names = async (id: mongoose.Types.ObjectId) => ((await characterDetail(String(id))).alts).map(alt => alt.name);
-  assert.deepEqual(await names(main._id), ["Vanha", "Uusi"], "highest level first; four shared completions do not match");
-  assert.deepEqual(await names(newAlt._id), ["Pää", "Vanha"]);
+  assert.deepEqual(await names(main._id), ["Vanha", "Uusi", "Pieni"], "highest level first; four shared completions do not match");
+  assert.deepEqual(await names(newAlt._id), ["Pää", "Vanha", "Pieni"]);
   assert.deepEqual(await names(stranger._id), []);
 
-  // An unchanged document answers 304 and keeps what was read before.
-  await ForeverCharacter.updateOne({ _id: newAlt._id }, { $set: { accountNextCheckAt: new Date(0) } });
-  reads.length = 0;
+  // A character not played since its last read costs one request and keeps what was read before.
+  await ForeverCharacter.updateOne({ _id: newAlt._id }, { $set: { statsNextCheckAt: new Date(0) } });
+  reads.length = 0; requests.length = 0;
   await drain();
   assert.deepEqual(reads, [`uusi-alt:${modifiedAt.toISOString()}`]);
+  assert.equal(requests.length, 1);
+  assert.equal(hours(await due(newAlt._id)), 7 * 24);
   assert.equal((await ForeverAccountSignal.findById(newAlt._id).lean())?.tokens.length, 6);
 
   // A character that matches an alt but disagrees with the main makes the evidence unreliable: nothing is shown.

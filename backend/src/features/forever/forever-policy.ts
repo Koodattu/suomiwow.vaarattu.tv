@@ -12,15 +12,24 @@ export const IDLE_INTERVAL = 60 * MINUTE;
 export const LOW_LEVEL_RECHECK_INTERVAL = 6 * 60 * MINUTE;
 // Blizzard publishes no profile below level 10.
 export const MIN_PROFILE_LEVEL = 10;
-// Alts from this level up get an achievements-only read so they can be matched to their account.
-// A character shows its whole account's account-wide achievements at any level.
-export const ACCOUNT_MIN_LEVEL = 30;
 // Unknown levels still need an initial lookup; known low levels are roster-only.
 export const profileFetchEligibility = { $or: [{ level: { $gte: MIN_PROFILE_LEVEL } },
   { level: null, $or: [{ rosterLevel: { $gte: MIN_PROFILE_LEVEL } }, { rosterLevel: null }] }] };
 export function mayFetchProfile(level?: number | null, rosterLevel?: number | null) {
   const observedLevel = level ?? rosterLevel;
   return observedLevel == null || observedLevel >= MIN_PROFILE_LEVEL;
+}
+// Profile details (gear, talents, professions, statistics, achievements) are read from MIN_PROFILE_LEVEL up.
+// Level 60s are read after every save the profile worker sees. Below 60 there is no save signal, so characters
+// are checked on a schedule that thins out with distance from 60; a check of one not played since costs one
+// request. Each tier has its own queue, and level 60s go first, then the higher tier.
+export const DETAIL_TIERS = [
+  { min: 40, max: 60, recheck: 12 * 60 * MINUTE },
+  { min: MIN_PROFILE_LEVEL, max: 40, recheck: 7 * 24 * 60 * MINUTE },
+] as const;
+export const detailTierLevels = (tier: typeof DETAIL_TIERS[number]) => ({ $gte: tier.min, $lt: tier.max });
+export function detailRecheckDelay(level: number): number {
+  return (DETAIL_TIERS.find(tier => level >= tier.min) ?? DETAIL_TIERS[DETAIL_TIERS.length - 1]).recheck;
 }
 export const lowLevelCharacters = { $or: [{ level: { $gte: 1, $lt: MIN_PROFILE_LEVEL } },
   { level: null, rosterLevel: { $gte: 1, $lt: MIN_PROFILE_LEVEL } }] };

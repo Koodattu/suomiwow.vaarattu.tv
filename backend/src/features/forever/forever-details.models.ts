@@ -20,6 +20,8 @@ const detailSchema = new Schema({
   }, { _id: false }) },
   blizzard: { type: new Schema({
     fetchedAt: { type: Date, required: true },
+    // The character's last save as Blizzard reports it, shared by every section; sent back as If-Modified-Since.
+    modifiedAt: Date,
     achievementPoints: Number, achievementCount: Number,
     records: { type: Schema.Types.Mixed, default: {} },
     achievements: { type: [new Schema({ id: Number, name: String, completedAt: Date }, { _id: false })], default: [] },
@@ -54,8 +56,6 @@ const accountSignalSchema = new Schema({
   region: { type: String, enum: ["eu", "us"], required: true },
   tokens: { type: [String], default: [] },
   readAt: { type: Date, required: true },
-  // Blizzard's Last-Modified for the document read, sent back as If-Modified-Since.
-  modifiedAt: Date,
 }, { collection: "forever_account_signals" });
 accountSignalSchema.index({ tokens: 1 });
 

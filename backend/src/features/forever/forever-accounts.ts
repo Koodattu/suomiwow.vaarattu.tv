@@ -67,8 +67,8 @@ export function consistentAccount(members: readonly (readonly string[])[]): bool
   return times.every((a, index) => times.slice(index + 1).every(b => !contradicts(a, b)));
 }
 
-export async function saveAccountTokens(id: mongoose.Types.ObjectId, region: ForeverRegion, tokens: string[], readAt: Date, modifiedAt?: Date | null) {
-  await ForeverAccountSignal.updateOne({ _id: id }, { $set: { region, tokens, readAt, ...(modifiedAt ? { modifiedAt } : {}) } }, { upsert: true });
+export async function saveAccountTokens(id: mongoose.Types.ObjectId, region: ForeverRegion, tokens: string[], readAt: Date) {
+  await ForeverAccountSignal.updateOne({ _id: id }, { $set: { region, tokens, readAt } }, { upsert: true });
 }
 
 /** Seeds account tokens from achievements already stored with profile details, once. */

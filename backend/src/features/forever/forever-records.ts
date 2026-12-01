@@ -2,6 +2,7 @@ import { averageItemLevel, type ForeverRecords } from "./forever-details";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 import { ForeverError } from "./forever-errors";
 import { ForeverCharacter } from "./forever.models";
+import { DETAIL_TIERS } from "./forever-policy";
 import { foreverVisibility } from "./forever-visibility";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 
@@ -12,6 +13,9 @@ const PAGE_SIZE = 50;
 // Newer Forever items are missing from Blizzard's item catalogs until it publishes them.
 // Averages over the known slots are ranked while at most two are unknown; each row shows its count.
 const MAX_UNKNOWN_SLOTS = 2;
+// Boards include characters whose details are read at least twice a day: level 40 and up. Item level ranks
+// level 60s only, as leveling gear is replaced too often to compare and would pull down guild averages.
+const RECORDS_MIN_LEVEL = DETAIL_TIERS[0].min;
 
 export interface ForeverRecordRow {
   id: string; region: string; slug: string; name: string; className: string | null; race: string | null;
@@ -46,13 +50,13 @@ export function mainSpec(specs: SpecPoints[] | undefined): ForeverRecordRow["spe
 
 export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] }> {
   const visibility = await foreverVisibility();
-  // Profile details are read at level 60 only; older details of leveling characters are not compared.
-  const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", level: 60 })
+  const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", level: { $gte: RECORDS_MIN_LEVEL } })
     .select("region slug name className race faction ruleset level avatarUrl guild source independentlyTracked").lean()).filter(visibility.includes);
+  const capped = new Set(characters.flatMap(character => character.level === 60 ? [String(character._id)] : []));
   const details = await ForeverCharacterDetail.find({ _id: { $in: characters.map(character => character._id) } })
     .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.specs.id armory.specs.name armory.specs.points armory.specs.icon armory.renderUrl armory.honorableKills blizzard.records blizzard.achievementCount").lean();
   const [levels, icons] = await Promise.all([
-    itemLevels(details.flatMap(detail => (detail.armory?.gear ?? []).map(item => (item as { id: number }).id))),
+    itemLevels(details.flatMap(detail => capped.has(String(detail._id)) ? (detail.armory?.gear ?? []).map(item => (item as { id: number }).id) : [])),
     mediaIcons(details.flatMap(detail => ((detail.armory?.specs ?? []) as SpecPoints[]).flatMap(spec => specIconKey(spec) ?? []))),
   ]);
   const byId = new Map(details.map(detail => [String(detail._id), detail]));
@@ -61,7 +65,7 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
     if (!detail) return [];
     const records = (detail.blizzard?.records ?? {}) as ForeverRecords;
     const gear = (detail.armory?.gear ?? []) as { id: number; slot: string; inventoryType?: string | null }[];
-    const itemLevel = averageItemLevel(gear, levels);
+    const itemLevel = character.level === 60 ? averageItemLevel(gear, levels) : null;
     const values: ForeverRecordRow["values"] = {};
     if (itemLevel && itemLevel.unknown <= MAX_UNKNOWN_SLOTS) values.itemLevel = itemLevel.average;
     for (const key of ["epicsEquipped", "questsCompleted", "mounts", "exalted", "battlegroundsWon", "duelsWon", "totalKills"] as const) {
@@ -83,7 +87,7 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
   return { rows };
 }
 
-// Gear and statistics change when a level 60 is next saved and read; rebuild every five minutes.
+// Gear and statistics change when a character is next read; rebuild every five minutes.
 export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v3", buildForeverRecords, undefined, 5 * 60_000);
 
 const filterValue = (value: unknown) => {

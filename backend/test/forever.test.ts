@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ArmoryError, armoryUrl, characterRenders, parseArmoryInput, parseArmoryUrl, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
-import { armoryQueueHealth, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
+import { armoryQueueHealth, detailRecheckDelay, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
 
 const identity = { region: "eu" as const, slug: "test-hero" };
 // The shape of `/profile/wow/character/{slug}` in profile-forever-eu, trimmed to the fields read.
@@ -121,6 +121,11 @@ test("outage detection requires ten distinct failures in a recent uninterrupted 
   assert.equal(armoryQueueHealth({}, "unavailable", new ArmoryError("upstream_error", 503, 180_000)).pauseMs, 180_000);
   for (const status of [401, 403, 429]) assert.equal(armoryQueueHealth({}, "blocked", new ArmoryError("upstream_error", status)).pauseMs, 2 * MINUTE);
 });
+test("profile details below 60 are rechecked less often the further a character is from 60", () => {
+  const hours = (level: number) => detailRecheckDelay(level) / (60 * MINUTE);
+  assert.deepEqual([59, 40, 39, 10].map(hours), [12, 12, 7 * 24, 7 * 24]);
+});
+
 test("progress and scheduling preserve observations and do not allow refreshes to bypass retries", () => {
   const sourceUpdatedAt = new Date("2026-11-05T10:00:00Z");
   assert.throws(() => validateProgress({ level: 20, sourceUpdatedAt }, { level: 19, sourceUpdatedAt }), ArmoryError);

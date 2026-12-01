@@ -91,7 +91,11 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
     section: async (identity, section) => { sections.push(`${identity.slug}:${section}`); return payload(identity.slug, section); },
     item: async (id, name) => { names.push(name); return id === 300 ? null : { level: id === 100 ? 66 : 63, name: name ?? null, namespace: "static-forever-eu" }; },
     media: async (kind, id) => kind === "profession" ? null : `https://render.worldofwarcraft.com/forever-eu/icons/56/${kind}-${id}.jpg`,
-    achievements: async () => { throw new Error("no alt below 60 expected"); },
+    achievements: async (identity, since) => {
+      assert.equal(since, null, "a level 60 is read unconditionally after a save");
+      sections.push(`${identity.slug}:achievements`);
+      return { body: payload(identity.slug, "achievements"), modifiedAt: null };
+    },
   });
   const drain = async () => {
     for (let index = 0; index < 12; index++) {
@@ -138,12 +142,18 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(raids.recent.some(kill => kill.instance === "Deadmines"), false, "dungeon kills are not group kills");
   assert.deepEqual(raids.raids.map(raid => raid.key), ["barrow-deeps", "hyjal-summit", "onyxias-lair"], "dungeons never become raids");
 
+  // Records include characters from level 40, whose details are read twice a day; item level ranks level 60s only.
+  const stored = await ForeverCharacterDetail.findOne({ slug: "varuste-sankari" }).lean();
+  const leveling = await ForeverCharacter.insertMany([45, 39].map(level => ({ ...base, slug: `nousija-${level}`, name: `Nousija ${level}`,
+    source: "admin", level, statsNextCheckAt: future })));
+  await ForeverCharacterDetail.insertMany(leveling.map(character => ({ ...stored, _id: character._id, slug: character.slug })));
   const records = await foreverRecords({ board: "itemLevel" });
-  assert.deepEqual((await foreverRecords({ board: "questsCompleted" })).rows.map(row => [row.slug, row.values.questsCompleted]), [["varuste-sankari", 900]]);
+  assert.deepEqual((await foreverRecords({ board: "questsCompleted" })).rows.map(row => [row.slug, row.values.questsCompleted]),
+    [["nousija-45", 900], ["varuste-sankari", 900]]);
   assert.deepEqual(records.rows[0].spec, { name: "Fire", icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/playable-specialization-63.jpg" });
   // Hood 66 + staff 63 twice over 17 slots, with the hidden robe left out of the average.
   assert.deepEqual(records.rows.map(row => [row.slug, row.values.itemLevel, row.itemLevelUnknown]), [["varuste-sankari", Math.round((66 + 63 * 2) / 16 * 10) / 10, 1]]);
-  assert.equal((await foreverRecords({ board: "achievements" })).total, 4);
+  assert.equal((await foreverRecords({ board: "achievements" })).total, 5);
 
   const detail = await characterDetail("varuste-sankari");
   assert.deepEqual(detail.profile?.gear.map(item => [item.name, item.itemLevel]), [["Known Hood", 66], ["Hidden Robe", null], ["Known Staff", 63]], "in paperdoll order");

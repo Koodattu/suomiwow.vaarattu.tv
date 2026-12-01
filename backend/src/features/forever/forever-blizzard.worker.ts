@@ -4,26 +4,25 @@ import { ArmoryError, characterRenders, FOREVER_MEDIA_KINDS, fetchForeverAchieve
   type ForeverIdentity, type ForeverItemData, type ForeverMediaKind, type ForeverProfileSection } from "./forever-armory";
 import { detailMediaKeys, mergeBossKills, mergeRaidCriteria, parseAchievements, parseEquipment, parseProfessions, parsePvpSummary,
   parseSpecializations, parseStatistics, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
-import { ForeverAccountSignal, ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
+import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 import { accountTokens, saveAccountTokens } from "./forever-accounts";
 import { level60Classes, level60Estimate, level60Window } from "./forever-level60";
 import { ForeverCharacter, ForeverWorker } from "./forever.models";
-import { ACCOUNT_MIN_LEVEL } from "./forever-policy";
+import { DETAIL_TIERS, detailRecheckDelay, detailTierLevels } from "./forever-policy";
 import { visibleForeverCharacters } from "./forever-visibility";
 
-// Level 60 profile details from the official profile API. The profile worker marks a character due
-// whenever Blizzard reports a new save, so an idle character costs nothing here. Each four-second turn
-// reads one character's six sections, then one alt's achievements, then resolves up to two new item levels
-// and four new icons; item levels and icons are permanent once found. Characters go first so a backlog of
-// new items never delays raid kill tracking.
+// Profile details from the official profile API, for every character from level 10 (see DETAIL_TIERS). The
+// profile worker marks a level 60 due whenever Blizzard reports a new save, so an idle 60 costs nothing here;
+// below 60, an unchanged profile answers 304 to the first request. Each four-second turn reads one character,
+// then resolves up to two new item levels and four new icons; item levels and icons are permanent once found.
+// Characters go first so a backlog of new items never delays raid kill tracking.
 const INTERVAL = 4_000;
 const HOUR = 3600_000;
 const LOOKUP_RETRY = 7 * 24 * HOUR;
-// An alt's achievements change only when it is played; an unchanged document answers 304.
-const ACCOUNT_RECHECK = 24 * HOUR;
 const ITEMS_PER_TURN = 2;
 const MEDIA_PER_TURN = 4;
-const SECTIONS: readonly ForeverProfileSection[] = ["equipment", "specializations", "professions", "pvp-summary", "achievements", "achievements/statistics"];
+// Read after the achievements document, which comes first and tells whether anything changed.
+const SECTIONS: readonly ForeverProfileSection[] = ["equipment", "specializations", "professions", "pvp-summary", "achievements/statistics"];
 
 type Fetchers = {
   section: (identity: ForeverIdentity, section: ForeverProfileSection) => Promise<unknown>;
@@ -65,7 +64,6 @@ export class ForeverBlizzardRunner {
     let failure: ArmoryError | undefined;
     try {
       failure = await this.checkCharacter(now);
-      if (!failure) failure = await this.checkAccount(now);
       for (let index = 0; index < ITEMS_PER_TURN && !failure; index++) {
         const item = await ForeverItem.findOne({ nextCheckAt: { $type: "date", $lte: now } }).sort({ nextCheckAt: 1, _id: 1 }).lean();
         if (!item) break;
@@ -124,17 +122,38 @@ export class ForeverBlizzardRunner {
     }
   }
 
+  /** The next character whose details are due: level 60s first, then each lower tier in turn. */
+  private async dueCharacter(now: Date) {
+    const visible = await visibleForeverCharacters();
+    for (const level of [60, ...DETAIL_TIERS.map(detailTierLevels)]) {
+      // Missing means never read; null means a level 60 read since its last save.
+      const character = await ForeverCharacter.findOne({ region: "eu", status: "tracked", level, ...visible,
+        $or: [{ statsNextCheckAt: { $exists: false } }, { statsNextCheckAt: { $lte: now } }],
+      }).sort({ statsNextCheckAt: 1, _id: 1 })
+        .select("region slug level guild blizzardId statsFailures className history lastLevelAt profileLevel sourceUpdatedAt estimatedLevel60At level60NextCheckAt").lean();
+      if (character) return character;
+    }
+    return null;
+  }
+
   private async checkCharacter(now: Date): Promise<ArmoryError | undefined> {
-    const eligible = { region: "eu", status: "tracked", level: 60 } as const;
-    // Missing means never read; null means read since the last save.
-    const character = await ForeverCharacter.findOne({ ...eligible, ...await visibleForeverCharacters(),
-      $or: [{ statsNextCheckAt: { $exists: false } }, { statsNextCheckAt: { $lte: now } }],
-    }).sort({ statsNextCheckAt: 1, _id: 1 })
-      .select("region slug guild blizzardId statsFailures className history lastLevelAt profileLevel sourceUpdatedAt estimatedLevel60At level60NextCheckAt").lean();
+    const character = await this.dueCharacter(now);
     if (!character) return undefined;
     const identity = { region: character.region, slug: character.slug } as ForeverIdentity;
+    const capped = character.level === 60;
+    // Level 60s are read after each save; below 60 the next check is scheduled.
+    const nextCheck = () => capped ? null : new Date(Date.now() + detailRecheckDelay(character.level!));
     try {
-      const payloads = new Map<ForeverProfileSection, unknown>();
+      const previous = await ForeverCharacterDetail.findById(character._id)
+        .select("armory.renderUrl blizzard.bosses blizzard.raidCriteria blizzard.fetchedAt blizzard.modifiedAt").lean();
+      // Every section shares the character's last save time, so an unchanged achievements document means an
+      // unchanged profile. A level 60 is only due after a new save, so it is read unconditionally.
+      const first = await this.fetch.achievements(identity, capped ? null : previous?.blizzard?.modifiedAt ?? null);
+      if (!first) {
+        await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0 } });
+        return undefined;
+      }
+      const payloads = new Map<ForeverProfileSection, unknown>([["achievements", first.body]]);
       for (const section of SECTIONS) payloads.set(section, await this.fetch.section(identity, section));
       const gear = parseEquipment(payloads.get("equipment"), character.slug);
       const specs = parseSpecializations(payloads.get("specializations"), character.slug);
@@ -144,21 +163,19 @@ export class ForeverBlizzardRunner {
       const achievements = parseAchievements(achievementPayload, character.slug);
       const statistics = parseStatistics(payloads.get("achievements/statistics"), character.slug);
       const fetchedAt = new Date();
-      const previous = await ForeverCharacterDetail.findById(character._id)
-        .select("armory.renderUrl blizzard.bosses blizzard.raidCriteria blizzard.fetchedAt").lean();
       const bosses = mergeBossKills((previous?.blizzard?.bosses ?? []) as StoredBoss[], statistics.bosses, character.guild?.slug ?? null);
       const raidCriteria = mergeRaidCriteria((previous?.blizzard?.raidCriteria ?? []) as RaidCriterionSeen[], achievements.raidCriteria,
         fetchedAt, previous?.blizzard?.fetchedAt ?? null);
       const renderUrl = character.blizzardId ? characterRenders(identity.region, character.blizzardId).renderUrl : previous?.armory?.renderUrl ?? null;
       await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: identity.region, slug: character.slug,
         armory: { fetchedAt, sourceUpdatedAt: character.sourceUpdatedAt, gear, specs, professions, ...pvp, renderUrl },
-        blizzard: { fetchedAt, achievementPoints: achievements.points, achievementCount: achievements.achievements.length, records: statistics.records,
+        blizzard: { fetchedAt, modifiedAt: first.modifiedAt, achievementPoints: achievements.points, achievementCount: achievements.achievements.length, records: statistics.records,
           achievements: achievements.achievements, bosses, raidCriteria, raidClears: achievements.raidClears },
       } }, { upsert: true });
       await saveAccountTokens(character._id, identity.region, accountTokens(achievementPayload, character.slug), fetchedAt);
       await queueLookups(gear, detailMediaKeys({ gear, specs, professions }), fetchedAt);
-      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: null, statsFailures: 0 } });
-      await settleLevel60(character, achievementPayload);
+      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0 } });
+      if (capped) await settleLevel60(character, achievementPayload);
       return undefined;
     } catch (error) {
       const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
@@ -166,29 +183,6 @@ export class ForeverBlizzardRunner {
       // A missing profile (renamed, transferred or not yet published) waits a day; other errors back off from an hour.
       const delay = failure.status === 404 ? 24 * HOUR : Math.min(24 * HOUR, Math.max(failure.retryAfterMs, HOUR * 2 ** Math.min(failures - 1, 5)));
       await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: new Date(Date.now() + delay), statsFailures: failures } });
-      return failure.status === 404 ? undefined : failure;
-    }
-  }
-
-  /** Reads the achievements of one alt below 60 so it can be matched to its account. */
-  private async checkAccount(now: Date): Promise<ArmoryError | undefined> {
-    const character = await ForeverCharacter.findOne({ region: "eu", status: "tracked", level: { $gte: ACCOUNT_MIN_LEVEL, $lt: 60 },
-      ...await visibleForeverCharacters(), $or: [{ accountNextCheckAt: { $exists: false } }, { accountNextCheckAt: { $lte: now } }],
-    }).sort({ accountNextCheckAt: 1, _id: 1 }).select("region slug").lean();
-    if (!character) return undefined;
-    const identity = { region: character.region, slug: character.slug } as ForeverIdentity;
-    try {
-      const previous = await ForeverAccountSignal.findById(character._id).select("modifiedAt").lean();
-      const document = await this.fetch.achievements(identity, previous?.modifiedAt ?? null);
-      const readAt = new Date();
-      if (document) await saveAccountTokens(character._id, identity.region, accountTokens(document.body, character.slug), readAt, document.modifiedAt);
-      else await ForeverAccountSignal.updateOne({ _id: character._id }, { $set: { readAt } });
-      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { accountNextCheckAt: new Date(readAt.getTime() + ACCOUNT_RECHECK) } });
-      return undefined;
-    } catch (error) {
-      const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
-      // A missing profile (renamed, transferred or deleted) waits a week; other errors retry in an hour.
-      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { accountNextCheckAt: new Date(Date.now() + (failure.status === 404 ? 7 * 24 * HOUR : HOUR)) } });
       return failure.status === 404 ? undefined : failure;
     }
   }
