@@ -91,6 +91,7 @@ const workerSchema = new Schema({
   consecutiveNewGuilds: { type: Number, default: 0 },
   namegameRevision: { type: Number, default: 0 },
   leaderboardRevision: { type: Number, default: 0 },
+  level60WindowVersion: Number,
 }, { collection: "forever_worker" });
 const limitSchema = new Schema({ _id: String, count: { type: Number, default: 0 }, expiresAt: Date }, { collection: "forever_request_limits" });
 limitSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

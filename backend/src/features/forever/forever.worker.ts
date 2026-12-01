@@ -9,6 +9,7 @@ import { applyApprovedRoster, releaseRosterCoverage, scheduleUncoveredLowLevels 
 import { foreverSeedRecords } from "./forever-seed";
 import { confirmedGuildRuleset } from "./forever-guild-ruleset";
 import { ForeverCharacterDetail, ForeverItem } from "./forever-details.models";
+import { requeueWidenedLevel60Windows } from "./forever-level60.worker";
 
 const SPACING_MS = 500;
 const IDLE_MS = 5_000;
@@ -36,6 +37,7 @@ export async function initializeForever({ maintenance = true } = {}) {
   const legacyGuilds = await ForeverGuild.find({ status: "approved", hidden: { $ne: true }, failures: 0, rosterPollingVersion: { $ne: 1 } }).select("region slug").lean();
   for (const guild of legacyGuilds) await ForeverGuild.updateOne({ _id: guild._id, failures: 0, rosterPollingVersion: { $ne: 1 } },
     { $set: { rosterPollingVersion: 1, nextFetchAt: nextRosterFetchAt(guild) } });
+  await requeueWidenedLevel60Windows();
 }
 
 async function saveArmoryDetails(id: unknown, profile: ForeverProfile, details: NonNullable<ForeverProfile["details"]>, fetchedAt: Date, session: ClientSession) {

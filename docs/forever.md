@@ -573,10 +573,15 @@ checks the character slug, class-specific Master achievement ID and completed
 criterion. It uses a single consistent timestamp after the last lower-level
 observation and no later than the earliest evidence of 60. Dated Armory profiles
 can narrow the window or disprove a previously accepted estimate.
-The window must be at most 24 hours. Characters first seen at 60, long gaps
-and conflicting evidence use the first sighting. Two characters of the same
-class on one account could finish within the same window, so the UI labels
-the Legacy time as an estimate. The level history keeps its observation times.
+The window must be at most seven days. Gaps of a few days are common because
+profile refreshes slow down near the cap, while the Novice (25) and
+Experienced (45) timestamps matched observed level histories to the minute.
+Characters first seen at 60, longer gaps and conflicting evidence use the
+first sighting. Two characters of the same class on one account could finish
+within the same window, so the UI labels the Legacy time as an estimate. The
+level history keeps its observation times. When the window first widened from
+24 hours, worker startup queued every settled character the new window covers
+for one more check (`level60WindowVersion` on the `level60` worker record).
 
 An independent leased worker checks one visible, tracked EU level-60 character
 every ten seconds using the existing Blizzard app credentials. Newly capped and

@@ -26,7 +26,12 @@ test("the latest lower level and earliest evidence of 60 bound the estimate", ()
   assert.deepEqual(level60Window([capped, previous], capped.observedAt, { profileLevel: 59, sourceUpdatedAt: new Date(at) }), { lower: at, upper });
   assert.deepEqual(level60Window([capped, previous], capped.observedAt, { profileLevel: 60, sourceUpdatedAt: new Date(at) }), { lower, upper: at });
   assert.equal(level60Window([capped], capped.observedAt), null);
-  assert.equal(level60Window([{ ...previous, observedAt: new Date(upper - 86_400_001) }, capped], capped.observedAt), null);
+  // Absolute Halloww: last seen at 59 on Nov 27, dated 60 on Nov 30, Master Priest completed in between.
+  const sightedAt59 = new Date("2026-11-27T20:06:30Z"), datedAt60 = new Date("2026-11-30T23:35:54Z");
+  assert.deepEqual(level60Window([{ level: 59, observedAt: sightedAt59 },
+    { level: 60, observedAt: new Date("2026-12-01T09:15:34Z"), sourceUpdatedAt: datedAt60 }], new Date("2026-12-01T09:15:34Z")),
+  { lower: sightedAt59.getTime(), upper: datedAt60.getTime() });
+  assert.equal(level60Window([{ ...previous, observedAt: new Date(upper - 7 * 86_400_000 - 1) }, capped], capped.observedAt), null);
   assert.equal(level60Window([{ ...previous, observedAt: new Date(upper + 1) }, capped], capped.observedAt), null);
 });
 

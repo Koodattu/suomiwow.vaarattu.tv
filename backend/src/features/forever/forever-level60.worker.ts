@@ -8,6 +8,19 @@ import { visibleForeverCharacters } from "./forever-visibility";
 
 const INTERVAL = 10_000;
 const SIX_HOURS = 6 * 60 * 60_000;
+const WINDOW_VERSION = 1;
+
+/** Characters settled without an estimate under the earlier 24-hour window are checked once more. */
+export async function requeueWidenedLevel60Windows() {
+  if (await ForeverWorker.exists({ _id: "level60", level60WindowVersion: WINDOW_VERSION })) return;
+  const settled = { region: "eu", status: "tracked", level: 60, level60NextCheckAt: { $type: "null" }, estimatedLevel60At: { $exists: false } } as const;
+  const characters = await ForeverCharacter.find({ ...settled, className: { $in: level60Classes } })
+    .select("history lastLevelAt profileLevel sourceUpdatedAt").lean();
+  const ids = characters.filter(c => c.lastLevelAt && level60Window(c.history, c.lastLevelAt, c)).map(c => c._id);
+  if (ids.length) await ForeverCharacter.updateMany({ ...settled, _id: { $in: ids } }, { $unset: { level60NextCheckAt: 1 } }, { timestamps: false });
+  await ForeverWorker.updateOne({ _id: "level60" }, { $set: { level60WindowVersion: WINDOW_VERSION } });
+  if (ids.length) logger.info(`[Forever] Queued ${ids.length} level 60 characters for another milestone check`);
+}
 
 export class ForeverLevel60Runner {
   private timer?: NodeJS.Timeout;

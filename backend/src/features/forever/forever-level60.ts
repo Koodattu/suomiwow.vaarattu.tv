@@ -7,7 +7,8 @@ const masterIds = new Map<string, readonly number[]>([
   ["Rogue", [62005, 63989]], ["Shaman", [62008, 63992]], ["Warlock", [62011, 63995]],
 ]);
 export const level60Classes = [...masterIds.keys()];
-const DAY = 86_400_000;
+// Master is account-wide: a longer gap is more likely to hold another same-class character's first 60.
+const MAX_WINDOW = 7 * 86_400_000;
 
 type Observation = { level: number; observedAt: Date; sourceUpdatedAt?: Date | null };
 type ProfileEvidence = { profileLevel?: number | null; sourceUpdatedAt?: Date | null };
@@ -23,7 +24,7 @@ export function level60Window(history: readonly Observation[], firstSeen: Date, 
     if (profile.profileLevel < 60) lower = Math.max(lower, profile.sourceUpdatedAt.getTime());
     if (profile.profileLevel === 60) upper = Math.min(upper, profile.sourceUpdatedAt.getTime());
   }
-  return lower > 0 && upper > lower && upper - lower <= DAY ? { lower, upper } : null;
+  return lower > 0 && upper > lower && upper - lower <= MAX_WINDOW ? { lower, upper } : null;
 }
 
 type Achievement = { id?: number; achievement?: { id?: number }; criteria?: { is_completed?: boolean }; completed_timestamp?: number };

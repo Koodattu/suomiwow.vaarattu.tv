@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import mongoose from "mongoose";
 import { ArmoryError } from "../src/features/forever/forever-armory";
-import { ForeverLevel60Runner } from "../src/features/forever/forever-level60.worker";
+import { ForeverLevel60Runner, requeueWidenedLevel60Windows } from "../src/features/forever/forever-level60.worker";
 import { ForeverRunner } from "../src/features/forever/forever.worker";
 import { ForeverCharacter, ForeverWorker } from "../src/features/forever/forever.models";
 import { characterDetail } from "../src/features/forever/forever.service";
-import { leaderboard, stopForeverLeaderboard } from "../src/features/forever/forever-leaderboard";
+import { foreverLeaderboardCache, leaderboard } from "../src/features/forever/forever-leaderboard";
 
 test("level 60 worker backfills once, honors upstream delays and ranks by corroborated time", { skip: !process.env.FOREVER_TEST_MONGODB_URI }, async () => {
   await mongoose.connect(process.env.FOREVER_TEST_MONGODB_URI!, { dbName: `forever_cap_test_${randomUUID()}` });
@@ -66,7 +66,42 @@ test("level 60 worker backfills once, honors upstream delays and ranks by corrob
     assert.equal(corrected.level, 60);
     assert.deepEqual(corrected.lastLevelAt, seen);
   } finally {
-    await stopForeverLeaderboard();
+    await foreverLeaderboardCache.stop();
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+});
+
+test("characters settled under the 24-hour window get one more milestone check", { skip: !process.env.FOREVER_TEST_MONGODB_URI }, async () => {
+  await mongoose.connect(process.env.FOREVER_TEST_MONGODB_URI!, { dbName: `forever_cap_test_${randomUUID()}` });
+  try {
+    await ForeverWorker.create({ _id: "level60", nextRequestAt: new Date(0) });
+    const sightedAt59 = new Date("2026-11-27T20:06:30Z"), firstSeen = new Date("2026-12-01T09:15:34Z");
+    const datedAt60 = new Date("2026-11-30T23:35:54Z"), master = new Date("2026-11-30T18:12:00Z");
+    const base = { region: "eu", source: "admin", status: "tracked", className: "Priest", level: 60, lastLevelAt: firstSeen } as const;
+    const gap = [{ level: 59, observedAt: sightedAt59 }, { level: 60, observedAt: firstSeen, sourceUpdatedAt: datedAt60 }];
+    await ForeverCharacter.create([
+      { ...base, slug: "three-day-gap", history: gap, level60NextCheckAt: null },
+      { ...base, slug: "first-seen-capped", history: [{ level: 60, observedAt: firstSeen }], level60NextCheckAt: null },
+      { ...base, slug: "awaiting-retry", history: gap, level60NextCheckAt: new Date("2030-01-01T00:00:00Z") },
+    ]);
+    await requeueWidenedLevel60Windows();
+    const state = async () => Object.fromEntries((await ForeverCharacter.find().lean())
+      .map(c => [c.slug, c.level60NextCheckAt === undefined ? "queued" : c.level60NextCheckAt?.toISOString() ?? null]));
+    assert.deepEqual(await state(), { "three-day-gap": "queued", "first-seen-capped": null, "awaiting-retry": "2030-01-01T00:00:00.000Z" });
+
+    const requested: string[] = [];
+    await new ForeverLevel60Runner(async slug => {
+      requested.push(slug);
+      return { character: { slug }, achievements: [{ id: 62002, achievement: { id: 62002 }, criteria: { is_completed: true }, completed_timestamp: master.getTime() }] };
+    }).tick();
+    assert.deepEqual(requested, ["three-day-gap"]);
+    assert.deepEqual((await ForeverCharacter.findOne({ slug: "three-day-gap" }).lean())!.estimatedLevel60At, master);
+
+    await ForeverCharacter.updateOne({ slug: "three-day-gap" }, { $set: { level60NextCheckAt: null }, $unset: { estimatedLevel60At: 1 } });
+    await requeueWidenedLevel60Windows();
+    assert.equal((await state())["three-day-gap"], null, "the one-time check does not repeat on later startups");
+  } finally {
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }
