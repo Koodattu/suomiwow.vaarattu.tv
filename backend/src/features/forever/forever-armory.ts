@@ -1,20 +1,22 @@
-// Public Armory contracts verified against Blizzard's Forever site on 2026-11-05.
-// This is the website's data contract, not a documented Battle.net API.
-import { parseArmoryDetails, type ForeverArmoryDetails } from "./forever-details";
+// Forever data comes from Blizzard's official profile and game data APIs (`profile-forever-<region>`,
+// `static-forever-<region>`), verified against production on 1 December 2026. The Armory website is
+// only linked to, never read.
 export const ARMORY_ORIGIN = "https://worldofwarcraft.blizzard.com";
 export type ForeverRegion = "eu" | "us";
 export interface ForeverIdentity { region: ForeverRegion; slug: string }
 export interface ForeverProfile extends ForeverIdentity {
   name: string; level: number; className: string; race: string; faction: string;
-  avatarUrl?: string | null;
-  ruleset: string; sourceUpdatedAt: Date; guild: (ForeverIdentity & { name: string }) | null;
-  /** Gear, talents and professions from the same page. Absent when the page omits or reshapes them. */
-  details?: ForeverArmoryDetails;
+  /** Blizzard's character ID; the portrait and render URLs derive from it. */
+  blizzardId?: number; avatarUrl?: string | null; ruleset: string;
+  /** When Blizzard last saved the character (the response's Last-Modified). */
+  sourceUpdatedAt: Date; guild: (ForeverIdentity & { name: string }) | null;
 }
 export interface ForeverMember extends ForeverIdentity {
   name: string; level: number; className: string;
-  race?: string; faction?: string; isOutdated?: boolean;
+  race?: string; faction?: string; blizzardId?: number;
 }
+/** A guild roster and when Blizzard last rebuilt it (the response's Last-Modified). */
+export interface ForeverRoster { members: ForeverMember[]; modifiedAt: Date | null }
 export class ArmoryError extends Error {
   constructor(public code: string, public status = 0, public retryAfterMs = 0) { super(code); }
 }
@@ -46,6 +48,7 @@ export function parseArmoryInput(value: unknown, kind: "character" | "guild" = "
   return { region: "eu", slug: normalizeSlug(input.replace(/\s+/g, "-")) };
 }
 
+/** The public Armory page, for links. */
 export function armoryUrl(identity: ForeverIdentity, kind: "character" | "guild" = "character"): string {
   return `${ARMORY_ORIGIN}/en-gb/forever/${identity.region}/armory/${kind}/${encodeURIComponent(identity.slug)}`;
 }
@@ -62,123 +65,58 @@ function level(value: unknown): number {
   if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 60) throw new ArmoryError("invalid_data");
   return value as number;
 }
+function blizzardId(value: unknown): number | undefined {
+  return Number.isSafeInteger(value) && (value as number) > 0 ? value as number : undefined;
+}
+/** Every member's full name is "Name Surname"; their slug is the two joined by a dash. */
+function fullName(value: Record<string, any>, expectedSlug?: string) {
+  const name = label(value.name), surname = label(value.surname);
+  const slug = normalizeSlug(`${name}-${surname}`);
+  if (expectedSlug !== undefined && slug !== expectedSlug) throw new ArmoryError("identity_mismatch");
+  return { name: `${name} ${surname}`, slug };
+}
+const FACTIONS: Record<string, string> = { HORDE: "Horde", ALLIANCE: "Alliance" };
 
-export function parseAvatarUrl(value: unknown, region: ForeverRegion): string | null {
-  if (typeof value !== "string") return null;
-  try {
-    const url = new URL(value);
-    if (url.origin !== "https://render.worldofwarcraft.com" || url.username || url.password || url.search || url.hash ||
-        !new RegExp(`^/forever-${region}/character/\\d+/\\d+-avatar(?:-sd)?\\.jpg$`).test(url.pathname)) return null;
-    return url.href;
-  } catch { return null; }
+/** Blizzard files renders under the character ID modulo 256; the profile media endpoint returns these same URLs. */
+export function characterRenders(region: ForeverRegion, id: number) {
+  const base = `https://render.worldofwarcraft.com/forever-${region}/character/${id % 256}/${id}`;
+  return { avatarUrl: `${base}-avatar.jpg`, renderUrl: `${base}-main-raw.png` };
 }
 
-export function parseCharacterHtml(html: string, expected: ForeverIdentity): ForeverProfile {
-  // Parse JSON only; never evaluate code from the upstream page.
-  const script = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
-    .map((match) => match[1]).find((text) => /^\s*var characterProfileInitialState\s*=/.test(text));
-  if (!script) throw new ArmoryError("invalid_data");
-  let state: Record<string, any>;
-  try { state = record(JSON.parse(script.slice(script.indexOf("{")).replace(/;\s*$/, ""))); }
-  catch { throw new ArmoryError("invalid_data"); }
-  const character = record(state.character);
-  // Blizzard percent-encodes accented names in this path, but not in its slug.
-  let characterPath: string;
-  try { characterPath = decodeURIComponent(label(character.url)); }
-  catch { throw new ArmoryError("identity_mismatch"); }
-  if (character.region !== expected.region || normalizeSlug(character.slug) !== expected.slug ||
-      characterPath !== `/forever/${expected.region}/armory/character/${expected.slug}/`) throw new ArmoryError("identity_mismatch");
-  const timestamp = character.lastUpdatedTimestamp?.epoch;
-  if (!Number.isSafeInteger(timestamp) || timestamp <= 0 || timestamp > Date.now() + 300_000 || character.isOutdated === true) {
-    throw new ArmoryError("stale_data");
-  }
+/** Parses `/profile/wow/character/{slug}`. `lastModified` is the character's save time. */
+export function parseCharacterSummary(value: unknown, expected: ForeverIdentity, lastModified: Date | null, now = Date.now()): ForeverProfile {
+  const character = record(value);
+  const { name } = fullName(character, expected.slug);
   let guild: ForeverProfile["guild"] = null;
   if (character.guild != null) {
     const source = record(character.guild);
-    if (source.region !== expected.region) throw new ArmoryError("identity_mismatch");
     guild = { region: expected.region, slug: normalizeSlug(source.slug), name: label(source.name) };
   }
-  let details: ForeverArmoryDetails | undefined;
-  // Extra sections are a bonus; their absence never blocks the level observation.
-  try {
-    const parsed = parseArmoryDetails(character, expected.region);
-    if (parsed.gear.length || parsed.specs.length || parsed.professions.length) details = parsed;
-  } catch { details = undefined; }
-  return { ...expected, name: `${label(character.name)} ${label(character.surname)}`, level: level(character.level),
-    avatarUrl: parseAvatarUrl(character.avatar?.url, expected.region),
-    className: label(character.class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
-    ruleset: label(character.ruleset?.name), sourceUpdatedAt: new Date(timestamp), guild, ...(details ? { details } : {}) };
+  const id = blizzardId(character.id);
+  return { ...expected, name, level: level(character.level),
+    className: label(character.character_class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
+    ruleset: label(character.ruleset?.name), guild,
+    sourceUpdatedAt: lastModified && lastModified.getTime() <= now + 300_000 ? lastModified : new Date(now),
+    ...(id ? { blizzardId: id, avatarUrl: characterRenders(expected.region, id).avatarUrl } : {}) };
 }
 
-export function parseRosterResponse(value: unknown, expected: ForeverIdentity): ForeverMember[] {
+export interface PlayableNames { classes: ReadonlyMap<number, string>; races: ReadonlyMap<number, string> }
+/** Parses `/data/wow/guild/{slug}/roster`. Members carry class and race IDs, named from the static indexes. */
+export function parseRoster(value: unknown, expected: ForeverIdentity, names: PlayableNames): ForeverMember[] {
   const response = record(value);
-  if (response.errors?.length) {
-    // The website can return HTTP 200 with a failed guild resolver during launch.
-    const internalError = Array.isArray(response.errors) && response.errors.some((error: any) => error?.extensions?.code === "INTERNAL_SERVER_ERROR");
-    throw new ArmoryError(internalError ? "upstream_error" : "invalid_data", internalError ? 500 : 0);
-  }
-  const data = record(response.data);
-  // Without the Forever Referer Blizzard returns retail data, even for this same query.
-  if (data.GameConstants?.maxLevel !== 60 || data.Guild?._id !== `${expected.region}-none-${expected.slug}` ||
-      !Array.isArray(data.Guild.roster) || data.Guild.roster.length > 2000) throw new ArmoryError("identity_mismatch");
+  if (normalizeSlug(record(response.guild).slug) !== expected.slug) throw new ArmoryError("identity_mismatch");
+  if (!Array.isArray(response.members) || response.members.length > 2000) throw new ArmoryError("invalid_data");
   const members = new Map<string, ForeverMember>();
-  for (const entry of data.Guild.roster) {
-    const character = record(entry.character);
-    if (character.region !== expected.region || character.realm != null) throw new ArmoryError("identity_mismatch");
-    const name = label(character.name), surname = label(character.surname);
-    const slug = normalizeSlug(`${name}-${surname}`);
-    if (character._id !== `${expected.region}-${slug}`) throw new ArmoryError("identity_mismatch");
-    members.set(slug, { region: expected.region, slug, name: `${name} ${surname}`, level: level(character.level),
-      className: label(character.class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
-      isOutdated: character.isOutdated === true });
+  for (const entry of response.members) {
+    const character = record(record(entry).character);
+    const identity = fullName(character, normalizeSlug(character.slug));
+    const id = blizzardId(character.id);
+    members.set(identity.slug, { region: expected.region, ...identity, level: level(character.level),
+      className: label(names.classes.get(character.playable_class?.id)),
+      race: names.races.get(character.playable_race?.id), faction: FACTIONS[character.faction?.type],
+      ...(id ? { blizzardId: id } : {}) });
   }
   return [...members.values()];
-}
-
-export function retryAfter(value: string | null, now = Date.now()): number {
-  if (!value) return 0;
-  const seconds = Number(value);
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - now;
-  return Number.isFinite(ms) ? Math.max(0, Math.min(ms, 7 * 86400_000)) : 0;
-}
-
-async function request(url: string, init: RequestInit = {}): Promise<string> {
-  try {
-    const response = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(20_000) });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new ArmoryError(response.status === 404 ? "not_found" : "upstream_error", response.status, retryAfter(response.headers.get("retry-after")));
-    }
-    // Bound even chunked responses before decoding; guild rosters can be larger than profiles.
-    const reader = response.body?.getReader();
-    if (!reader) throw new ArmoryError("invalid_data");
-    const chunks: Uint8Array[] = []; let size = 0;
-    while (true) {
-      const chunk = await reader.read(); if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > 4_000_000) { await reader.cancel(); throw new ArmoryError("invalid_data"); }
-      chunks.push(chunk.value);
-    }
-    return Buffer.concat(chunks).toString("utf8");
-  } catch (error) {
-    if (error instanceof ArmoryError) throw error;
-    throw new ArmoryError("unavailable");
-  }
-}
-
-async function blizzardApi(path: string): Promise<unknown> {
-  const { default: blizzard } = await import("../../services/blizzard.service");
-  const token = await blizzard.getAccessToken();
-  const text = await request(`https://eu.api.blizzard.com${path}`, { headers: { Authorization: `Bearer ${token}` } });
-  try { return JSON.parse(text); } catch { throw new ArmoryError("invalid_data"); }
-}
-const profilePath = (slug: string, section: string) =>
-  `/profile/wow/character/${encodeURIComponent(normalizeSlug(slug))}/${section}?namespace=profile-forever-eu&locale=en_GB`;
-export function fetchForeverAchievements(slug: string): Promise<unknown> {
-  return blizzardApi(profilePath(slug, "achievements"));
-}
-export function fetchForeverStatistics(slug: string): Promise<unknown> {
-  return blizzardApi(profilePath(slug, "achievements/statistics"));
 }
 
 type Rgba = { r: number; g: number; b: number; a: number };
@@ -188,7 +126,9 @@ export interface ForeverGuildCrest {
   border: { id: number; imageName: string; color: Rgba };
   background: { color: Rgba };
 }
-export interface ForeverGuildData { crest: ForeverGuildCrest | null; foundedAt: Date | null }
+export interface ForeverGuildData {
+  name: string | null; faction: string | null; ruleset: string | null; crest: ForeverGuildCrest | null; foundedAt: Date | null;
+}
 function rgba(value: unknown): Rgba {
   const color = record(record(value).rgba);
   const channel = (key: string, max: number) => {
@@ -203,50 +143,154 @@ function crestPart(value: unknown, kind: "emblem" | "border") {
   if (!Number.isInteger(part.id) || part.id < 0 || part.id > 100_000) throw new ArmoryError("invalid_data");
   return { id: part.id as number, imageName: `${kind}_${String(part.id).padStart(2, "0")}.png`, color: rgba(part.color) };
 }
+const optionalName = (value: unknown) => typeof value === "string" && value.trim() && value.length <= 150 ? value : null;
+/** Parses `/data/wow/guild/{slug}`: identity, faction, ruleset, crest and founding time. */
 export function parseGuildData(payload: unknown): ForeverGuildData {
   const guild = record(payload);
   const crest = guild.crest ? record(guild.crest) : null;
   const founded = typeof guild.created_timestamp === "number" ? new Date(guild.created_timestamp) : null;
   return {
+    name: optionalName(guild.name), faction: optionalName(guild.faction?.name), ruleset: optionalName(guild.ruleset?.name),
     crest: crest ? { emblem: crestPart(crest.emblem, "emblem"), border: crestPart(crest.border, "border"), background: { color: rgba(record(crest.background).color) } } : null,
     foundedAt: founded && Number.isFinite(founded.getTime()) ? founded : null,
   };
 }
+
+export function retryAfter(value: string | null, now = Date.now()): number {
+  if (!value) return 0;
+  const seconds = Number(value);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - now;
+  return Number.isFinite(ms) ? Math.max(0, Math.min(ms, 7 * 86400_000)) : 0;
+}
+
+type ApiResponse = { notModified: true } | { notModified: false; body: unknown; lastModified: Date | null };
+/** One bounded, authenticated API request. `since` sends If-Modified-Since; an unchanged resource answers 304. */
+async function api(region: ForeverRegion, path: string, namespace: "profile" | "static" | "static-classic1x", since?: Date | null): Promise<ApiResponse> {
+  const { default: blizzard } = await import("../../services/blizzard.service");
+  const separator = path.includes("?") ? "&" : "?";
+  const url = `https://${region}.api.blizzard.com${path}${separator}namespace=${namespace === "static-classic1x" ? "static-classic1x" : `${namespace}-forever`}-${region}&locale=${region === "eu" ? "en_GB" : "en_US"}`;
+  try {
+    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20_000), headers: {
+      Authorization: `Bearer ${await blizzard.getAccessToken()}`, ...(since ? { "If-Modified-Since": since.toUTCString() } : {}),
+    } });
+    if (response.status === 304) { await response.body?.cancel(); return { notModified: true }; }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new ArmoryError(response.status === 404 ? "not_found" : "upstream_error", response.status, retryAfter(response.headers.get("retry-after")));
+    }
+    // Bound even chunked responses before decoding; achievement documents are the largest.
+    const reader = response.body?.getReader();
+    if (!reader) throw new ArmoryError("invalid_data");
+    const chunks: Uint8Array[] = []; let size = 0;
+    while (true) {
+      const chunk = await reader.read(); if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > 4_000_000) { await reader.cancel(); throw new ArmoryError("invalid_data"); }
+      chunks.push(chunk.value);
+    }
+    let body: unknown;
+    try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new ArmoryError("invalid_data"); }
+    const modified = Date.parse(response.headers.get("last-modified") ?? "");
+    return { notModified: false, body, lastModified: Number.isFinite(modified) ? new Date(modified) : null };
+  } catch (error) {
+    if (error instanceof ArmoryError) throw error;
+    throw new ArmoryError("unavailable");
+  }
+}
+async function json(region: ForeverRegion, path: string, namespace: "profile" | "static" | "static-classic1x" = "profile") {
+  const response = await api(region, path, namespace);
+  if (response.notModified) throw new ArmoryError("invalid_data");
+  return response.body;
+}
+const characterPath = (identity: ForeverIdentity, section = "") =>
+  `/profile/wow/character/${encodeURIComponent(normalizeSlug(identity.slug))}${section ? `/${section}` : ""}`;
+const guildPath = (identity: ForeverIdentity, section = "") =>
+  `/data/wow/guild/${encodeURIComponent(normalizeSlug(identity.slug))}${section ? `/${section}` : ""}`;
+
+/** The character summary, or null when Blizzard has not saved the character since `since`. */
+export async function fetchForeverCharacter(identity: ForeverIdentity, since?: Date | null): Promise<ForeverProfile | null> {
+  const response = await api(identity.region, characterPath(identity), "profile", since);
+  return response.notModified ? null : parseCharacterSummary(response.body, identity, response.lastModified);
+}
+
+export type ForeverProfileSection = "equipment" | "specializations" | "professions" | "pvp-summary" | "achievements" | "achievements/statistics";
+export function fetchForeverSection(identity: ForeverIdentity, section: ForeverProfileSection): Promise<unknown> {
+  return json(identity.region, characterPath(identity, section));
+}
+
 /** Forever guilds have no realm; the profile API addresses them by slug alone. */
-export async function fetchForeverGuild(slug: string): Promise<ForeverGuildData> {
-  return parseGuildData(await blizzardApi(`/data/wow/guild/${encodeURIComponent(normalizeSlug(slug))}?namespace=profile-forever-eu&locale=en_GB`));
+export async function fetchForeverGuild(identity: ForeverIdentity): Promise<ForeverGuildData> {
+  return parseGuildData(await json(identity.region, guildPath(identity)));
+}
+
+const NAMES_TTL = 24 * 3600_000, NAMES_RETRY = 3600_000;
+const playableNames = new Map<ForeverRegion, { names: Promise<PlayableNames>; at: number }>();
+async function loadPlayableNames(region: ForeverRegion): Promise<PlayableNames> {
+  const index = async (path: string, key: "classes" | "races") => {
+    const entries = (record(await json(region, path, "static"))[key] ?? []) as unknown[];
+    return new Map(entries.map(record).map(entry => [entry.id as number, label(entry.name)]));
+  };
+  const [classes, races] = await Promise.all([index("/data/wow/playable-class/index", "classes"), index("/data/wow/playable-race/index", "races")]);
+  return { classes, races };
+}
+/** Class and race names change only with game patches; the indexes are read once a day, or sooner for an unseen ID. */
+async function namesFor(region: ForeverRegion, ids: { classes: number[]; races: number[] }): Promise<PlayableNames> {
+  const cached = playableNames.get(region);
+  const fresh = cached && Date.now() - cached.at < NAMES_TTL;
+  if (fresh) {
+    const names = await cached.names.catch(() => null);
+    const complete = names && ids.classes.every(id => names.classes.has(id)) && ids.races.every(id => names.races.has(id));
+    if (names && (complete || Date.now() - cached.at < NAMES_RETRY)) return names;
+  }
+  const entry = { names: loadPlayableNames(region), at: Date.now() };
+  playableNames.set(region, entry);
+  entry.names.catch(() => { if (playableNames.get(region) === entry) playableNames.delete(region); });
+  return entry.names;
+}
+export async function fetchForeverRoster(identity: ForeverIdentity): Promise<ForeverRoster> {
+  const response = await api(identity.region, guildPath(identity, "roster"), "profile");
+  if (response.notModified) throw new ArmoryError("invalid_data");
+  const payload = record(response.body);
+  const characters: Record<string, any>[] = Array.isArray(payload.members) ? payload.members.map((entry: unknown) => record(record(entry).character)) : [];
+  const ids = (key: string) => [...new Set(characters.map(c => c[key]?.id).filter((id): id is number => Number.isInteger(id)))];
+  const names = await namesFor(identity.region, { classes: ids("playable_class"), races: ids("playable_race") });
+  return { members: parseRoster(payload, identity, names), modifiedAt: response.lastModified };
 }
 
 // Forever reuses vanilla item IDs, but its static catalog only holds items it changed or added.
 // Unchanged vanilla items resolve from the Classic Era catalog.
-const ITEM_NAMESPACES = ["static-forever-eu", "static-classic1x-eu"] as const;
+const ITEM_NAMESPACES = ["static", "static-classic1x"] as const;
 export interface ForeverItemData { level: number; name: string | null; namespace: string }
 /** `expectedName` guards the Classic fallback: an ID is accepted only when it names the same item Forever shows. */
-export async function fetchForeverItem(id: number, expectedName?: string | null): Promise<ForeverItemData | null> {
+export async function fetchForeverItem(id: number, expectedName?: string | null, region: ForeverRegion = "eu"): Promise<ForeverItemData | null> {
   if (!Number.isSafeInteger(id) || id <= 0) throw new ArmoryError("invalid_data");
   for (const namespace of ITEM_NAMESPACES) {
     let payload: unknown;
-    try { payload = await blizzardApi(`/data/wow/item/${id}?namespace=${namespace}&locale=en_GB`); }
+    try { payload = await json(region, `/data/wow/item/${id}`, namespace); }
     catch (error) { if (error instanceof ArmoryError && error.status === 404) continue; throw error; }
     const item = record(payload);
     if (item.id !== id || !Number.isInteger(item.level) || item.level < 1 || item.level > 1000) throw new ArmoryError("invalid_data");
     const name = typeof item.name === "string" ? item.name.slice(0, 200) : null;
     if (expectedName && name !== expectedName) continue;
-    return { level: item.level, name, namespace };
+    return { level: item.level, name, namespace: namespace === "static" ? `static-forever-${region}` : `static-classic1x-${region}` };
   }
   return null;
 }
 
-export async function fetchForeverCharacter(identity: ForeverIdentity): Promise<ForeverProfile> {
-  return parseCharacterHtml(await request(armoryUrl(identity)), identity);
-}
-export async function fetchForeverRoster(identity: ForeverIdentity): Promise<ForeverMember[]> {
-  const text = await request(`${ARMORY_ORIGIN}/en-gb/graphql`, {
-    method: "POST", headers: { "Content-Type": "application/json", "Accept-Language": "en-gb", Referer: armoryUrl(identity, "guild") },
-    body: JSON.stringify({ operationName: "GetGuildRoster", variables: { guild: { nameSlug: identity.slug, region: identity.region }, showMessageOfTheDay: false, showRoles: false },
-      extensions: { persistedQuery: { version: 1, sha256Hash: "5f32b85faa248d321a08645d470fb38b82be64b9abd8b5b5fd2816620546794b" } } }),
-  });
-  let data: unknown;
-  try { data = JSON.parse(text); } catch { throw new ArmoryError("invalid_data"); }
-  return parseRosterResponse(data, identity);
+/** Icons the profile pages show; the profile API names these but leaves their artwork to the media endpoints. */
+export type ForeverMediaKind = "item" | "spell" | "playable-specialization" | "profession";
+export const FOREVER_MEDIA_KINDS: readonly ForeverMediaKind[] = ["item", "spell", "playable-specialization", "profession"];
+/** The icon URL, or null when Blizzard has no media for it. Only Blizzard's render host is accepted. */
+export async function fetchForeverMedia(kind: ForeverMediaKind, id: number, region: ForeverRegion = "eu"): Promise<string | null> {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new ArmoryError("invalid_data");
+  let payload: unknown;
+  try { payload = await json(region, `/data/wow/media/${kind}/${id}`, "static"); }
+  catch (error) { if (error instanceof ArmoryError && error.status === 404) return null; throw error; }
+  const assets = Array.isArray(record(payload).assets) ? record(payload).assets as unknown[] : [];
+  const icon = assets.map(asset => asset && typeof asset === "object" ? asset as Record<string, unknown> : {}).find(asset => asset.key === "icon")?.value;
+  if (typeof icon !== "string") return null;
+  try {
+    const url = new URL(icon);
+    return url.origin === "https://render.worldofwarcraft.com" && !url.username && !url.search && /\.(?:jpg|png)$/.test(url.pathname) ? url.href : null;
+  } catch { return null; }
 }

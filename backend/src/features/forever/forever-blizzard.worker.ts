@@ -1,42 +1,36 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
-import { ArmoryError, fetchForeverAchievements, fetchForeverGuild, fetchForeverItem, fetchForeverStatistics, type ForeverGuildData, type ForeverItemData } from "./forever-armory";
-import { mergeBossKills, mergeRaidCriteria, parseAchievements, parseStatistics, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
-import { ForeverCharacterDetail, ForeverItem } from "./forever-details.models";
-import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models";
+import { ArmoryError, characterRenders, FOREVER_MEDIA_KINDS, fetchForeverItem, fetchForeverMedia, fetchForeverSection,
+  type ForeverIdentity, type ForeverItemData, type ForeverMediaKind, type ForeverProfileSection } from "./forever-armory";
+import { detailMediaKeys, mergeBossKills, mergeRaidCriteria, parseAchievements, parseEquipment, parseProfessions, parsePvpSummary,
+  parseSpecializations, parseStatistics, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
+import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
+import { level60Classes, level60Estimate, level60Window } from "./forever-level60";
+import { ForeverCharacter, ForeverWorker } from "./forever.models";
 import { visibleForeverCharacters } from "./forever-visibility";
 
-// The official profile API is a separate quota from the Armory website. Each four-second turn
-// checks one character (two requests) and resolves up to two queued items (one or two requests
-// each): at most about 5,400 requests an hour, 15% of Blizzard's 36,000-per-hour client limit.
-// Item lookups are one-off: each resolved level is kept permanently.
-// Characters go first so a backlog of new items never delays raid kill tracking.
-// Then at most one public guild's crest is read per turn; crests are rechecked weekly.
+// Level 60 profile details from the official profile API. The profile worker marks a character due
+// whenever Blizzard reports a new save, so an idle character costs nothing here. Each four-second turn
+// reads one character's six sections, then resolves up to two new item levels and four new icons;
+// item levels and icons are permanent once found. Characters go first so a backlog of new items
+// never delays raid kill tracking.
 const INTERVAL = 4_000;
 const HOUR = 3600_000;
-export const MIN_STATS_LEVEL = 40;
-// Raid lockouts reset weekly, so twelve hours observes every raid kill with margin.
-export function statsInterval(level: number) { return level >= 60 ? 12 * HOUR : 72 * HOUR; }
-function phase(slug: string) { return createHash("sha256").update(slug).digest().readUInt32BE(0) % HOUR; }
-export function nextStatsCheckAt(slug: string, level: number, now = Date.now()) {
-  return new Date(now + statsInterval(level) + phase(slug));
-}
-const ITEM_RETRY = 7 * 24 * HOUR;
+const LOOKUP_RETRY = 7 * 24 * HOUR;
 const ITEMS_PER_TURN = 2;
-const CREST_INTERVAL = 7 * 24 * HOUR;
+const MEDIA_PER_TURN = 4;
+const SECTIONS: readonly ForeverProfileSection[] = ["equipment", "specializations", "professions", "pvp-summary", "achievements", "achievements/statistics"];
 
 type Fetchers = {
-  statistics: (slug: string) => Promise<unknown>;
-  achievements: (slug: string) => Promise<unknown>;
+  section: (identity: ForeverIdentity, section: ForeverProfileSection) => Promise<unknown>;
   item: (id: number, expectedName?: string | null) => Promise<ForeverItemData | null>;
-  /** Optional so tests that only exercise characters and items make no guild requests. */
-  guild?: (slug: string) => Promise<ForeverGuildData>;
+  media: (kind: ForeverMediaKind, id: number) => Promise<string | null>;
 };
 
 export class ForeverBlizzardRunner {
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
-  constructor(private readonly fetch: Fetchers = { statistics: fetchForeverStatistics, achievements: fetchForeverAchievements, item: fetchForeverItem, guild: fetchForeverGuild }) {}
+  constructor(private readonly fetch: Fetchers = { section: fetchForeverSection, item: fetchForeverItem, media: fetchForeverMedia }) {}
 
   start() {
     if (this.timer || !process.env.BLIZZARD_CLIENT_ID || !process.env.BLIZZARD_CLIENT_SECRET) return;
@@ -70,7 +64,11 @@ export class ForeverBlizzardRunner {
         if (!item) break;
         failure = await this.resolveItem(item._id as number, item.name ?? null, item.misses ?? 0);
       }
-      if (!failure) failure = await this.checkGuildCrest(now);
+      for (let index = 0; index < MEDIA_PER_TURN && !failure; index++) {
+        const media = await ForeverMedia.findOne({ nextCheckAt: { $type: "date", $lte: now } }).sort({ nextCheckAt: 1, _id: 1 }).lean();
+        if (!media) break;
+        failure = await this.resolveMedia(media._id, media.misses ?? 0);
+      }
       if (failure && (failure.retryAfterMs || [429, 401, 403].includes(failure.status))) {
         nextRequestAt = new Date(Date.now() + Math.max(failure.retryAfterMs, 2 * 60_000));
       }
@@ -87,54 +85,72 @@ export class ForeverBlizzardRunner {
       const checkedAt = new Date();
       await ForeverItem.updateOne({ _id: id }, data
         ? { $set: { level: data.level, namespace: data.namespace, checkedAt, nextCheckAt: null, misses: 0 } }
-        : { $set: { checkedAt, nextCheckAt: new Date(checkedAt.getTime() + ITEM_RETRY) }, $inc: { misses: 1 } });
+        : { $set: { checkedAt, nextCheckAt: new Date(checkedAt.getTime() + LOOKUP_RETRY) }, $inc: { misses: 1 } });
       return undefined;
     } catch (error) {
       const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
-      await ForeverItem.updateOne({ _id: id }, { $set: { nextCheckAt: new Date(Date.now() + Math.min(ITEM_RETRY, HOUR * 2 ** Math.min(misses, 6))) },
+      await ForeverItem.updateOne({ _id: id }, { $set: { nextCheckAt: new Date(Date.now() + Math.min(LOOKUP_RETRY, HOUR * 2 ** Math.min(misses, 6))) },
         $inc: { misses: 1 } });
       return failure;
     }
   }
 
-  private async checkGuildCrest(now: Date): Promise<ArmoryError | undefined> {
-    if (!this.fetch.guild) return undefined;
-    const guild = await ForeverGuild.findOne({ region: "eu", status: "approved", hidden: { $ne: true },
-      $or: [{ crestCheckedAt: { $exists: false } }, { crestCheckedAt: null }, { crestCheckedAt: { $lte: new Date(now.getTime() - CREST_INTERVAL) } }],
-    }).sort({ crestCheckedAt: 1, _id: 1 }).select("slug").lean();
-    if (!guild) return undefined;
+  private async resolveMedia(key: string, misses: number): Promise<ArmoryError | undefined> {
+    const [kind, value] = key.split(":");
+    const id = Number(value);
+    if (!FOREVER_MEDIA_KINDS.includes(kind as ForeverMediaKind) || !Number.isSafeInteger(id)) {
+      await ForeverMedia.updateOne({ _id: key }, { $set: { nextCheckAt: null } });
+      return undefined;
+    }
     try {
-      const data = await this.fetch.guild(guild.slug);
-      await ForeverGuild.updateOne({ _id: guild._id }, { $set: { crest: data.crest, foundedAt: data.foundedAt, crestCheckedAt: new Date() } });
+      const icon = await this.fetch.media(kind as ForeverMediaKind, id);
+      const checkedAt = new Date();
+      await ForeverMedia.updateOne({ _id: key }, icon
+        ? { $set: { icon, checkedAt, nextCheckAt: null, misses: 0 } }
+        : { $set: { checkedAt, nextCheckAt: new Date(checkedAt.getTime() + LOOKUP_RETRY) }, $inc: { misses: 1 } });
       return undefined;
     } catch (error) {
       const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
-      // Retry in a day; a missing guild is not a worker failure.
-      await ForeverGuild.updateOne({ _id: guild._id }, { $set: { crestCheckedAt: new Date(now.getTime() - CREST_INTERVAL + 24 * HOUR) } });
-      return failure.status === 404 ? undefined : failure;
+      await ForeverMedia.updateOne({ _id: key }, { $set: { nextCheckAt: new Date(Date.now() + Math.min(LOOKUP_RETRY, HOUR * 2 ** Math.min(misses, 6))) },
+        $inc: { misses: 1 } });
+      return failure;
     }
   }
 
   private async checkCharacter(now: Date): Promise<ArmoryError | undefined> {
-    const eligible = { region: "eu", status: "tracked", level: { $gte: MIN_STATS_LEVEL } } as const;
+    const eligible = { region: "eu", status: "tracked", level: 60 } as const;
+    // Missing means never read; null means read since the last save.
     const character = await ForeverCharacter.findOne({ ...eligible, ...await visibleForeverCharacters(),
-      $or: [{ statsNextCheckAt: { $exists: false } }, { statsNextCheckAt: null }, { statsNextCheckAt: { $lte: now } }],
-    }).sort({ statsNextCheckAt: 1, _id: 1 }).select("slug level guild statsFailures").lean();
+      $or: [{ statsNextCheckAt: { $exists: false } }, { statsNextCheckAt: { $lte: now } }],
+    }).sort({ statsNextCheckAt: 1, _id: 1 })
+      .select("region slug guild blizzardId statsFailures className history lastLevelAt profileLevel sourceUpdatedAt estimatedLevel60At level60NextCheckAt").lean();
     if (!character) return undefined;
-    const level = character.level ?? MIN_STATS_LEVEL;
+    const identity = { region: character.region, slug: character.slug } as ForeverIdentity;
     try {
-      const statistics = parseStatistics(await this.fetch.statistics(character.slug), character.slug);
-      const achievements = parseAchievements(await this.fetch.achievements(character.slug), character.slug);
+      const payloads = new Map<ForeverProfileSection, unknown>();
+      for (const section of SECTIONS) payloads.set(section, await this.fetch.section(identity, section));
+      const gear = parseEquipment(payloads.get("equipment"), character.slug);
+      const specs = parseSpecializations(payloads.get("specializations"), character.slug);
+      const professions = parseProfessions(payloads.get("professions"), character.slug);
+      const pvp = parsePvpSummary(payloads.get("pvp-summary"), character.slug);
+      const achievementPayload = payloads.get("achievements");
+      const achievements = parseAchievements(achievementPayload, character.slug);
+      const statistics = parseStatistics(payloads.get("achievements/statistics"), character.slug);
       const fetchedAt = new Date();
-      const previous = await ForeverCharacterDetail.findById(character._id).select("blizzard.bosses blizzard.raidCriteria blizzard.fetchedAt").lean();
+      const previous = await ForeverCharacterDetail.findById(character._id)
+        .select("armory.renderUrl blizzard.bosses blizzard.raidCriteria blizzard.fetchedAt").lean();
       const bosses = mergeBossKills((previous?.blizzard?.bosses ?? []) as StoredBoss[], statistics.bosses, character.guild?.slug ?? null);
       const raidCriteria = mergeRaidCriteria((previous?.blizzard?.raidCriteria ?? []) as RaidCriterionSeen[], achievements.raidCriteria,
         fetchedAt, previous?.blizzard?.fetchedAt ?? null);
-      await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: "eu", slug: character.slug, blizzard: {
-        fetchedAt, achievementPoints: achievements.points, achievementCount: achievements.achievements.length, records: statistics.records,
-        achievements: achievements.achievements, bosses, raidCriteria, raidClears: achievements.raidClears,
-      } } }, { upsert: true });
-      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextStatsCheckAt(character.slug, level, fetchedAt.getTime()), statsFailures: 0 } });
+      const renderUrl = character.blizzardId ? characterRenders(identity.region, character.blizzardId).renderUrl : previous?.armory?.renderUrl ?? null;
+      await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: identity.region, slug: character.slug,
+        armory: { fetchedAt, sourceUpdatedAt: character.sourceUpdatedAt, gear, specs, professions, ...pvp, renderUrl },
+        blizzard: { fetchedAt, achievementPoints: achievements.points, achievementCount: achievements.achievements.length, records: statistics.records,
+          achievements: achievements.achievements, bosses, raidCriteria, raidClears: achievements.raidClears },
+      } }, { upsert: true });
+      await queueLookups(gear, detailMediaKeys({ gear, specs, professions }), fetchedAt);
+      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: null, statsFailures: 0 } });
+      await settleLevel60(character, achievementPayload);
       return undefined;
     } catch (error) {
       const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
@@ -145,6 +161,36 @@ export class ForeverBlizzardRunner {
       return failure.status === 404 ? undefined : failure;
     }
   }
+}
+
+/** Unseen item IDs get one item-level lookup, and unseen icons one media lookup. */
+async function queueLookups(gear: { id: number; name: string }[], mediaKeys: string[], at: Date) {
+  const items = new Map(gear.map(item => [item.id, item.name]));
+  if (items.size) await ForeverItem.bulkWrite([...items].map(([_id, name]) => ({ updateOne: { filter: { _id },
+    update: { $setOnInsert: { name, nextCheckAt: at, misses: 0 } }, upsert: true } })), { ordered: false });
+  if (mediaKeys.length) await ForeverMedia.bulkWrite(mediaKeys.map(_id => ({ updateOne: { filter: { _id },
+    update: { $setOnInsert: { nextCheckAt: at, misses: 0 } }, upsert: true } })), { ordered: false });
+}
+
+type Level60Candidate = {
+  _id: unknown; slug: string; className?: string | null; history: { level: number; observedAt: Date; sourceUpdatedAt?: Date | null }[];
+  lastLevelAt?: Date | null; profileLevel?: number | null; sourceUpdatedAt?: Date | null;
+  estimatedLevel60At?: Date | null; level60NextCheckAt?: Date | null;
+};
+/**
+ * Dates the finish of a new level 60 from the account's class Master achievement, read in the same pass.
+ * `level60NextCheckAt` is missing or a date while undecided and null once settled. An achievement not yet
+ * published is checked again with the next save.
+ */
+async function settleLevel60(character: Level60Candidate, achievements: unknown) {
+  if (character.estimatedLevel60At || character.level60NextCheckAt === null || !level60Classes.includes(character.className ?? "")) return;
+  const window = character.lastLevelAt && level60Window(character.history, character.lastLevelAt, character);
+  const estimate = window ? level60Estimate(achievements, character.slug, character.className!, window) : null;
+  if (estimate === undefined) return;
+  // Leave the character alone if its level evidence changed while the API was read.
+  await ForeverCharacter.updateOne({ _id: character._id, level: 60, lastLevelAt: character.lastLevelAt,
+    profileLevel: character.profileLevel ?? null, sourceUpdatedAt: character.sourceUpdatedAt ?? null },
+  { $set: { level60NextCheckAt: null, ...(estimate ? { estimatedLevel60At: estimate } : {}) } });
 }
 
 export default new ForeverBlizzardRunner();

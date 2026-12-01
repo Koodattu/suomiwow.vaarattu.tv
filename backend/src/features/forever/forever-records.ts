@@ -1,11 +1,11 @@
 import { averageItemLevel, type ForeverRecords } from "./forever-details";
-import { ForeverCharacterDetail, ForeverItem } from "./forever-details.models";
+import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 import { ForeverError } from "./forever-errors";
 import { ForeverCharacter } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 
-export const RECORD_BOARDS = ["itemLevel", "epicsEquipped", "achievements", "mounts", "exalted",
+export const RECORD_BOARDS = ["itemLevel", "epicsEquipped", "achievements", "questsCompleted", "mounts", "exalted",
   "battlegroundsWon", "honorableKills", "duelsWon", "totalKills"] as const;
 export type RecordBoard = typeof RECORD_BOARDS[number];
 const PAGE_SIZE = 50;
@@ -30,7 +30,15 @@ export async function itemLevels(ids: readonly number[]): Promise<Map<number, nu
   return new Map(rows.map(row => [row._id as number, row.level as number]));
 }
 
-type SpecPoints = { name?: string; points?: number; icon?: string | null };
+/** Icon URLs by `forever_media` key; icons not yet resolved are absent. */
+export async function mediaIcons(keys: readonly string[]): Promise<Map<string, string>> {
+  if (!keys.length) return new Map();
+  const rows = await ForeverMedia.find({ _id: { $in: [...new Set(keys)] }, icon: { $type: "string" } }).select("icon").lean();
+  return new Map(rows.map(row => [row._id, row.icon as string]));
+}
+
+type SpecPoints = { id?: number; name?: string; points?: number; icon?: string | null };
+export const specIconKey = (spec: SpecPoints) => spec.id ? `playable-specialization:${spec.id}` : null;
 export function mainSpec(specs: SpecPoints[] | undefined): ForeverRecordRow["spec"] {
   const best = (specs ?? []).reduce<SpecPoints | null>((top, spec) => (spec.points ?? 0) > (top?.points ?? 0) ? spec : top, null);
   return best?.name ? { name: best.name, icon: best.icon ?? null } : null;
@@ -38,22 +46,25 @@ export function mainSpec(specs: SpecPoints[] | undefined): ForeverRecordRow["spe
 
 export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] }> {
   const visibility = await foreverVisibility();
-  const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", level: { $gte: 40 } })
+  // Profile details are read at level 60 only; older details of leveling characters are not compared.
+  const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", level: 60 })
     .select("region slug name className race faction ruleset level avatarUrl guild source independentlyTracked").lean()).filter(visibility.includes);
   const details = await ForeverCharacterDetail.find({ _id: { $in: characters.map(character => character._id) } })
-    .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.specs.name armory.specs.points armory.specs.icon armory.renderUrl armory.honorableKills blizzard.records blizzard.achievementCount").lean();
-  const levels = await itemLevels(details.flatMap(detail => (detail.armory?.gear ?? []).map(item => (item as { id: number }).id)));
+    .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.specs.id armory.specs.name armory.specs.points armory.specs.icon armory.renderUrl armory.honorableKills blizzard.records blizzard.achievementCount").lean();
+  const [levels, icons] = await Promise.all([
+    itemLevels(details.flatMap(detail => (detail.armory?.gear ?? []).map(item => (item as { id: number }).id))),
+    mediaIcons(details.flatMap(detail => ((detail.armory?.specs ?? []) as SpecPoints[]).flatMap(spec => specIconKey(spec) ?? []))),
+  ]);
   const byId = new Map(details.map(detail => [String(detail._id), detail]));
   const rows = characters.flatMap(character => {
     const detail = byId.get(String(character._id));
     if (!detail) return [];
     const records = (detail.blizzard?.records ?? {}) as ForeverRecords;
     const gear = (detail.armory?.gear ?? []) as { id: number; slot: string; inventoryType?: string | null }[];
-    // Item level compares finished characters; leveling gear is not the race.
-    const itemLevel = character.level === 60 ? averageItemLevel(gear, levels) : null;
+    const itemLevel = averageItemLevel(gear, levels);
     const values: ForeverRecordRow["values"] = {};
     if (itemLevel && itemLevel.unknown <= MAX_UNKNOWN_SLOTS) values.itemLevel = itemLevel.average;
-    for (const key of ["epicsEquipped", "mounts", "exalted", "battlegroundsWon", "duelsWon", "totalKills"] as const) {
+    for (const key of ["epicsEquipped", "questsCompleted", "mounts", "exalted", "battlegroundsWon", "duelsWon", "totalKills"] as const) {
       if (typeof records[key] === "number") values[key] = records[key];
     }
     // Forever achievements award no points, so completed achievements are counted instead.
@@ -64,14 +75,15 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
       className: character.className ?? null, race: character.race ?? null, faction: character.faction ?? null,
       ruleset: character.ruleset ?? null, level: character.level ?? null, avatarUrl: character.avatarUrl ?? null,
       guild: character.guild?.name ? { name: character.guild.name, slug: character.guild.slug } : null,
-      spec: mainSpec(detail.armory?.specs as SpecPoints[] | undefined), renderUrl: detail.armory?.renderUrl ?? null,
+      spec: mainSpec(((detail.armory?.specs ?? []) as SpecPoints[]).map(spec => ({ ...spec, icon: spec.icon ?? icons.get(specIconKey(spec) ?? "") ?? null }))),
+      renderUrl: detail.armory?.renderUrl ?? null,
       values, itemLevelUnknown: itemLevel?.unknown ?? null,
     }];
   });
   return { rows };
 }
 
-// Gear and statistics change with twice-daily profile checks; rebuild every five minutes.
+// Gear and statistics change when a level 60 is next saved and read; rebuild every five minutes.
 export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v3", buildForeverRecords, undefined, 5 * 60_000);
 
 const filterValue = (value: unknown) => {

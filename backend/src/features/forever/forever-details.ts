@@ -1,9 +1,8 @@
 import { ArmoryError } from "./forever-armory";
 import { RAID_ACHIEVEMENTS } from "./forever-raid-catalog";
 
-// Parsers for the character data Blizzard publishes alongside levels: the Armory
-// page's embedded profile (gear, talents, professions) and the official profile
-// API's statistics and achievements. Everything here is pure so it can be tested
+// Parsers for the official profile API sections of a level 60 character: equipment, talents,
+// professions, PvP, statistics and achievements. Everything here is pure so it can be tested
 // against captured payloads without a database.
 
 export const GEAR_SLOTS = ["head", "neck", "shoulder", "back", "chest", "shirt", "tabard", "wrist", "hand", "waist", "leg", "foot",
@@ -11,14 +10,21 @@ export const GEAR_SLOTS = ["head", "neck", "shoulder", "back", "chest", "shirt",
 export type GearSlot = typeof GEAR_SLOTS[number];
 // Average item level uses the 17 equipment slots WoW itself averages; shirt and tabard are cosmetic.
 export const ITEM_LEVEL_SLOTS = GEAR_SLOTS.filter(slot => slot !== "shirt" && slot !== "tabard");
+const API_SLOTS: Record<string, GearSlot> = {
+  HEAD: "head", NECK: "neck", SHOULDER: "shoulder", BACK: "back", CHEST: "chest", SHIRT: "shirt", TABARD: "tabard", WRIST: "wrist",
+  HANDS: "hand", WAIST: "waist", LEGS: "leg", FEET: "foot", FINGER_1: "leftFinger", FINGER_2: "rightFinger",
+  TRINKET_1: "leftTrinket", TRINKET_2: "rightTrinket", MAIN_HAND: "weapon", OFF_HAND: "offhand", RANGED: "ranged",
+};
 
+// Icons are not part of the profile API; they are resolved once per ID into `forever_media` and
+// joined when a page is read. Profiles saved before the move to the API carry their icons inline.
 export interface ForeverGearItem {
-  slot: GearSlot; id: number; name: string; quality: string; icon: string | null;
+  slot: GearSlot; id: number; name: string; quality: string; icon?: string | null;
   inventoryType: string | null; subclass: string | null; set: string | null; requiredLevel: number | null; lines: string[];
 }
-export interface ForeverTalent { id: number; name: string; rank: number; icon: string | null }
-export interface ForeverSpec { name: string; points: number; active: boolean; icon: string | null; talents: ForeverTalent[] }
-export interface ForeverProfession { name: string; icon: string | null; skill: number; max: number; primary: boolean }
+export interface ForeverTalent { id: number; spellId?: number; name: string; rank: number; icon?: string | null }
+export interface ForeverSpec { id?: number; name: string; points: number; icon?: string | null; talents: ForeverTalent[] }
+export interface ForeverProfession { id?: number; name: string; icon?: string | null; skill: number; max: number; primary: boolean }
 export interface ForeverArmoryDetails {
   gear: ForeverGearItem[]; specs: ForeverSpec[]; professions: ForeverProfession[];
   honorableKills: number | null; pvpRank: number | null; renderUrl: string | null;
@@ -30,30 +36,18 @@ const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const text = (value: unknown, max = 200): string | null => typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null;
 const integer = (value: unknown): number | null => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
-/** Only Blizzard's own render CDN is accepted for icons and renders shown on our pages. */
-export function renderAsset(value: unknown): string | null {
-  const url = text(value, 300);
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.origin === "https://render.worldofwarcraft.com" && !parsed.username && !parsed.password && !parsed.search && !parsed.hash
-      && /\.(?:jpg|png)$/.test(parsed.pathname) ? parsed.href : null;
-  } catch { return null; }
+function checkCharacter(document: Json | null, slug: string) {
+  const character = object(document?.character);
+  if (typeof character?.slug !== "string" || character.slug.normalize("NFC") !== slug) throw new ArmoryError("invalid_data");
 }
 
-function iconOf(value: unknown): string | null {
-  const media = object(value);
-  const content = object(media?.content);
-  const icon = array(content?.assets).map(object).find(asset => asset?.key === "icon");
-  return renderAsset(icon?.value);
-}
-
-function gearItem(slot: GearSlot, value: unknown): ForeverGearItem | null {
+function gearItem(value: unknown): ForeverGearItem | null {
   const item = object(value);
-  const id = integer(item?.id), name = text(item?.name);
-  if (!item || !id || !name) return null;
+  const slot = API_SLOTS[text(object(item?.slot)?.type, 40) ?? ""];
+  const id = integer(object(item?.item)?.id), name = text(item?.name);
+  if (!item || !slot || !id || !name) return null;
   const lines: string[] = [];
-  const add = (line: unknown) => { const value = text(line, 300); if (value && lines.length < 16) lines.push(value); };
+  const add = (line: unknown) => { const value = text(line, 300); if (value && lines.length < 24) lines.push(value); };
   add(object(item.binding)?.name);
   add(item.unique_equipped);
   const armor = integer(object(item.armor)?.value);
@@ -65,49 +59,87 @@ function gearItem(slot: GearSlot, value: unknown): ForeverGearItem | null {
     add(object(weapon.dps)?.display_string);
   }
   for (const stat of array(item.stats)) add(object(object(stat)?.display)?.display_string);
+  for (const enchantment of array(item.enchantments)) add(object(enchantment)?.display_string);
   for (const spell of array(item.spells)) add(object(spell)?.description);
   const set = object(item.set);
+  for (const effect of array(set?.effects)) {
+    const count = integer(object(effect)?.required_count), line = text(object(effect)?.display_string, 290);
+    if (count && line) add(`(${count}) ${line}`);
+  }
   return {
-    slot, id, name, quality: text(object(item.quality)?.type, 40) ?? "COMMON", icon: iconOf(item.media),
+    slot, id, name, quality: text(object(item.quality)?.type, 40) ?? "COMMON",
     inventoryType: text(object(item.inventory_type)?.type, 40), subclass: text(object(item.item_subclass)?.name, 60),
-    set: text(object(set?.item_set)?.name), requiredLevel: integer(object(object(item.requirements)?.level)?.value),
+    set: text(set?.display_string) ?? text(object(set?.item_set)?.name), requiredLevel: integer(object(object(item.requirements)?.level)?.value),
     lines,
   };
 }
 
-/** Reads the extra profile sections from the Armory page's `character` object. Unknown shapes are skipped, never guessed. */
-export function parseArmoryDetails(character: Json, region: string): ForeverArmoryDetails {
-  const gearSource = object(character.gear) ?? {};
-  const gear = GEAR_SLOTS.flatMap(slot => { const item = gearItem(slot, gearSource[slot]); return item ? [item] : []; });
-  const specs = array(character.specs).flatMap(value => {
-    const spec = object(value), name = text(spec?.name, 60), points = integer(spec?.spentPoints);
+/** Parses `/equipment`. Unknown slots and malformed items are skipped, never guessed. */
+export function parseEquipment(payload: unknown, slug: string): ForeverGearItem[] {
+  const document = object(payload);
+  checkCharacter(document, slug);
+  const bySlot = new Map<GearSlot, ForeverGearItem>();
+  for (const value of array(document!.equipped_items)) {
+    const item = gearItem(value);
+    if (item && !bySlot.has(item.slot)) bySlot.set(item.slot, item);
+  }
+  return GEAR_SLOTS.flatMap(slot => bySlot.has(slot) ? [bySlot.get(slot)!] : []);
+}
+
+/** Parses `/specializations`: the active talent group's trees, in Blizzard's tree order. */
+export function parseSpecializations(payload: unknown, slug: string): ForeverSpec[] {
+  const document = object(payload);
+  checkCharacter(document, slug);
+  const groups = array(document!.specialization_groups).map(object);
+  const group = groups.find(entry => entry?.is_active === true) ?? groups[0];
+  return array(group?.specializations).flatMap(value => {
+    const spec = object(value), specialization = object(spec?.specialization);
+    const name = text(spec?.specialization_name, 60) ?? text(specialization?.name, 60), points = integer(spec?.spent_points);
     if (!spec || !name || points === null) return [];
     const talents = array(spec.talents).flatMap(entry => {
-      const talent = object(entry), id = integer(talent?.id), talentName = text(talent?.name, 80), rank = integer(talent?.rank);
-      return talent && id && talentName && rank ? [{ id, name: talentName, rank, icon: renderAsset(object(talent.icon)?.url) }] : [];
+      const talent = object(entry), source = object(talent?.talent);
+      const id = integer(source?.id), name = text(source?.name, 80), rank = integer(talent?.talent_rank);
+      const spellId = integer(object(object(talent?.spell_tooltip)?.spell)?.id);
+      return id && name && rank ? [{ id, name, rank, ...(spellId ? { spellId } : {}) }] : [];
     }).slice(0, 60);
-    return [{ name, points, active: spec.active === true, icon: renderAsset(object(spec.icon)?.url), talents }];
+    const id = integer(specialization?.id);
+    return [{ ...(id ? { id } : {}), name, points, talents }];
   }).slice(0, 4);
+}
+
+/** Parses `/professions`. A profession can list several tiers; the highest trained skill is the one players compare. */
+export function parseProfessions(payload: unknown, slug: string): ForeverProfession[] {
+  const document = object(payload);
+  checkCharacter(document, slug);
   const professions: ForeverProfession[] = [];
-  const professionSource = object(character.professions);
   for (const [key, primary] of [["primaries", true], ["secondaries", false]] as const) {
-    for (const value of array(professionSource?.[key])) {
-      const profession = object(value), name = text(profession?.name, 60);
-      // A profession can list several tiers; the highest trained skill is the one players compare.
-      const tiers = array(profession?.tiers).map(object).flatMap(tier => {
-        const skill = integer(tier?.skillPoints), max = integer(tier?.maxSkillPoints);
+    for (const value of array(document![key])) {
+      const entry = object(value), profession = object(entry?.profession), name = text(profession?.name, 60), id = integer(profession?.id);
+      const tiers = array(entry?.tiers).map(object).flatMap(tier => {
+        const skill = integer(tier?.skill_points), max = integer(tier?.max_skill_points);
         return skill !== null && max ? [{ skill, max }] : [];
       }).sort((a, b) => b.skill - a.skill);
-      if (name && tiers[0]) professions.push({ name, icon: renderAsset(object(profession?.icon)?.url), ...tiers[0], primary });
+      if (name && tiers[0]) professions.push({ ...(id ? { id } : {}), name, ...tiers[0], primary });
     }
   }
-  const pvp = object(character.pvp);
-  const render = renderAsset(object(object(character.media)?.["main-raw"])?.url);
-  return {
-    gear, specs, professions: professions.slice(0, 8),
-    honorableKills: integer(object(pvp?.honorableKills)?.value), pvpRank: integer(object(pvp?.rank)?.value),
-    renderUrl: render && render.startsWith(`https://render.worldofwarcraft.com/forever-${region}/character/`) ? render : null,
-  };
+  return professions.slice(0, 8);
+}
+
+/** Parses `/pvp-summary`. */
+export function parsePvpSummary(payload: unknown, slug: string): { honorableKills: number | null; pvpRank: number | null } {
+  const document = object(payload);
+  checkCharacter(document, slug);
+  return { honorableKills: integer(document!.honorable_kills), pvpRank: integer(document!.pvp_rank) };
+}
+
+/** Every icon a details document refers to, as `forever_media` keys. */
+export function detailMediaKeys(details: Pick<ForeverArmoryDetails, "gear" | "specs" | "professions">): string[] {
+  return [...new Set([
+    ...details.gear.map(item => `item:${item.id}`),
+    ...details.specs.flatMap(spec => [...(spec.id ? [`playable-specialization:${spec.id}`] : []),
+      ...spec.talents.flatMap(talent => talent.spellId ? [`spell:${talent.spellId}`] : [])]),
+    ...details.professions.flatMap(profession => profession.id ? [`profession:${profession.id}`] : []),
+  ])];
 }
 
 export interface ItemLevelInput { slot: string; id: number; inventoryType?: string | null }
@@ -131,23 +163,19 @@ export function averageItemLevel(gear: readonly ItemLevelInput[], levels: Readon
   return { average: Math.round(sum / counted * 10) / 10, unknown };
 }
 
+/** The statistics worth comparing or showing. Blizzard publishes about a hundred; the rest are not stored. */
 export interface ForeverRecords {
-  epicsEquipped?: number; epicsAcquired?: number; mounts?: number; exalted?: number;
-  battlegroundsPlayed?: number; battlegroundsWon?: number; duelsWon?: number; duelsLost?: number;
-  totalKills?: number; deathsFromPlayers?: number; dungeonsEntered?: number; raidsEntered?: number;
+  epicsEquipped?: number; epicsAcquired?: number; mounts?: number; exalted?: number; battlegroundsWon?: number; duelsWon?: number;
+  totalKills?: number; totalDeaths?: number; questsCompleted?: number;
+  dungeonsEntered?: number; raidsEntered?: number; flightPaths?: number; fishCaught?: number;
 }
 const recordNames: Record<string, keyof ForeverRecords> = {
   "Equipped epic items in item slots": "epicsEquipped", "Epic items acquired": "epicsAcquired", "Mounts owned": "mounts",
-  "Most factions at Exalted": "exalted", "Battlegrounds played": "battlegroundsPlayed", "Battlegrounds won": "battlegroundsWon",
-  "Duels won": "duelsWon", "Duels lost": "duelsLost", "Total kills": "totalKills",
-  "Total deaths from other players": "deathsFromPlayers", "Total 5-player dungeons entered": "dungeonsEntered",
+  "Most factions at Exalted": "exalted", "Battlegrounds won": "battlegroundsWon", "Duels won": "duelsWon", "Total kills": "totalKills",
+  "Total deaths": "totalDeaths", "Quests completed": "questsCompleted", "Total 5-player dungeons entered": "dungeonsEntered",
+  "Flight paths taken": "flightPaths", "Fish caught": "fishCaught",
 };
 export interface ObservedBoss { id: number; boss: string; instance: string; count: number; lastKillAt: Date }
-
-function checkCharacter(document: Json | null, slug: string) {
-  const character = object(document?.character);
-  if (typeof character?.slug !== "string" || character.slug.normalize("NFC") !== slug) throw new ArmoryError("invalid_data");
-}
 
 /** Parses `/achievements/statistics`. Statistics with no progress are omitted by Blizzard, so absence means zero. */
 export function parseStatistics(payload: unknown, slug: string): { records: ForeverRecords; bosses: ObservedBoss[] } {

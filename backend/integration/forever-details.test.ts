@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import mongoose from "mongoose";
-import type { ForeverProfile } from "../src/features/forever/forever-armory";
+import type { ForeverProfile, ForeverProfileSection } from "../src/features/forever/forever-armory";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
-import { ForeverCharacterDetail, ForeverItem } from "../src/features/forever/forever-details.models";
+import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "../src/features/forever/forever-details.models";
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
 import { ForeverBlizzardRunner } from "../src/features/forever/forever-blizzard.worker";
 import { buildForeverRaids, foreverRaidsCache } from "../src/features/forever/forever-raids";
@@ -15,7 +15,7 @@ import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderb
 
 const uri = process.env.FOREVER_TEST_MONGODB_URI;
 
-test("profile details, Blizzard statistics, item levels, raids and records (isolated replica-set database)", { skip: !uri }, async t => {
+test("level 60 profile details, statistics, item levels, icons, raids and records (isolated replica-set database)", { skip: !uri }, async t => {
   await mongoose.connect(uri!, { dbName: `forever_test_${randomUUID().replace(/-/g, "")}`, serverSelectionTimeoutMS: 5000 });
   t.after(async () => {
     await Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop(), foreverLeaderboardCache.stop()]);
@@ -28,52 +28,69 @@ test("profile details, Blizzard statistics, item levels, raids and records (isol
   const members = ["jasen-yksi", "jasen-kaksi", "jasen-kolme"];
   await ForeverGuild.create({ ...guild, status: "approved", nextFetchAt: future,
     roster: members.map(slug => ({ region: "eu", slug, name: slug, level: 60, className: "Mage" })) });
+  const hour = 3_600_000, dinged = Date.now() - hour;
   const base = { region: "eu", status: "tracked", level: 60, className: "Mage", nextFetchAt: future, lastLevelAt: new Date() };
   await ForeverCharacter.insertMany([
     ...members.map(slug => ({ ...base, slug, name: slug, source: "guild", guild })),
-    { ...base, slug: "varuste-sankari", name: "Varuste Sankari", source: "admin", nextFetchAt: new Date(0) },
+    { ...base, slug: "varuste-sankari", name: "Varuste Sankari", source: "admin", nextFetchAt: new Date(0), lastLevelAt: new Date(dinged),
+      history: [{ level: 59, observedAt: new Date(dinged - hour) }, { level: 60, observedAt: new Date(dinged) }] },
   ]);
 
-  // The Armory worker stores details beside the character and queues each item once.
+  // A new save of a level 60 makes its details due; the first API read is unconditional.
   const profile: ForeverProfile = { region: "eu", slug: "varuste-sankari", name: "Varuste Sankari", level: 60, className: "Mage",
-    race: "Human", faction: "Alliance", ruleset: "Normal", sourceUpdatedAt: new Date(Date.now() - 60_000), guild: null,
-    details: { gear: [
-      { slot: "head", id: 100, name: "Known Hood", quality: "EPIC", icon: null, inventoryType: "HEAD", subclass: "Cloth", set: null, requiredLevel: 60, lines: [] },
-      { slot: "weapon", id: 200, name: "Known Staff", quality: "RARE", icon: null, inventoryType: "TWOHWEAPON", subclass: "Staff", set: null, requiredLevel: 60, lines: [] },
-      { slot: "chest", id: 300, name: "Hidden Robe", quality: "EPIC", icon: null, inventoryType: "CHEST", subclass: "Cloth", set: null, requiredLevel: 60, lines: [] },
-    ], specs: [], professions: [], honorableKills: 12, pvpRank: 2, renderUrl: null } };
-  await new ForeverRunner({ character: async () => profile, roster: async () => { throw new Error("no roster expected"); } }).tick();
+    race: "Human", faction: "Alliance", ruleset: "Normal", sourceUpdatedAt: new Date(Date.now() - 60_000), guild: null, blizzardId: 2118448,
+    avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" };
+  const since: (Date | null | undefined)[] = [];
+  let summary: ForeverProfile | null = profile;
+  const profiles = new ForeverRunner({ character: async (_identity, after) => { since.push(after); return summary; },
+    roster: async () => { throw new Error("no roster expected"); } });
+  await profiles.tick();
   const saved = await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean();
-  assert.equal(saved?.profileLevel, 60);
-  assert.equal("details" in (saved ?? {}), false, "profile sections never land on the character document");
-  const details = await ForeverCharacterDetail.findById(saved!._id).lean();
-  assert.equal(details?.armory?.gear.length, 3);
-  assert.equal(details?.armory?.honorableKills, 12);
-  assert.deepEqual((await ForeverItem.find().sort({ _id: 1 }).lean()).map(item => [item._id, item.name, item.nextCheckAt instanceof Date]),
-    [[100, "Known Hood", true], [200, "Known Staff", true], [300, "Hidden Robe", true]]);
+  assert.deepEqual([...since], [null], "the first read is unconditional");
+  assert.equal(saved?.profileLevel, 60); assert.equal(saved?.blizzardId, 2118448);
+  assert.ok(saved?.statsNextCheckAt && saved.statsNextCheckAt <= new Date(), "details are due");
 
-  // The Blizzard worker resolves items, then reads statistics and achievements per character.
+  // The details worker reads six sections per character, then item levels and icons once each.
   // Whole seconds, as Blizzard reports them; future times are rejected as invalid.
   const killAt = Math.floor((Date.now() - 10 * 86_400_000) / 1000) * 1000;
   let latestKill = killAt;
   const onyxiaAt = killAt + 3_600_000;
+  const finishedAt = Math.floor((dinged - hour / 2) / 1000) * 1000;
   const names: (string | null | undefined)[] = [];
+  const sections: string[] = [];
+  const item = (slot: string, id: number, name: string, type: string) =>
+    ({ item: { id }, slot: { type: slot }, name, quality: { type: "EPIC" }, inventory_type: { type }, item_subclass: { name: "Cloth" } });
+  const payload = (slug: string, section: ForeverProfileSection): unknown => {
+    const character = { slug };
+    const own = slug === "varuste-sankari";
+    switch (section) {
+      case "equipment": return { character, equipped_items: own
+        ? [item("HEAD", 100, "Known Hood", "HEAD"), item("MAIN_HAND", 200, "Known Staff", "TWOHWEAPON"), item("CHEST", 300, "Hidden Robe", "CHEST")] : [] };
+      case "specializations": return { character, specialization_groups: own ? [{ is_active: true, specializations: [{ specialization: { id: 63, name: "Fire" },
+        specialization_name: "Fire", spent_points: 31, talents: [{ talent: { id: 5, name: "Ignite" }, spell_tooltip: { spell: { id: 12846 } }, talent_rank: 5 }] }] }] : [] };
+      case "professions": return { character, primaries: own ? [{ profession: { id: 197, name: "Tailoring" }, tiers: [{ skill_points: 300, max_skill_points: 300 }] }] : [] };
+      case "pvp-summary": return { character, honorable_kills: own ? 12 : 0, pvp_rank: own ? 2 : 0 };
+      case "achievements": return { character, total_points: 0, achievements: [
+        { id: 9, achievement: { name: "Artisan Tailor" }, criteria: { is_completed: true }, completed_timestamp: killAt - 86_400_000 },
+        ...own ? [{ id: 61996, achievement: { id: 61996, name: "Master Mage" }, criteria: { is_completed: true }, completed_timestamp: finishedAt }] : [],
+        ...members.includes(slug) ? [
+          // Elder Tangleclaw has no kill statistic here, only achievement progress.
+          { id: 62035, achievement: { name: "Conqueror of the Deeps" }, criteria: { is_completed: false, child_criteria: [{ id: 230801, is_completed: true }] } },
+          { id: 684, achievement: { name: "Conqueror of the Lair" }, criteria: { is_completed: true }, completed_timestamp: onyxiaAt },
+        ] : [],
+      ] };
+      case "achievements/statistics": return { character, categories: [{ name: "Dungeons & Raids", sub_categories: [{ name: "Boss Kills", statistics: members.includes(slug) ? [
+        { id: 501, name: "Chillhowl kills (Barrow Deeps)", quantity: slug === "jasen-yksi" && latestKill !== killAt ? 2 : 1,
+          last_updated_timestamp: slug === "jasen-yksi" ? latestKill : killAt },
+        // A full tracked group in a dungeon: kept as a statistic, never shown as a raid.
+        { id: 502, name: "Edwin VanCleef kills (Deadmines)", quantity: 1, last_updated_timestamp: killAt - 3_600_000 },
+      ] : [] }], statistics: [{ id: 1, name: "Equipped epic items in item slots", quantity: own ? 2 : 0 }, { id: 2, name: "Quests completed", quantity: own ? 900 : 0 }] }] };
+    }
+  };
   const runner = new ForeverBlizzardRunner({
+    section: async (identity, section) => { sections.push(`${identity.slug}:${section}`); return payload(identity.slug, section); },
     item: async (id, name) => { names.push(name); return id === 300 ? null : { level: id === 100 ? 66 : 63, name: name ?? null, namespace: "static-forever-eu" }; },
-    statistics: async slug => ({ character: { slug }, categories: [{ name: "Dungeons & Raids", sub_categories: [{ name: "Boss Kills", statistics: members.includes(slug) ? [
-      { id: 501, name: "Chillhowl kills (Barrow Deeps)", quantity: slug === "jasen-yksi" && latestKill !== killAt ? 2 : 1,
-        last_updated_timestamp: slug === "jasen-yksi" ? latestKill : killAt },
-      // A full tracked group in a dungeon: kept as a statistic, never shown as a raid.
-      { id: 502, name: "Edwin VanCleef kills (Deadmines)", quantity: 1, last_updated_timestamp: killAt - 3_600_000 },
-    ] : [] }], statistics: [{ id: 1, name: "Equipped epic items in item slots", quantity: slug === "varuste-sankari" ? 2 : 0 }] }] }),
-    achievements: async slug => ({ character: { slug }, total_points: 0, achievements: [
-      { id: 9, achievement: { name: "Artisan Tailor" }, criteria: { is_completed: true }, completed_timestamp: killAt - 86_400_000 },
-      ...members.includes(slug) ? [
-        // Elder Tangleclaw has no kill statistic here, only achievement progress.
-        { id: 62035, achievement: { name: "Conqueror of the Deeps" }, criteria: { is_completed: false, child_criteria: [{ id: 230801, is_completed: true }] } },
-        { id: 684, achievement: { name: "Conqueror of the Lair" }, criteria: { is_completed: true }, completed_timestamp: onyxiaAt },
-      ] : [],
-    ] }),
+    media: async (kind, id) => kind === "profession" ? null : `https://render.worldofwarcraft.com/forever-eu/icons/56/${kind}-${id}.jpg`,
   });
   const drain = async () => {
     for (let index = 0; index < 12; index++) {
@@ -82,12 +99,29 @@ test("profile details, Blizzard statistics, item levels, raids and records (isol
     }
   };
   await drain();
+  assert.equal(sections.length, 4 * 6, "each level 60 is read once, six sections each");
   assert.deepEqual(names, ["Known Hood", "Known Staff", "Hidden Robe"], "lookups carry the name Forever shows");
   const items = await ForeverItem.find().sort({ _id: 1 }).lean();
   assert.deepEqual(items.map(item => [item._id, item.level ?? null, item.nextCheckAt instanceof Date]), [[100, 66, false], [200, 63, false], [300, null, true]]);
   assert.ok(items[2].nextCheckAt!.getTime() > Date.now() + 6 * 86_400_000, "unknown items wait a week");
-  const checked = await ForeverCharacter.find({ statsNextCheckAt: { $gt: new Date() } }).countDocuments();
-  assert.equal(checked, 4);
+  const media = await ForeverMedia.find().sort({ _id: 1 }).lean();
+  assert.deepEqual(media.map(entry => [entry._id, !!entry.icon, entry.nextCheckAt instanceof Date]), [["item:100", true, false], ["item:200", true, false],
+    ["item:300", true, false], ["playable-specialization:63", true, false], ["profession:197", false, true], ["spell:12846", true, false]]);
+  assert.equal(await ForeverCharacter.countDocuments({ statsNextCheckAt: { $type: "null" } }), 4, "read until the next save");
+  const settled = await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean();
+  assert.deepEqual([settled?.estimatedLevel60At?.getTime(), settled?.level60NextCheckAt], [finishedAt, null], "the class milestone dates the finish");
+
+  // An unchanged character answers 304 and costs nothing more.
+  summary = null;
+  await ForeverCharacter.updateOne({ slug: "varuste-sankari" }, { $set: { nextFetchAt: new Date(0) } });
+  await ForeverWorker.updateOne({ _id: "armory" }, { $set: { nextRequestAt: new Date(0) } });
+  await profiles.tick();
+  assert.equal(since[1]?.getTime(), profile.sourceUpdatedAt.getTime(), "asks only for a newer save");
+  const unchanged = await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean();
+  assert.equal(unchanged?.statsNextCheckAt, null);
+  assert.ok(unchanged!.nextFetchAt!.getTime() > Date.now() + hour, "level 60s are checked every two hours");
+  await drain();
+  assert.equal(sections.length, 4 * 6);
 
   const raids = await buildForeverRaids();
   const deeps = raids.raids.find(raid => raid.key === "barrow-deeps")!;
@@ -104,14 +138,21 @@ test("profile details, Blizzard statistics, item levels, raids and records (isol
   assert.deepEqual(raids.raids.map(raid => raid.key), ["barrow-deeps", "hyjal-summit", "onyxias-lair"], "dungeons never become raids");
 
   const records = await foreverRecords({ board: "itemLevel" });
+  assert.deepEqual((await foreverRecords({ board: "questsCompleted" })).rows.map(row => [row.slug, row.values.questsCompleted]), [["varuste-sankari", 900]]);
+  assert.deepEqual(records.rows[0].spec, { name: "Fire", icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/playable-specialization-63.jpg" });
   // Hood 66 + staff 63 twice over 17 slots, with the hidden robe left out of the average.
   assert.deepEqual(records.rows.map(row => [row.slug, row.values.itemLevel, row.itemLevelUnknown]), [["varuste-sankari", Math.round((66 + 63 * 2) / 16 * 10) / 10, 1]]);
   assert.equal((await foreverRecords({ board: "achievements" })).total, 4);
 
   const detail = await characterDetail("varuste-sankari");
-  assert.deepEqual(detail.profile?.gear.map(item => [item.name, item.itemLevel]), [["Known Hood", 66], ["Known Staff", 63], ["Hidden Robe", null]]);
+  assert.deepEqual(detail.profile?.gear.map(item => [item.name, item.itemLevel]), [["Known Hood", 66], ["Hidden Robe", null], ["Known Staff", 63]], "in paperdoll order");
   assert.equal(detail.profile?.itemLevel?.unknown, 1);
-  assert.equal(detail.profile?.achievementCount, 1);
+  assert.equal(detail.profile?.achievementCount, 2);
+  assert.equal(detail.profile?.gear[0].icon, "https://render.worldofwarcraft.com/forever-eu/icons/56/item-100.jpg");
+  assert.equal(detail.profile?.specs[0].talents[0].icon, "https://render.worldofwarcraft.com/forever-eu/icons/56/spell-12846.jpg");
+  assert.deepEqual(detail.profile?.professions, [{ name: "Tailoring", skill: 300, max: 300, primary: true, icon: null }], "an icon Blizzard lacks stays empty");
+  assert.deepEqual([detail.profile?.honorableKills, detail.profile?.pvpRank, detail.profile?.records?.questsCompleted], [12, 2, 900]);
+  assert.equal(detail.profile?.renderUrl, "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-main-raw.png");
 
   const guildPage = await publicGuildDetail("kilta");
   assert.equal(guildPage.overview.level60, 3);

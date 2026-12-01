@@ -89,7 +89,6 @@
 .table th:first-child { width: 32%; }
 .table th:is(:nth-child(2), :nth-child(3)) { width: 10%; }
 .table th:nth-child(4) { width: 30%; }
-.table tr[data-outdated] { opacity: .6; }
 .numberCell { text-align: right; font-variant-numeric: tabular-nums; }
 .member { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .member .memberText small { color: #aaa99c; }

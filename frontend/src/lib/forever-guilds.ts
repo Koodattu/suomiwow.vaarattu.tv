@@ -16,7 +16,7 @@ export interface ForeverGuildDirectory {
 }
 export interface ForeverRosterMember {
   region: string; slug: string; name: string; level: number | null; className: string | null;
-  race: string | null; faction: string | null; isOutdated: boolean; characterId: string | null;
+  race: string | null; faction: string | null; characterId: string | null;
   avatarUrl: string | null; spec: ForeverSpec | null; itemLevel: number | null;
 }
 export interface PublicForeverGuildDetail extends PublicForeverGuild {

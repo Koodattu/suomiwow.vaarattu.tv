@@ -139,14 +139,13 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
           </tr></thead>
           <tbody>{roster.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(member => {
             const profile = member.characterId ? foreverCharacterPath({ ...member, _id: member.characterId }) : null;
-            return <tr key={`${member.region}/${member.slug}`} data-outdated={member.isOutdated || undefined} className={profile ? world.linkRow : undefined}
+            return <tr key={`${member.region}/${member.slug}`} className={profile ? world.linkRow : undefined}
               onClick={profile ? event => openRow(event, profile, router) : undefined}>
             <td><span className={styles.member}>
               <Portrait character={{ avatarUrl: member.avatarUrl, className: member.className ?? undefined }} />
               <span className={styles.memberText}>
                 {profile ? <Link href={profile} style={{ color: classColor(member.className ?? undefined) }}>{member.name}</Link>
                   : <span style={{ color: classColor(member.className ?? undefined) }}>{member.name}</span>}
-                {member.isOutdated && <small>{t("guilds.outdated")}</small>}
               </span>
             </span></td>
             <td className={styles.numberCell}><span className={styles.level}>{member.level ?? "—"}</span></td>

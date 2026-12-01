@@ -163,10 +163,10 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .professions meter::-moz-meter-bar { border-radius: 3px; background: #d7b875; }
 
 /* Statistics */
-.records { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.records div { padding: 10px 12px; border-radius: 8px; background: var(--tile-inner); }
-.records dt { color: #aaa898; font-size: 12px; }
-.records dd { color: #f2d498; font: 400 22px/1.25 Georgia, serif; font-variant-numeric: tabular-nums; }
+.records { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); column-gap: 24px; }
+.records div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 2px; border-bottom: 1px solid #ffffff12; }
+.records dt { min-width: 0; color: #aaa898; font-size: 14px; }
+.records dd { color: #f2d498; font: 400 17px/1.25 Georgia, serif; font-variant-numeric: tabular-nums; }
 
 /* Achievements */
 .achievements { display: grid; gap: 2px; max-height: 420px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5c5039 transparent; }

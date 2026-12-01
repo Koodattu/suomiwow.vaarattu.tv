@@ -4,9 +4,13 @@ import { createHash } from "node:crypto";
 export const MINUTE = 60_000;
 export const ROSTER_INTERVAL = 15 * MINUTE;
 export const ROSTER_COVERAGE = 45 * MINUTE;
-export const PROFILE_AUDIT_INTERVAL = 24 * 60 * MINUTE;
-export const PROFILE_PROBE_INTERVAL = 6 * 60 * MINUTE;
+// Rosters carry the level of every member below 60, so only level 60s and characters outside an approved
+// roster get individual profile checks. An unchanged profile answers 304, so frequent checks stay cheap.
+export const LEVEL_60_INTERVAL = 2 * 60 * MINUTE;
+export const ACTIVE_INTERVAL = 10 * MINUTE;
+export const IDLE_INTERVAL = 60 * MINUTE;
 export const LOW_LEVEL_RECHECK_INTERVAL = 6 * 60 * MINUTE;
+// Blizzard publishes no profile below level 10.
 export const MIN_PROFILE_LEVEL = 10;
 // Unknown levels still need an initial lookup; known low levels are roster-only.
 export const profileFetchEligibility = { $or: [{ level: { $gte: MIN_PROFILE_LEVEL } },
@@ -21,9 +25,6 @@ export const lowLevelCharacters = { $or: [{ level: { $gte: 1, $lt: MIN_PROFILE_L
 function identityPhase(identity: { region: string; slug: string }, interval: number) {
   return createHash("sha256").update(`${identity.region}:${identity.slug}`).digest().readUInt32BE(0) % interval;
 }
-export function nextProfileAuditAt(identity: { region: string; slug: string }, fetchedAt: Date): Date {
-  return new Date(fetchedAt.getTime() + PROFILE_AUDIT_INTERVAL + identityPhase(identity, PROFILE_PROBE_INTERVAL));
-}
 export function nextLowLevelRecheckAt(identity: { region: string; slug: string }, now = Date.now()): Date {
   return new Date(now + 60 * MINUTE + identityPhase(identity, 60 * MINUTE));
 }
@@ -35,14 +36,6 @@ export function nextRosterFetchAt(identity: { region: string; slug: string }, no
   return new Date(slot > now ? slot : slot + ROSTER_INTERVAL);
 }
 
-export function profileComparison(rosterLevel: number, profile: { level: number; sourceUpdatedAt: Date }, rosterObservedAt: Date) {
-  // A later character save can legitimately be ahead of an earlier roster.
-  // Only an already-saved level missing from that roster establishes lag.
-  return {
-    profileAhead: profile.level > rosterLevel && profile.sourceUpdatedAt <= rosterObservedAt,
-    rosterAhead: rosterLevel > profile.level,
-  };
-}
 interface ArmoryQueueHealth {
   failedJobs?: string[];
   failureWindowStartedAt?: Date | null;
@@ -69,9 +62,11 @@ export function failureDelay(failures: number, error: ArmoryError, jitter = Math
   const base = error.status === 404 ? 15 * MINUTE : 2 * MINUTE;
   return Math.max(error.retryAfterMs, Math.min(24 * 60 * MINUTE, base * 2 ** Math.min(failures, 10)) * (1 + jitter * 0.2));
 }
-export function refreshDelay(level: number, lastLevelAt: Date, now = Date.now()): number {
-  if (level >= 60) return 6 * 60 * MINUTE;
-  return now - lastLevelAt.getTime() > 24 * 60 * MINUTE ? 60 * MINUTE : 2 * MINUTE;
+/** The next individual profile check, or null for a roster-covered character below 60. */
+export function refreshDelay(level: number, lastLevelAt: Date, covered: boolean, now = Date.now()): number | null {
+  if (level >= 60) return LEVEL_60_INTERVAL;
+  if (covered) return null;
+  return now - lastLevelAt.getTime() > 24 * 60 * MINUTE ? IDLE_INTERVAL : ACTIVE_INTERVAL;
 }
 export function validateProgress(previous: { level?: number | null; sourceUpdatedAt?: Date | null }, next: { level: number; sourceUpdatedAt: Date }): void {
   if ((previous.level != null && next.level < previous.level) ||

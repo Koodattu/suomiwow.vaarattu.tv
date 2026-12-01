@@ -5,7 +5,7 @@ const polling = {
   nextFetchAt: { type: Date, default: Date.now }, lastAttemptAt: Date, lastFetchedAt: Date,
   failures: { type: Number, default: 0 }, errorCode: String,
 };
-const member = new Schema({ ...identity, name: String, level: Number, className: String, race: String, faction: String, isOutdated: Boolean }, { _id: false });
+const member = new Schema({ ...identity, name: String, level: Number, className: String, race: String, faction: String, blizzardId: Number }, { _id: false });
 const characterSchema = new Schema({
   ...identity, ...polling,
   status: { type: String, enum: ["pending", "tracked", "paused", "rejected"], default: "pending", required: true },
@@ -16,14 +16,14 @@ const characterSchema = new Schema({
     name: { type: String, required: true }, score: { type: Number, required: true }, category: { type: String, required: true },
   }, { _id: false }) },
   twitchChannel: String, twitchIsLive: Boolean, twitchCheckedAt: Date, twitchNextCheckAt: Date,
-  name: String, level: Number, className: String, race: String, faction: String, ruleset: String, avatarUrl: String,
+  name: String, level: Number, className: String, race: String, faction: String, ruleset: String, avatarUrl: String, blizzardId: Number,
   sourceUpdatedAt: Date, lastLevelAt: Date, refreshRequestedAt: Date, refreshQueuedAt: Date,
   estimatedLevel60At: Date, level60NextCheckAt: Date,
-  // Official profile API statistics/achievements; missing means due now.
+  // Level 60 profile details (gear, talents, statistics, achievements). Due when Blizzard saves the
+  // character; missing means never fetched, null means up to date.
   statsNextCheckAt: Date, statsFailures: Number,
   profileFetchedAt: Date, profileLevel: Number,
   lowLevelRecheck: Boolean,
-  rulesetInferredFromGuild: String,
   rosterObservedAt: Date, rosterLevel: Number, rosterGuildSlug: String, rosterCoverageUntil: Date,
   guild: { type: new Schema({ ...identity, name: String }, { _id: false }), default: null },
   history: { type: [new Schema({ level: { type: Number, required: true }, observedAt: { type: Date, required: true }, sourceUpdatedAt: Date,
@@ -37,7 +37,7 @@ characterSchema.index({ status: 1, refreshRequestedAt: 1, _id: 1 });
 characterSchema.index({ status: 1, level: -1, name: 1 });
 characterSchema.index({ region: 1, status: 1, level: -1, lastLevelAt: 1, _id: 1 });
 characterSchema.index({ level60NextCheckAt: 1, _id: 1 }, { partialFilterExpression: { region: "eu", status: "tracked", level: 60 } });
-characterSchema.index({ statsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { region: "eu", status: "tracked", level: { $gte: 40 } } });
+characterSchema.index({ statsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { region: "eu", status: "tracked", level: 60 } });
 characterSchema.index({ twitchChannel: 1 }, { partialFilterExpression: { twitchChannel: { $type: "string" } } });
 characterSchema.index({ twitchNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { status: "tracked", twitchChannel: { $type: "string" } } });
 characterSchema.index({ status: 1, nextFetchAt: 1, _id: 1 });
@@ -60,12 +60,11 @@ const guildSchema = new Schema({
     evidence: { type: new Schema({ guildName: String, characterNames: [String] }, { _id: false }) },
     fingerprint: String, model: String, version: Number, rosterFetchedAt: Date,
   }, { _id: false }) },
-  rosterPollingVersion: Number, rosterLaggingMembers: Number,
-  profileComparisons: { type: Number, default: 0 }, profileAheadCount: { type: Number, default: 0 },
-  rosterAheadCount: { type: Number, default: 0 }, lastComparedAt: Date,
+  rosterPollingVersion: Number,
   roster: { type: [member], default: [] },
-  // Guild crest and founding time from Blizzard's profile API, rechecked weekly.
-  crest: Schema.Types.Mixed, foundedAt: Date, crestCheckedAt: Date,
+  // Faction, ruleset, crest and founding time from Blizzard's guild API, rechecked weekly with the roster.
+  // Every member shares the guild's ruleset.
+  faction: String, ruleset: String, crest: Schema.Types.Mixed, foundedAt: Date, guildCheckedAt: Date,
   languageDueAt: Date, languageLease: { type: String, select: false },
   languageAssessment: { type: new Schema({
     automationChecked: Boolean,
@@ -91,7 +90,6 @@ const workerSchema = new Schema({
   consecutiveNewGuilds: { type: Number, default: 0 },
   namegameRevision: { type: Number, default: 0 },
   leaderboardRevision: { type: Number, default: 0 },
-  level60WindowVersion: Number,
 }, { collection: "forever_worker" });
 const limitSchema = new Schema({ _id: String, count: { type: Number, default: 0 }, expiresAt: Date }, { collection: "forever_request_limits" });
 limitSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

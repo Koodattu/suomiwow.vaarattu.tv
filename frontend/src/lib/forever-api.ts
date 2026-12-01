@@ -18,8 +18,8 @@ export interface ForeverGearItem {
   slot: string; id: number; name: string; quality: string; icon: string | null; inventoryType: string | null;
   subclass: string | null; set: string | null; requiredLevel: number | null; lines: string[]; itemLevel: number | null;
 }
-export type ForeverRecordKey = "epicsEquipped" | "epicsAcquired" | "mounts" | "exalted" | "battlegroundsPlayed" | "battlegroundsWon"
-  | "duelsWon" | "duelsLost" | "totalKills" | "deathsFromPlayers" | "dungeonsEntered" | "raidsEntered";
+export type ForeverRecordKey = "questsCompleted" | "dungeonsEntered" | "raidsEntered" | "totalKills" | "totalDeaths" | "battlegroundsWon"
+  | "duelsWon" | "epicsEquipped" | "epicsAcquired" | "mounts" | "exalted" | "flightPaths" | "fishCaught";
 export interface ForeverBossKill { boss: string; instance: string; count: number; lastKillAt: string; firstKillAt: string | null }
 export interface ForeverProfile {
   armoryFetchedAt: string | null; statsFetchedAt: string | null;
@@ -50,7 +50,7 @@ export interface ForeverRaidProgress {
     bosses: { name: string; at: string; approximate: boolean }[] }[];
 }
 export interface ForeverRaids { raids: ForeverRaidProgress[]; recent: ForeverKillEvent[]; groupKills: number; trackedCharacters: number }
-export const foreverRecordBoards = ["itemLevel", "epicsEquipped", "achievements", "mounts", "exalted", "battlegroundsWon", "honorableKills", "duelsWon", "totalKills"] as const;
+export const foreverRecordBoards = ["itemLevel", "epicsEquipped", "achievements", "questsCompleted", "mounts", "exalted", "battlegroundsWon", "honorableKills", "duelsWon", "totalKills"] as const;
 export type ForeverRecordBoard = typeof foreverRecordBoards[number];
 export interface ForeverRecordRow {
   id: string; region: string; slug: string; name: string; className: string | null; race: string | null; faction: string | null;

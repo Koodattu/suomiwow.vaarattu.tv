@@ -29,7 +29,7 @@ const SLOT_NAMES: Record<string, string> = {
 };
 /** WoW colours tooltip lines by meaning: effects green, set text gold, the rest white. */
 function lineTone(line: string) {
-  if (/^(Equip|Use|Chance on hit):/.test(line)) return "effect";
+  if (/^(Equip|Use|Chance on hit|Enchanted):/.test(line)) return "effect";
   if (/^\(\d+\) Set:|^Set:/.test(line)) return "set";
   if (/^(Binds|Unique|Soulbound|Quest Item)/.test(line)) return "plain";
   return undefined;
@@ -125,13 +125,16 @@ export function ProfileProfessions({ profile }: { profile: ForeverProfile }) {
   </section>)}</div>;
 }
 
-const recordOrder: ForeverRecordKey[] = ["epicsEquipped", "epicsAcquired", "mounts", "exalted", "battlegroundsWon", "battlegroundsPlayed",
-  "duelsWon", "duelsLost", "totalKills", "deathsFromPlayers", "raidsEntered"];
+// A short selection of Blizzard's statistics; epics equipped already leads the page.
+const recordOrder: ForeverRecordKey[] = ["questsCompleted", "dungeonsEntered", "raidsEntered", "totalKills", "totalDeaths", "battlegroundsWon",
+  "duelsWon", "epicsAcquired", "mounts", "exalted", "flightPaths", "fishCaught"];
 export function ProfileRecords({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever.profile"), format = useFormatter();
-  if (!profile.records) return <p className={styles.empty}>{t("noStats")}</p>;
-  return <dl className={styles.records}>{recordOrder.map(key => <div key={key}>
-    <dt>{t(`recordLabels.${key}`)}</dt><dd>{format.number(profile.records?.[key] ?? 0)}</dd>
+  // Blizzard omits statistics still at zero; so do we.
+  const rows = recordOrder.flatMap(key => profile.records?.[key] ? [{ key, value: profile.records[key]! }] : []);
+  if (!rows.length) return <p className={styles.empty}>{t("noStats")}</p>;
+  return <dl className={styles.records}>{rows.map(({ key, value }) => <div key={key}>
+    <dt>{t(`recordLabels.${key}`)}</dt><dd>{format.number(value)}</dd>
   </div>)}</dl>;
 }
 

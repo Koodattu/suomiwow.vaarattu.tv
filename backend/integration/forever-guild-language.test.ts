@@ -231,8 +231,8 @@ test("guild automation and review history (isolated replica-set database)", { sk
       assert.equal(saved.autoReview?.action, "approved");
       assert.equal(saved.autoReview?.structured, 95); assert.equal(saved.autoReview?.decision, 96);
       const runner = new ForeverRunner({ character: async () => { throw new Error("unexpected profile fetch"); },
-        roster: async () => [{ region: "eu", slug: "new-member", name: "New Member", level: 20,
-          className: "Mage", race: "Human", faction: "Alliance", isOutdated: false }] });
+        roster: async () => ({ members: [{ region: "eu", slug: "new-member", name: "New Member", level: 20,
+          className: "Mage", race: "Human", faction: "Alliance" }], modifiedAt: null }) });
       await runner.tick();
       assert.equal((await ForeverCharacter.findOne({ slug: "new-member" }).lean())?.status, "tracked");
       assert.equal((await adminOverview({ guildStatus: "auto-approved" })).totalGuilds, 1);

@@ -2,16 +2,16 @@ import mongoose, { ClientSession } from "mongoose";
 import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
 import { ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker } from "./forever.models";
-import { ArmoryError, fetchForeverCharacter, fetchForeverRoster, ForeverIdentity, ForeverMember, ForeverProfile } from "./forever-armory";
-import { armoryQueueHealth, failureDelay, lowLevelCharacters, LOW_LEVEL_RECHECK_INTERVAL, MIN_PROFILE_LEVEL, nextProfileAuditAt, nextRosterFetchAt, profileFetchEligibility, profileComparison, refreshDelay, validateProgress } from "./forever-policy";
+import { ArmoryError, fetchForeverCharacter, fetchForeverGuild, fetchForeverRoster, ForeverGuildData, ForeverIdentity, ForeverProfile, ForeverRoster } from "./forever-armory";
+import { armoryQueueHealth, failureDelay, lowLevelCharacters, LOW_LEVEL_RECHECK_INTERVAL, MIN_PROFILE_LEVEL, nextRosterFetchAt, profileFetchEligibility, refreshDelay, validateProgress } from "./forever-policy";
 import { visibleForeverCharacters } from "./forever-visibility";
 import { applyApprovedRoster, releaseRosterCoverage, scheduleUncoveredLowLevels } from "./forever-roster-sync";
 import { foreverSeedRecords } from "./forever-seed";
-import { confirmedGuildRuleset } from "./forever-guild-ruleset";
-import { ForeverCharacterDetail, ForeverItem } from "./forever-details.models";
-import { requeueWidenedLevel60Windows } from "./forever-level60.worker";
+import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 
-const SPACING_MS = 500;
+// One request start every 250 ms at most: about a tenth of the API's per-second limit.
+const SPACING_MS = 250;
+const GUILD_INFO_INTERVAL = 7 * 24 * 3600_000;
 const IDLE_MS = 5_000;
 const LEASE_MS = 90_000;
 const COVERAGE_SWEEP_MS = 30_000;
@@ -19,10 +19,10 @@ const COVERAGE_SWEEP_MS = 30_000;
  * steer query plans, and then repairs queue state. Another process querying while an index is dropped would fail,
  * so API processes only ensure the indexes exist. */
 export async function initializeForever({ maintenance = true } = {}) {
-  await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem]
+  await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem, ForeverMedia]
     .map(model => maintenance ? model.syncIndexes() : model.init()));
   if (!maintenance) return;
-  for (const id of ["armory", "twitch", "level60", "namegame", "blizzard"]) {
+  for (const id of ["armory", "twitch", "namegame", "blizzard"]) {
     try { await ForeverWorker.updateOne({ _id: id }, { $setOnInsert: { nextRequestAt: new Date() } }, { upsert: true }); }
     catch (error) { if ((error as { code?: number }).code !== 11000) throw error; }
   }
@@ -37,16 +37,16 @@ export async function initializeForever({ maintenance = true } = {}) {
   const legacyGuilds = await ForeverGuild.find({ status: "approved", hidden: { $ne: true }, failures: 0, rosterPollingVersion: { $ne: 1 } }).select("region slug").lean();
   for (const guild of legacyGuilds) await ForeverGuild.updateOne({ _id: guild._id, failures: 0, rosterPollingVersion: { $ne: 1 } },
     { $set: { rosterPollingVersion: 1, nextFetchAt: nextRosterFetchAt(guild) } });
-  await requeueWidenedLevel60Windows();
-}
-
-async function saveArmoryDetails(id: unknown, profile: ForeverProfile, details: NonNullable<ForeverProfile["details"]>, fetchedAt: Date, session: ClientSession) {
-  await ForeverCharacterDetail.updateOne({ _id: id }, { $set: { region: profile.region, slug: profile.slug,
-    armory: { ...details, fetchedAt, sourceUpdatedAt: profile.sourceUpdatedAt } } }, { upsert: true, session });
-  // Queue unseen item IDs for one permanent item-level lookup by the Blizzard API worker.
-  const items = new Map(details.gear.map(item => [item.id, item.name]));
-  if (items.size) await ForeverItem.bulkWrite([...items].map(([_id, name]) => ({ updateOne: { filter: { _id },
-    update: { $setOnInsert: { name, nextCheckAt: fetchedAt, misses: 0 } }, upsert: true } })), { session, ordered: false });
+  // Guild rulesets now come from Blizzard's guild API; drop the bookkeeping of the former inference
+  // and website roster comparisons (through the driver: the schemas no longer name these fields).
+  // Members below 60 under a roster need no individual schedule.
+  await ForeverCharacter.collection.updateMany({ rulesetInferredFromGuild: { $exists: true } }, { $unset: { rulesetInferredFromGuild: "" } });
+  const formerGuildFields = ["crestCheckedAt", "profileComparisons", "profileAheadCount", "rosterAheadCount", "lastComparedAt", "rosterLaggingMembers"];
+  await ForeverGuild.collection.updateMany({ $or: [...formerGuildFields, "roster.isOutdated"].map(field => ({ [field]: { $exists: true } })) },
+    { $unset: { ...Object.fromEntries(formerGuildFields.map(field => [field, ""])), "roster.$[].isOutdated": "" } });
+  await ForeverCharacter.updateMany({ status: "tracked", level: { $lt: 60 }, rosterCoverageUntil: { $gt: new Date() }, nextFetchAt: { $ne: null } },
+    { $set: { nextFetchAt: null, failures: 0 }, $unset: { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 } }, { timestamps: false });
+  await ForeverWorker.deleteOne({ _id: "level60" });
 }
 
 async function fence(token: string, session: ClientSession) {
@@ -61,7 +61,12 @@ export class ForeverRunner {
   private active?: Promise<void>;
   private stopped = true;
   private nextCoverageSweep = 0;
-  constructor(private readonly source = { character: fetchForeverCharacter, roster: fetchForeverRoster }) {}
+  constructor(private readonly source: {
+    character: (identity: ForeverIdentity, since?: Date | null) => Promise<ForeverProfile | null>;
+    roster: (identity: ForeverIdentity) => Promise<ForeverRoster>;
+    /** Optional so tests of other behavior make no guild requests. */
+    guild?: (identity: ForeverIdentity) => Promise<ForeverGuildData>;
+  } = { character: fetchForeverCharacter, roster: fetchForeverRoster, guild: fetchForeverGuild }) {}
 
   start() {
     if (!this.stopped) return;
@@ -102,7 +107,7 @@ export class ForeverRunner {
       const guildDue = { status: { $in: ["pending", "approved"] as const }, hidden: { $ne: true }, nextFetchAt: due };
       // Follow the scheduler's priority order. Once a lane supplies this turn,
       // candidates from lower-priority lanes would only be discarded.
-      const selectionFields = "region slug failures refreshRequestedAt refreshQueuedAt lowLevelRecheck level profileLevel profileFetchedAt sourceUpdatedAt rosterObservedAt";
+      const selectionFields = "region slug failures refreshRequestedAt refreshQueuedAt lowLevelRecheck level profileLevel profileFetchedAt sourceUpdatedAt rosterObservedAt blizzardId";
       const priorityCharacter = await ForeverCharacter.findOne({ ...visible, ...profileFetchEligibility,
         status: "tracked", refreshRequestedAt: { $ne: null } }).sort({ refreshRequestedAt: 1, _id: 1 }).select(selectionFields).lean();
       const newCharacterTurns = lease.consecutiveNewCharacters ?? 0;
@@ -112,17 +117,12 @@ export class ForeverRunner {
           { $and: [profileFetchEligibility, { $or: [{ profileFetchedAt: { $ne: null } }, { sourceUpdatedAt: { $ne: null } }] }] },
           { lowLevelRecheck: true, rosterCoverageUntil: null },
         ] }] }).sort({ nextFetchAt: 1, _id: 1 }).select(selectionFields).lean();
-        if (newCharacterTurns >= 3) return await regular() ?? await first();
-        if (newCharacterTurns < 2) {
-          const unclassified = await ForeverCharacter.findOne({ ...characterDue, ...firstProfile, ruleset: { $in: [null, "", "Unknown"] } })
-            .sort({ nextFetchAt: 1, _id: 1 }).select(selectionFields).lean();
-          if (unclassified) return unclassified;
-        }
-        return await first() ?? await regular();
+        return newCharacterTurns >= 3 ? await regular() ?? await first() : await first() ?? await regular();
       };
       const nextGuild = async () => {
-        const first = () => ForeverGuild.findOne({ ...guildDue, lastFetchedAt: null }).sort({ nextFetchAt: 1, _id: 1 }).select("region slug failures lastFetchedAt").lean();
-        const regular = () => ForeverGuild.findOne({ ...guildDue, lastFetchedAt: { $ne: null } }).sort({ nextFetchAt: 1, _id: 1 }).select("region slug failures lastFetchedAt").lean();
+        const fields = "region slug failures lastFetchedAt guildCheckedAt";
+        const first = () => ForeverGuild.findOne({ ...guildDue, lastFetchedAt: null }).sort({ nextFetchAt: 1, _id: 1 }).select(fields).lean();
+        const regular = () => ForeverGuild.findOne({ ...guildDue, lastFetchedAt: { $ne: null } }).sort({ nextFetchAt: 1, _id: 1 }).select(fields).lean();
         return (lease.consecutiveNewGuilds ?? 0) < 3 ? await first() ?? await regular() : await regular() ?? await first();
       };
       let character = priorityCharacter;
@@ -142,16 +142,24 @@ export class ForeverRunner {
         nextRequestAt = new Date(Date.now() + IDLE_MS);
         return IDLE_MS;
       }
-      let profile: ForeverProfile | undefined, roster: ForeverMember[] | undefined, failure: ArmoryError | undefined;
+      let profile: ForeverProfile | null | undefined, roster: ForeverRoster | undefined, info: ForeverGuildData | undefined;
+      let failure: ArmoryError | undefined;
       try {
         const identity = { region: job.region, slug: job.slug } as ForeverIdentity;
         // Space request starts, without adding another delay after a slow response.
         nextRequestAt = new Date(Date.now() + SPACING_MS);
-        if (useGuild) roster = await this.source.roster(identity);
-        else {
-          profile = await this.source.character(identity);
-          if (character!.lowLevelRecheck && profile.level < MIN_PROFILE_LEVEL) throw new ArmoryError("not_found", 404);
-          validateProgress({ level: character!.profileLevel ?? (character!.rosterObservedAt ? undefined : character!.level),
+        if (useGuild) {
+          // The guild's ruleset applies to every member, so it is read before the first roster and weekly after.
+          if (this.source.guild && (!guild!.guildCheckedAt || guild!.guildCheckedAt.getTime() <= now.getTime() - GUILD_INFO_INTERVAL)) {
+            info = await this.source.guild(identity);
+          }
+          roster = await this.source.roster(identity);
+        } else {
+          // Blizzard answers 304 while the character is unsaved since our copy. The first API read is
+          // unconditional, so it records the character ID that portraits and renders derive from.
+          profile = await this.source.character(identity, character!.blizzardId && !character!.lowLevelRecheck ? character!.sourceUpdatedAt : null);
+          if (profile && character!.lowLevelRecheck && profile.level < MIN_PROFILE_LEVEL) throw new ArmoryError("not_found", 404);
+          if (profile) validateProgress({ level: character!.profileLevel ?? (character!.rosterObservedAt ? undefined : character!.level),
             sourceUpdatedAt: character!.sourceUpdatedAt }, profile);
         }
       } catch (error) { failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable"); }
@@ -171,14 +179,17 @@ export class ForeverRunner {
           if (current && !current.hidden && ["pending", "approved"].includes(current.status)) {
             if (failure) await ForeverGuild.updateOne({ _id: job._id }, updateFailure, { session });
             else {
-              await ForeverGuild.updateOne({ _id: job._id }, { $set: { roster, lastAttemptAt: completedAt, lastFetchedAt: completedAt,
-                failures: 0, rosterPollingVersion: 1,
+              const guildInfo = info ? { ...(info.name ? { name: info.name } : {}), faction: info.faction, ruleset: info.ruleset,
+                crest: info.crest, foundedAt: info.foundedAt, guildCheckedAt: completedAt } : {};
+              await ForeverGuild.updateOne({ _id: job._id }, { $set: { roster: roster!.members, lastAttemptAt: completedAt, lastFetchedAt: completedAt,
+                failures: 0, rosterPollingVersion: 1, ...guildInfo,
                 nextFetchAt: current.status === "approved" ? nextRosterFetchAt(current, completedAt.getTime()) : null },
                 $unset: { errorCode: 1 } }, { session });
               if (current.status === "approved") {
-                const changedMembers = await applyApprovedRoster(current, roster!, completedAt, session);
+                const changedMembers = await applyApprovedRoster({ region: current.region, slug: current.slug,
+                  name: info?.name ?? current.name, ruleset: info ? info.ruleset : current.ruleset }, roster!, completedAt, session);
                 const oldSlugs = new Set(current.roster.map(member => member.slug));
-                const newSlugs = new Set(roster!.map(member => member.slug));
+                const newSlugs = new Set(roster!.members.map(member => member.slug));
                 namegameChanged = changedMembers || !current.lastFetchedAt || oldSlugs.size !== newSlugs.size
                   || [...newSlugs].some(slug => !oldSlugs.has(slug));
               }
@@ -194,56 +205,40 @@ export class ForeverRunner {
           const current = await ForeverCharacter.findOne({ _id: job._id, ...await visibleForeverCharacters() }).session(session);
           if (current?.status === "tracked") {
             if (failure) await ForeverCharacter.updateOne({ _id: job._id }, updateFailure, { session });
-            else if (profile) {
-              validateProgress({ level: current.profileLevel ?? (current.rosterObservedAt ? undefined : current.level), sourceUpdatedAt: current.sourceUpdatedAt }, profile);
-              namegameChanged = !!current.nameRating && current.guild?.slug !== profile.guild?.slug;
-              const changed = profile.level > (current.level ?? 0);
-              const lastLevelAt = changed ? completedAt : current.lastLevelAt || completedAt;
-              // A lagging direct profile can arrive after the roster reported 60.
-              // Its dated level can disprove an already published Legacy estimate.
-              const estimate = current.estimatedLevel60At;
-              const disproved = estimate && (profile.level < 60 ? profile.sourceUpdatedAt >= estimate : profile.sourceUpdatedAt < estimate);
-              let covered = !!current.rosterCoverageUntil && current.rosterCoverageUntil > completedAt &&
-                current.rosterGuildSlug === profile.guild?.slug;
-              if (current.rosterObservedAt && current.rosterLevel != null && current.rosterGuildSlug === profile.guild?.slug) {
-                const comparison = profileComparison(current.rosterLevel, profile, current.rosterObservedAt);
-                await ForeverGuild.updateOne({ region: current.region, slug: current.rosterGuildSlug }, {
-                  $inc: { profileComparisons: 1, profileAheadCount: Number(comparison.profileAhead), rosterAheadCount: Number(comparison.rosterAhead) },
-                  $set: { lastComparedAt: completedAt },
-                }, { session });
-                if (comparison.profileAhead) {
-                  covered = false;
-                  await releaseRosterCoverage({ _id: current._id }, completedAt, session);
-                }
-              }
-              const keepGuildClassification = current.rulesetInferredFromGuild &&
-                (profile.ruleset === "Unknown" || !["Alliance", "Horde"].includes(profile.faction));
-              const { details, ...profileFields } = profile;
-              if (details) await saveArmoryDetails(current._id, profile, details, completedAt, session);
-              await ForeverCharacter.updateOne({ _id: job._id }, { $set: { ...profileFields,
-                ...(keepGuildClassification ? { faction: current.faction, ruleset: current.ruleset } : {}),
-                level: Math.max(profile.level, current.level ?? 0), profileLevel: profile.level, profileFetchedAt: completedAt,
-                lastLevelAt, lastAttemptAt: completedAt, lastFetchedAt: completedAt, failures: 0,
-                nextFetchAt: current.refreshRequestedAt || current.refreshQueuedAt ? completedAt
-                  : covered ? nextProfileAuditAt(current, completedAt) : new Date(completedAt.getTime() + refreshDelay(Math.max(profile.level, current.level ?? 0), lastLevelAt)),
-              }, $unset: { errorCode: 1, ...(!keepGuildClassification ? { rulesetInferredFromGuild: 1 } : {}),
-                ...(disproved ? { estimatedLevel60At: 1 } : {}),
-                lowLevelRecheck: 1, ...(!covered ? { rosterCoverageUntil: 1 } : {}) }, ...(changed ? { $push: { history: {
-                level: profile.level, observedAt: completedAt, sourceUpdatedAt: profile.sourceUpdatedAt, source: "character",
-              } } } : {}) }, { session });
-              if (profile.guild) await ForeverGuild.updateOne({ region: profile.guild.region, slug: profile.guild.slug },
-                { $set: { name: profile.guild.name }, $setOnInsert: { status: "pending", nextFetchAt: completedAt } }, { upsert: true, session });
-              // The first verified member can establish the guild's ruleset.
-              // Fetch a fresh roster promptly rather than waiting another 15m.
-              if (profile.guild && (!current.ruleset || current.ruleset === "Unknown")) {
-                const targetGuild = await ForeverGuild.findOne({ region: profile.guild.region, slug: profile.guild.slug,
-                  status: "approved", hidden: { $ne: true }, failures: 0 }).select("region slug roster").session(session).lean();
-                if (targetGuild) {
-                  const evidence = await ForeverCharacter.find({ region: targetGuild.region, slug: { $in: targetGuild.roster.map(member => member.slug) } })
-                    .select("slug guild faction ruleset rulesetInferredFromGuild sourceUpdatedAt").session(session).lean();
-                  if (confirmedGuildRuleset(targetGuild, targetGuild.roster, evidence)) await ForeverGuild.updateOne({ _id: targetGuild._id },
-                    { $min: { nextFetchAt: completedAt } }, { session });
-                }
+            else {
+              const covered = !!current.rosterCoverageUntil && current.rosterCoverageUntil > completedAt &&
+                (!profile || current.rosterGuildSlug === profile.guild?.slug);
+              const schedule = (level: number, lastLevelAt: Date) => {
+                // A request that arrived during this fetch runs next.
+                if (current.refreshRequestedAt || current.refreshQueuedAt) return completedAt;
+                const delay = refreshDelay(level, lastLevelAt, covered, completedAt.getTime());
+                return delay === null ? null : new Date(completedAt.getTime() + delay);
+              };
+              if (!profile) {
+                // Not saved since our copy: nothing changed.
+                await ForeverCharacter.updateOne({ _id: job._id }, { $set: { lastAttemptAt: completedAt, lastFetchedAt: completedAt, failures: 0,
+                  nextFetchAt: schedule(current.level ?? 0, current.lastLevelAt ?? completedAt) }, $unset: { errorCode: 1 } }, { session });
+              } else {
+                validateProgress({ level: current.profileLevel ?? (current.rosterObservedAt ? undefined : current.level), sourceUpdatedAt: current.sourceUpdatedAt }, profile);
+                namegameChanged = !!current.nameRating && current.guild?.slug !== profile.guild?.slug;
+                const level = Math.max(profile.level, current.level ?? 0);
+                const changed = profile.level > (current.level ?? 0);
+                const lastLevelAt = changed ? completedAt : current.lastLevelAt || completedAt;
+                // A lagging profile can arrive after the roster reported 60.
+                // Its dated level can disprove an already published Legacy estimate.
+                const estimate = current.estimatedLevel60At;
+                const disproved = estimate && (profile.level < 60 ? profile.sourceUpdatedAt >= estimate : profile.sourceUpdatedAt < estimate);
+                await ForeverCharacter.updateOne({ _id: job._id }, { $set: { ...profile,
+                  level, profileLevel: profile.level, profileFetchedAt: completedAt,
+                  lastLevelAt, lastAttemptAt: completedAt, lastFetchedAt: completedAt, failures: 0, nextFetchAt: schedule(level, lastLevelAt),
+                  // A new save of a level 60 brings its gear, talents and statistics up to date.
+                  ...(level === 60 ? { statsNextCheckAt: completedAt } : {}),
+                }, $unset: { errorCode: 1, lowLevelRecheck: 1, ...(disproved ? { estimatedLevel60At: 1 } : {}),
+                  ...(!covered ? { rosterCoverageUntil: 1 } : {}) }, ...(changed ? { $push: { history: {
+                  level: profile.level, observedAt: completedAt, sourceUpdatedAt: profile.sourceUpdatedAt, source: "character",
+                } } } : {}) }, { session });
+                if (profile.guild) await ForeverGuild.updateOne({ region: profile.guild.region, slug: profile.guild.slug },
+                  { $set: { name: profile.guild.name }, $setOnInsert: { status: "pending", nextFetchAt: completedAt } }, { upsert: true, session });
               }
             }
           }

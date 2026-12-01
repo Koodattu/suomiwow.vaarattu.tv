@@ -7,10 +7,9 @@ import { mayFetchProfile, mayRequestRefresh, MINUTE, profileFetchEligibility } f
 import { normalizeTwitchChannel } from "./forever-twitch";
 import { foreverVisibility, visibleForeverCharacters } from "./forever-visibility";
 import foreverRunner from "./forever.worker";
-import { MIN_STATS_LEVEL } from "./forever-blizzard.worker";
 import { ForeverCharacterDetail } from "./forever-details.models";
-import { averageItemLevel, type ForeverGearItem, type StoredBoss } from "./forever-details";
-import { foreverCharacterRanks, itemLevels } from "./forever-records";
+import { averageItemLevel, detailMediaKeys, type ForeverGearItem, type ForeverProfession, type ForeverSpec, type StoredBoss } from "./forever-details";
+import { foreverCharacterRanks, itemLevels, mediaIcons, specIconKey } from "./forever-records";
 import { characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
@@ -160,8 +159,8 @@ export async function requestRefresh(id: unknown, userId: string) {
     await ForeverCharacter.updateOne({ _id: character._id, status: "tracked", failures: 0, nextFetchAt: character.nextFetchAt },
       { $set: { nextFetchAt: new Date(), refreshQueuedAt: new Date() } });
   }
-  // Also bring the official statistics forward, at most once per half hour per character.
-  if ((character.level ?? 0) >= MIN_STATS_LEVEL) {
+  // Also bring a level 60's gear and statistics forward, at most once per half hour per character.
+  if (character.level === 60) {
     const details = await ForeverCharacterDetail.findById(character._id).select("blizzard.fetchedAt").lean();
     const checkedAt = details?.blizzard?.fetchedAt?.getTime() ?? 0;
     if (Date.now() - checkedAt >= 30 * 60_000) await ForeverCharacter.updateOne({ _id: character._id, status: "tracked" },
@@ -216,7 +215,9 @@ async function characterProfile(id: unknown, level?: number | null) {
   const detail = await ForeverCharacterDetail.findById(id).lean();
   if (!detail) return null;
   const gear = (detail.armory?.gear ?? []) as ForeverGearItem[];
-  const levels = await itemLevels(gear.map(item => item.id));
+  const specs = (detail.armory?.specs ?? []) as ForeverSpec[], professions = (detail.armory?.professions ?? []) as ForeverProfession[];
+  const [levels, icons] = await Promise.all([itemLevels(gear.map(item => item.id)), mediaIcons(detailMediaKeys({ gear, specs, professions }))]);
+  const icon = (stored: string | null | undefined, key: string | null) => stored ?? (key ? icons.get(key) : undefined) ?? null;
   const itemLevel = level === 60 ? averageItemLevel(gear, levels) : null;
   // Dungeon boss statistics are kept for kill tracking history, but profiles show raid bosses only.
   const bosses = ((detail.blizzard?.bosses ?? []) as StoredBoss[]).filter(boss => raidFor(boss.instance, boss.boss)).map(boss => ({
@@ -224,13 +225,16 @@ async function characterProfile(id: unknown, level?: number | null) {
   }));
   return {
     armoryFetchedAt: detail.armory?.fetchedAt ?? null, statsFetchedAt: detail.blizzard?.fetchedAt ?? null,
-    gear: gear.map(item => ({ ...item, itemLevel: levels.get(item.id) ?? null })),
+    gear: gear.map(item => ({ ...item, icon: icon(item.icon, `item:${item.id}`), itemLevel: levels.get(item.id) ?? null })),
     itemLevel: itemLevel ? { average: itemLevel.average, unknown: itemLevel.unknown } : null,
-    specs: detail.armory?.specs ?? [], professions: detail.armory?.professions ?? [],
+    specs: specs.map(spec => ({ name: spec.name, points: spec.points, icon: icon(spec.icon, specIconKey(spec)),
+      talents: spec.talents.map(talent => ({ id: talent.id, name: talent.name, rank: talent.rank, icon: icon(talent.icon, talent.spellId ? `spell:${talent.spellId}` : null) })) })),
+    professions: professions.map(profession => ({ name: profession.name, skill: profession.skill, max: profession.max, primary: profession.primary,
+      icon: icon(profession.icon, profession.id ? `profession:${profession.id}` : null) })),
     honorableKills: detail.armory?.honorableKills ?? null, pvpRank: detail.armory?.pvpRank ?? null,
     renderUrl: detail.armory?.renderUrl ?? null,
     records: detail.blizzard?.records ?? null,
-    achievements: (detail.blizzard?.achievements ?? []).slice(0, 40), achievementCount: detail.blizzard?.achievements?.length ?? 0,
+    achievements: (detail.blizzard?.achievements ?? []).slice(0, 15), achievementCount: detail.blizzard?.achievements?.length ?? 0,
     bosses, raids: characterRaidProgress(detail as Parameters<typeof characterRaidProgress>[0]),
   };
 }

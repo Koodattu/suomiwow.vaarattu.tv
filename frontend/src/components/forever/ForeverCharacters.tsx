@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { IconType } from "react-icons";
-import { GiBreastplate, GiCrossedSwords, GiFlagObjective, GiGems, GiHorseHead, GiLaurelsTrophy, GiRibbonMedal, GiShakingHands, GiSkullCrossedBones, GiUpgrade } from "react-icons/gi";
+import { GiBreastplate, GiCrossedSwords, GiFlagObjective, GiGems, GiHorseHead, GiLaurelsTrophy, GiRibbonMedal, GiScrollUnfurled, GiShakingHands, GiSkullCrossedBones, GiUpgrade } from "react-icons/gi";
 import ForeverHeader from "./ForeverHeader";
 import ForeverLeveling from "./ForeverLeveling";
 import ForeverRecordsBoard, { recordsHref } from "./ForeverRecordsBoard";
@@ -15,7 +15,7 @@ import styles from "./boards.module.css";
 
 export const FOREVER_CHARACTERS_PATH = "/forever/characters";
 const boardIcons: Record<ForeverRecordBoard, IconType> = {
-  itemLevel: GiBreastplate, epicsEquipped: GiGems, achievements: GiLaurelsTrophy, mounts: GiHorseHead, exalted: GiShakingHands,
+  itemLevel: GiBreastplate, epicsEquipped: GiGems, achievements: GiLaurelsTrophy, questsCompleted: GiScrollUnfurled, mounts: GiHorseHead, exalted: GiShakingHands,
   battlegroundsWon: GiFlagObjective, honorableKills: GiRibbonMedal, duelsWon: GiCrossedSwords, totalKills: GiSkullCrossedBones,
 };
 

@@ -10,6 +10,8 @@ const bossSchema = new Schema({
 }, { _id: false });
 const detailSchema = new Schema({
   region: { type: String, enum: ["eu", "us"], required: true }, slug: { type: String, required: true },
+  // `armory` holds the profile sections (equipment, talents, professions, PvP) and `blizzard` the
+  // statistics and achievements. Both come from the official profile API since December 2026.
   armory: { type: new Schema({
     fetchedAt: { type: Date, required: true }, sourceUpdatedAt: Date,
     gear: { type: [Schema.Types.Mixed], default: [] }, specs: { type: [Schema.Types.Mixed], default: [] },
@@ -38,5 +40,13 @@ const itemSchema = new Schema({
 }, { collection: "forever_items" });
 itemSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
 
+// Icon URLs keyed by `<media kind>:<id>` (item, spell, playable-specialization, profession). Icons never
+// change, so each is read once; IDs without media are retried weekly.
+const mediaSchema = new Schema({
+  _id: { type: String, required: true }, icon: String, checkedAt: Date, nextCheckAt: Date, misses: { type: Number, default: 0 },
+}, { collection: "forever_media" });
+mediaSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
+
 export const ForeverCharacterDetail = mongoose.model("ForeverCharacterDetail", detailSchema);
 export const ForeverItem = mongoose.model("ForeverItem", itemSchema);
+export const ForeverMedia = mongoose.model("ForeverMedia", mediaSchema);

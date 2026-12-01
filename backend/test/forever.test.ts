@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ArmoryError, armoryUrl, parseArmoryInput, parseArmoryUrl, parseAvatarUrl, parseCharacterHtml, parseRosterResponse, retryAfter } from "../src/features/forever/forever-armory";
-import { armoryQueueHealth, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextProfileAuditAt, nextRosterFetchAt, PROFILE_AUDIT_INTERVAL, PROFILE_PROBE_INTERVAL, profileComparison, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
+import { ArmoryError, armoryUrl, characterRenders, parseArmoryInput, parseArmoryUrl, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
+import { armoryQueueHealth, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
 
 const identity = { region: "eu" as const, slug: "test-hero" };
-const character = { ...identity, name: "Test", surname: "Hero", level: 12, class: { name: "Paladin" }, race: { name: "Human" },
-  faction: { name: "Alliance" }, ruleset: { name: "Normal" }, lastUpdatedTimestamp: { epoch: 1_790_000_000_000 },
-  url: "/forever/eu/armory/character/test-hero/", guild: { region: "eu", slug: "test-guild", name: "Test Guild" } };
-const html = (value: unknown) => `<script>var characterProfileInitialState = ${JSON.stringify({ character: value })};</script>`;
+// The shape of `/profile/wow/character/{slug}` in profile-forever-eu, trimmed to the fields read.
+const summary = { id: 2118448, name: "Test", surname: "Hero", level: 12, character_class: { id: 2, name: "Paladin" }, race: { id: 1, name: "Human" },
+  faction: { type: "ALLIANCE", name: "Alliance" }, ruleset: { id: 1, name: "Normal" }, guild: { id: 66128, name: "Test Guild", slug: "test-guild" } };
+const savedAt = new Date("2026-11-05T10:00:00Z");
 
 test("name or link inputs preserve Unicode and keep guild and character identities separate", () => {
   assert.deepEqual(parseArmoryInput("  Gerthald   Näätä  "), { region: "eu", slug: "gerthald-näätä" });
@@ -27,57 +27,43 @@ test("Forever URL parsing canonicalizes Unicode and rejects retail, arbitrary ho
     assert.throws(() => parseArmoryUrl(url), ArmoryError);
   }
 });
-test("character parser accepts the observed Armory contract and stores only profile fields", () => {
-  const result = parseCharacterHtml(html(character), identity);
-  assert.equal(result.name, "Test Hero"); assert.equal(result.level, 12); assert.equal(result.guild?.slug, "test-guild");
-  assert.equal(result.sourceUpdatedAt.getTime(), 1_790_000_000_000);
-  assert.equal(parseCharacterHtml(html({ ...character, guild: null }), identity).guild, null);
-  assert.equal("gear" in result, false);
+test("character summaries keep the profile fields, the save time and Blizzard's character ID", () => {
+  const result = parseCharacterSummary(summary, identity, savedAt);
+  assert.deepEqual(result, { ...identity, name: "Test Hero", level: 12, className: "Paladin", race: "Human", faction: "Alliance", ruleset: "Normal",
+    guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448,
+    avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" });
+  assert.equal(parseCharacterSummary({ ...summary, guild: undefined }, identity, savedAt).guild, null);
+  const now = Date.parse("2026-11-05T12:00:00Z");
+  assert.equal(parseCharacterSummary(summary, identity, null, now).sourceUpdatedAt.getTime(), now, "without Last-Modified the read time stands in");
+  assert.equal(parseCharacterSummary(summary, identity, new Date(now + 3600_000), now).sourceUpdatedAt.getTime(), now, "a future save time is not trusted");
+  assert.equal("blizzardId" in parseCharacterSummary({ ...summary, id: "1" }, identity, savedAt), false);
 });
-test("character identity accepts Blizzard's encoded Unicode path without accepting a different identity", () => {
+test("character identity follows Unicode names and rejects a different character or invalid fields", () => {
   const accented = { region: "eu" as const, slug: "gerthald-näätä" };
-  const value = { ...character, ...accented, name: "Gerthald", surname: "Näätä", url: "/forever/eu/armory/character/gerthald-n%C3%A4%C3%A4t%C3%A4/" };
-  assert.equal(parseCharacterHtml(html(value), accented).name, "Gerthald Näätä");
-  for (const url of ["/forever/eu/armory/character/gerthald-other/", "/forever/eu/armory/character/gerthald%2Fn%C3%A4%C3%A4t%C3%A4/", "/forever/eu/armory/character/%invalid/"]) {
-    assert.throws(() => parseCharacterHtml(html({ ...value, url }), accented), ArmoryError);
+  assert.equal(parseCharacterSummary({ ...summary, name: "Gerthald", surname: "Näätä" }, accented, savedAt).name, "Gerthald Näätä");
+  for (const invalid of [{ ...summary, name: "Another" }, { ...summary, surname: null }, { ...summary, level: 90 }, { ...summary, level: 0 },
+    { ...summary, level: "12" }, { ...summary, ruleset: null }, { ...summary, character_class: {} }]) {
+    assert.throws(() => parseCharacterSummary(invalid, identity, savedAt), ArmoryError);
   }
 });
-test("portraits accept only the matching Forever region on Blizzard's render host", () => {
-  const avatarUrl = "https://render.worldofwarcraft.com/forever-eu/character/233/6972649-avatar.jpg";
-  assert.equal(parseAvatarUrl(avatarUrl, "eu"), avatarUrl);
-  assert.equal(parseCharacterHtml(html({ ...character, avatar: { url: avatarUrl } }), identity).avatarUrl, avatarUrl);
-  for (const url of [undefined, "javascript:alert(1)", avatarUrl.replace("forever-eu", "eu"), avatarUrl.replace("forever-eu", "forever-us"),
-    avatarUrl.replace("render.worldofwarcraft.com", "example.org"), `${avatarUrl}?tracking=1`]) {
-    assert.equal(parseAvatarUrl(url, "eu"), null);
-  }
-  assert.equal(parseCharacterHtml(html(character), identity).avatarUrl, null);
+test("renders derive from the character ID as Blizzard files them", () => {
+  // Both URLs were returned by the profile media endpoint for these IDs.
+  assert.equal(characterRenders("eu", 2118448).renderUrl, "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-main-raw.png");
+  assert.equal(characterRenders("eu", 535990).avatarUrl, "https://render.worldofwarcraft.com/forever-eu/character/182/535990-avatar.jpg");
 });
-test("upstream errors, retail responses, mismatches and stale flags are never accepted as character data", () => {
-  for (const invalid of [{ ...character, region: "us" }, { ...character, url: "/worldsoul/eu/armory/character/test-hero/" },
-    { ...character, slug: "another-hero" }, { ...character, level: 90 }, { ...character, level: 0 }, { ...character, level: "12" },
-    { ...character, isOutdated: true }, { ...character, surname: null }, { ...character, lastUpdatedTimestamp: {} }]) {
-    assert.throws(() => parseCharacterHtml(html(invalid), identity), ArmoryError);
-  }
-  assert.throws(() => parseCharacterHtml("<html>Maintenance</html>", identity), ArmoryError);
-  assert.throws(() => parseCharacterHtml('<script>var characterProfileInitialState = (()=>{throw 1})();</script>', identity), ArmoryError);
-});
-test("guild parser rejects retail context and partial errors, preserving only validated members", () => {
+test("roster members are named from the static class and race indexes; mismatches are rejected", () => {
   const guild = { region: "eu" as const, slug: "test-guild" };
-  const member = { character: { _id: "eu-test-hero", region: "eu", name: "Test", surname: "Hero", level: 12, realm: null,
-    class: { name: "Paladin" }, race: { name: "Human" }, faction: { name: "Alliance" }, isOutdated: false } };
-  const response = { data: { GameConstants: { maxLevel: 60 }, Guild: { _id: "eu-none-test-guild", roster: [member, member] } } };
-  assert.equal(parseRosterResponse(response, guild).length, 1);
-  assert.deepEqual(parseRosterResponse(response, guild)[0], { region: "eu", slug: "test-hero", name: "Test Hero", level: 12,
-    className: "Paladin", race: "Human", faction: "Alliance", isOutdated: false });
-  member.character.isOutdated = true;
-  assert.equal(parseRosterResponse(response, guild)[0].isOutdated, true);
-  assert.throws(() => parseRosterResponse({ ...response, errors: [{ message: "upstream unavailable" }] }, guild), ArmoryError);
-  assert.throws(() => parseRosterResponse({ data: { GameConstants: { maxLevel: 60 } }, errors: [{ message: "Internal Server Error", extensions: { code: "INTERNAL_SERVER_ERROR" } }] }, guild),
-    (error: unknown) => error instanceof ArmoryError && error.code === "upstream_error" && error.status === 500);
-  assert.throws(() => parseRosterResponse({ data: { ...response.data, GameConstants: { maxLevel: 90 } } }, guild), ArmoryError);
-  assert.throws(() => parseRosterResponse(response, { ...guild, slug: "other-guild" }), ArmoryError);
-  member.character.realm = { slug: "retail-realm" } as any;
-  assert.throws(() => parseRosterResponse(response, guild), ArmoryError);
+  const names = { classes: new Map([[2, "Paladin"]]), races: new Map([[1, "Human"]]) };
+  const member = { character: { id: 535990, name: "Test", surname: "Hero", slug: "test-hero", level: 12,
+    playable_class: { id: 2 }, playable_race: { id: 1 }, faction: { type: "ALLIANCE" } }, rank: 3 };
+  const response = { guild: { name: "Test Guild", slug: "test-guild" }, members: [member, member] };
+  assert.deepEqual(parseRoster(response, guild, names), [{ region: "eu", slug: "test-hero", name: "Test Hero", level: 12,
+    className: "Paladin", race: "Human", faction: "Alliance", blizzardId: 535990 }]);
+  assert.throws(() => parseRoster(response, { ...guild, slug: "other-guild" }, names), ArmoryError);
+  assert.throws(() => parseRoster(response, guild, { ...names, classes: new Map() }), ArmoryError, "an unknown class is not stored as a guess");
+  assert.throws(() => parseRoster({ ...response, members: [{ ...member, character: { ...member.character, slug: "another-hero" } }] }, guild, names), ArmoryError);
+  assert.throws(() => parseRoster({ ...response, members: [{ ...member, character: { ...member.character, level: 61 } }] }, guild, names), ArmoryError);
+  assert.throws(() => parseRoster({ ...response, members: Array(2001).fill(member) }, guild, names), ArmoryError);
 });
 
 test("guild slots spread refreshes across fifteen minutes and remain stable after restarts", () => {
@@ -91,26 +77,15 @@ test("guild slots spread refreshes across fifteen minutes and remain stable afte
   assert.equal(nextRosterFetchAt(guild, first.getTime()).getTime(), first.getTime() + ROSTER_INTERVAL);
 });
 
-test("covered profile audits spread over 24–30 hours and uncovered low-level discovery over 1–2 hours", () => {
+test("uncovered low-level discovery spreads over 1–2 hours", () => {
   const now = new Date("2026-11-09T10:00:00Z");
   const identities = Array.from({ length: 100 }, (_, i) => ({ region: "eu", slug: `member-${i}` }));
-  const audits = identities.map(identity => nextProfileAuditAt(identity, now).getTime() - now.getTime());
-  assert.equal(PROFILE_AUDIT_INTERVAL, 24 * 60 * MINUTE);
-  assert.ok(audits.every(delay => delay >= PROFILE_AUDIT_INTERVAL && delay < PROFILE_AUDIT_INTERVAL + PROFILE_PROBE_INTERVAL));
-  assert.ok(new Set(audits.map(delay => Math.floor(delay / (60 * MINUTE)))).size === 6);
-  assert.equal(nextProfileAuditAt(identity, now).getTime(), nextProfileAuditAt(identity, now).getTime());
-  assert.equal(nextProfileAuditAt(identity, new Date(now.getTime() + MINUTE)).getTime(), nextProfileAuditAt(identity, now).getTime() + MINUTE);
   const rechecks = identities.map(identity => nextLowLevelRecheckAt(identity, now.getTime()).getTime() - now.getTime());
   assert.ok(rechecks.every(delay => delay >= 60 * MINUTE && delay < 120 * MINUTE));
   assert.ok(new Set(rechecks.map(delay => Math.floor(delay / MINUTE))).size > 30);
+  assert.equal(nextLowLevelRecheckAt(identity, now.getTime()).getTime(), nextLowLevelRecheckAt(identity, now.getTime()).getTime());
 });
 
-test("freshness comparisons distinguish delayed rosters from legitimate later level gains", () => {
-  const observed = new Date("2026-11-08T10:00:00Z");
-  assert.deepEqual(profileComparison(47, { level: 51, sourceUpdatedAt: new Date("2026-11-08T09:50:00Z") }, observed), { profileAhead: true, rosterAhead: false });
-  assert.deepEqual(profileComparison(47, { level: 51, sourceUpdatedAt: new Date("2026-11-08T10:01:00Z") }, observed), { profileAhead: false, rosterAhead: false });
-  assert.deepEqual(profileComparison(51, { level: 47, sourceUpdatedAt: observed }, observed), { profileAhead: false, rosterAhead: true });
-});
 test("retry policy honors both Retry-After formats and increases delays without abandoning 404s", () => {
   assert.equal(retryAfter("120"), 120_000);
   assert.equal(retryAfter("Thu, 05 Nov 2026 12:01:00 GMT", Date.parse("2026-11-05T12:00:00Z")), 60_000);
@@ -151,9 +126,10 @@ test("progress and scheduling preserve observations and do not allow refreshes t
   assert.throws(() => validateProgress({ level: 20, sourceUpdatedAt }, { level: 19, sourceUpdatedAt }), ArmoryError);
   assert.throws(() => validateProgress({ level: 20, sourceUpdatedAt }, { level: 21, sourceUpdatedAt: new Date("2026-11-04") }), ArmoryError);
   validateProgress({ level: 20, sourceUpdatedAt }, { level: 20, sourceUpdatedAt });
-  assert.equal(refreshDelay(20, sourceUpdatedAt, sourceUpdatedAt.getTime()), 2 * MINUTE);
-  assert.equal(refreshDelay(20, sourceUpdatedAt, sourceUpdatedAt.getTime() + 2 * 86400_000), 60 * MINUTE);
-  assert.equal(refreshDelay(60, sourceUpdatedAt), 6 * 60 * MINUTE);
+  assert.equal(refreshDelay(20, sourceUpdatedAt, false, sourceUpdatedAt.getTime()), 10 * MINUTE, "leveling without a roster");
+  assert.equal(refreshDelay(20, sourceUpdatedAt, false, sourceUpdatedAt.getTime() + 2 * 86400_000), 60 * MINUTE, "idle without a roster");
+  assert.equal(refreshDelay(20, sourceUpdatedAt, true, sourceUpdatedAt.getTime()), null, "a roster supplies levels below 60");
+  assert.equal(refreshDelay(60, sourceUpdatedAt, true), 2 * 60 * MINUTE, "level 60s are checked for new saves either way");
   const value = { status: "tracked", failures: 0, nextFetchAt: new Date(60 * MINUTE), lastAttemptAt: new Date(0) };
   assert.equal(mayRequestRefresh(value, 6 * MINUTE), true);
   assert.equal(mayRequestRefresh(value, MINUTE), false);

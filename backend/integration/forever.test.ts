@@ -26,7 +26,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
       assert.equal(guild.status, "proposed");
       assert.equal((await service.addGuild(armoryUrl({ region: "eu", slug: "review-guild" }, "guild"), "proposal", "review-user")).id, guild.id);
       let calls = 0;
-      const runner = new ForeverRunner({ character: async () => { throw new Error("No character should be fetched"); }, roster: async () => { calls++; return [{ region: "eu", slug: "review-member", name: "Review Member", level: 12, className: "Mage" }]; } });
+      const runner = new ForeverRunner({ character: async () => { throw new Error("No character should be fetched"); }, roster: async () => { calls++; return { members: [{ region: "eu", slug: "review-member", name: "Review Member", level: 12, className: "Mage" }], modifiedAt: null }; } });
       await runner.tick(); assert.equal(calls, 0);
       await service.addCharacter("Review Hero", "proposal", "review-user");
       await service.addGuild("Another Guild", "proposal", "review-user");
@@ -76,7 +76,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
       await assert.rejects(service.adminRefreshNow(String(top!._id)), /not_found/);
       await ForeverWorker.updateOne({ _id: "armory" }, { $set: { nextRequestAt: new Date(0) } });
       let calls = 0;
-      await new ForeverRunner({ character: async () => { calls++; return profile; }, roster: async () => { calls++; return []; } }).tick();
+      await new ForeverRunner({ character: async () => { calls++; return profile; }, roster: async () => { calls++; return { members: [], modifiedAt: null }; } }).tick();
       assert.equal(calls, 0, "hidden unfetched members must not be polled");
       await service.setGuildVisibility(String(guild._id), false);
       assert.equal((await service.leaderboard({ search: "Rank Target" })).characters[0].rank, 3);
@@ -96,7 +96,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
         if (fail) throw new ArmoryError("upstream_error", 500);
         if (requestAgain) await ForeverCharacter.updateOne({ _id: target._id }, { $set: { refreshRequestedAt: new Date(Date.now() + 10) } });
         return { ...profile, ...identity, guild: null };
-      }, roster: async () => { calls.push("guild"); return []; } });
+      }, roster: async () => { calls.push("guild"); return { members: [], modifiedAt: null }; } });
       const mock = t.mock.method(foreverRunner, "tick", () => priorityRunner.tick());
       const id = String(target._id);
       try {
@@ -155,7 +155,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
         starts.push(Date.now());
         if (starts.length === 2) finished();
         return { ...profile, ...identity, guild: null };
-      }, roster: async () => [] });
+      }, roster: async () => ({ members: [], modifiedAt: null }) });
       const startedAt = Date.now();
       let timeout: NodeJS.Timeout | undefined;
       try {
@@ -164,14 +164,14 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
       } finally { clearTimeout(timeout); await fast.stop(); }
       assert.equal(starts.length, 2);
       assert.ok(starts[0] - startedAt < 2_000, "first request should not wait for a polling interval");
-      assert.ok(starts[1] - starts[0] >= 500, "shared spacing must prevent bursts");
+      assert.ok(starts[1] - starts[0] >= 250, "shared spacing must prevent bursts");
       assert.ok(starts[1] - starts[0] < 2_000, "successful work should continue without a long timer");
       assert.equal(await ForeverCharacter.countDocuments({ slug: { $in: slugs }, level: 10 }), 2);
       await ForeverCharacter.deleteMany({ slug: { $in: slugs } });
     });
     let calls = 0, rosterCalls = 0, fail: ArmoryError | undefined;
     const source = { character: async () => { calls++; if (fail) throw fail; return { ...profile }; }, roster: async () => {
-      rosterCalls++; return [{ region: "eu" as const, slug: "guild-member", name: "Guild Member", level: 20, className: "Mage" }];
+      rosterCalls++; return { members: [{ region: "eu" as const, slug: "guild-member", name: "Guild Member", level: 20, className: "Mage" }], modifiedAt: null };
     } };
     const runner = new ForeverRunner(source);
     const ready = async () => { await ForeverWorker.updateOne({ _id: "armory" }, { $set: { nextRequestAt: new Date(0) } }); };
@@ -229,7 +229,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
       const slugs = ["launch-fail-one", "launch-ok-one", "launch-fail-two", "launch-ok-two"];
       await ForeverCharacter.insertMany(slugs.map((slug, index) => ({ region: "eu", slug, source: "admin", status: "tracked", nextFetchAt: new Date(index) })));
       const attempted: string[] = [];
-      const launchSource = { roster: async () => [], character: async (identity: { region: "eu" | "us"; slug: string }) => {
+      const launchSource = { roster: async () => ({ members: [], modifiedAt: null }), character: async (identity: { region: "eu" | "us"; slug: string }) => {
         attempted.push(identity.slug);
         if (identity.slug.includes("fail")) throw new ArmoryError("upstream_error", 500);
         return { ...profile, ...identity, guild: null };
@@ -253,7 +253,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
       const slugs = Array.from({ length: 11 }, (_, index) => `outage-${index}`);
       await ForeverCharacter.insertMany(slugs.map((slug, index) => ({ region: "eu", slug, source: "admin", status: "tracked", nextFetchAt: new Date(index) })));
       let attempted = 0;
-      const outageSource = { roster: async () => [], character: async () => { attempted++; throw new ArmoryError("upstream_error", 500); } };
+      const outageSource = { roster: async () => ({ members: [], modifiedAt: null }), character: async () => { attempted++; throw new ArmoryError("upstream_error", 500); } };
       try {
         for (let index = 0; index < 10; index++) {
           await ready(); await new ForeverRunner(outageSource).tick();
@@ -268,7 +268,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
         }
         await new ForeverRunner(outageSource).tick(); assert.equal(attempted, 10);
         await ready();
-        await new ForeverRunner({ roster: async () => [], character: async (identity) => ({ ...profile, ...identity, guild: null }) }).tick();
+        await new ForeverRunner({ roster: async () => ({ members: [], modifiedAt: null }), character: async (identity) => ({ ...profile, ...identity, guild: null }) }).tick();
         assert.equal((await ForeverCharacter.findOne({ slug: slugs[10] }).lean())?.level, 13);
         const recovered = await ForeverWorker.findById("armory").lean();
         assert.equal(recovered?.errorCode, undefined); assert.deepEqual(recovered?.failedJobs, []);

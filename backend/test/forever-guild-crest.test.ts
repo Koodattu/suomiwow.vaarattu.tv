@@ -5,9 +5,9 @@ import { mainSpec } from "../src/features/forever/forever-records";
 
 const color = (r: number, g: number, b: number) => ({ id: 1, rgba: { r, g, b, a: 1 } });
 
-test("guild crest uses the shared crest artwork names and keeps the founding time", () => {
+test("guild data keeps the ruleset and faction every member shares, the crest artwork names and the founding time", () => {
   const data = parseGuildData({
-    name: "Murtumaton", created_timestamp: 1793850852000,
+    name: "Murtumaton", created_timestamp: 1793850852000, faction: { type: "HORDE", name: "Horde" }, ruleset: { id: 2, name: "PvP" },
     crest: { emblem: { id: 169, color: color(177, 184, 177) }, border: { id: 3, color: color(255, 255, 255) }, background: { color: color(0, 99, 145) } },
   });
   assert.deepEqual(data.crest, {
@@ -16,10 +16,11 @@ test("guild crest uses the shared crest artwork names and keeps the founding tim
     background: { color: { r: 0, g: 99, b: 145, a: 1 } },
   });
   assert.equal(data.foundedAt?.toISOString(), new Date(1793850852000).toISOString());
+  assert.deepEqual([data.name, data.faction, data.ruleset], ["Murtumaton", "Horde", "PvP"]);
 });
 
 test("a guild without a crest is valid, but a malformed crest is rejected", () => {
-  assert.deepEqual(parseGuildData({ name: "Uusi" }), { crest: null, foundedAt: null });
+  assert.deepEqual(parseGuildData({ name: "Uusi" }), { name: "Uusi", faction: null, ruleset: null, crest: null, foundedAt: null });
   assert.throws(() => parseGuildData({ crest: { emblem: { id: -1, color: color(1, 1, 1) }, border: { id: 1, color: color(1, 1, 1) }, background: { color: color(1, 1, 1) } } }),
     (error: unknown) => error instanceof ArmoryError && error.code === "invalid_data");
   assert.throws(() => parseGuildData({ crest: { emblem: { id: 1, color: color(300, 1, 1) }, border: { id: 1, color: color(1, 1, 1) }, background: { color: color(1, 1, 1) } } }));

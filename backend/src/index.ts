@@ -74,7 +74,6 @@ import reporterScheduler from "./features/reporter/reporter-scheduler.service";
 import { foreverRouter, foreverAdminRouter } from "./features/forever/forever.routes";
 import foreverWorker, { initializeForever } from "./features/forever/forever.worker";
 import foreverTwitchWorker from "./features/forever/forever-twitch";
-import foreverLevel60Worker from "./features/forever/forever-level60.worker";
 import foreverBlizzardWorker from "./features/forever/forever-blizzard.worker";
 import guildLanguageWorker from "./features/forever/forever-guild-language.worker";
 import namegameWorker from "./features/forever/forever-namegame.worker";
@@ -699,7 +698,6 @@ const startServer = async () => {
     if (isWorkerProcess) {
       foreverWorker.start();
       foreverTwitchWorker.start();
-      foreverLevel60Worker.start();
       foreverBlizzardWorker.start();
       guildLanguageWorker.start();
       namegameWorker.start();
@@ -741,7 +739,7 @@ async function shutdown(): Promise<void> {
   await stopForeverPageCaches();
   logger.info("Shutting down; draining active ingestion...");
   if (isWorkerProcess) {
-    await Promise.all([foreverWorker.stop(), foreverTwitchWorker.stop(), foreverLevel60Worker.stop(), foreverBlizzardWorker.stop(), guildLanguageWorker.stop(), namegameWorker.stop()]);
+    await Promise.all([foreverWorker.stop(), foreverTwitchWorker.stop(), foreverBlizzardWorker.stop(), guildLanguageWorker.stop(), namegameWorker.stop()]);
     scheduler.stop();
     reporterScheduler.stop();
     backgroundGuildProcessor.stop();

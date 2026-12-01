@@ -1,62 +1,69 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCharacterHtml } from "../src/features/forever/forever-armory";
-import { averageItemLevel, creditedGuild, groupKills, mergeBossKills, mergeRaidCriteria, parseAchievements, parseArmoryDetails, parseStatistics,
-  type KillEntry, type StoredBoss } from "../src/features/forever/forever-details";
+import { averageItemLevel, creditedGuild, detailMediaKeys, groupKills, mergeBossKills, mergeRaidCriteria, parseAchievements, parseEquipment,
+  parseProfessions, parsePvpSummary, parseSpecializations, parseStatistics, type KillEntry, type StoredBoss } from "../src/features/forever/forever-details";
 import { FOREVER_RAIDS, raidClearAchievement, raidCriterion, raidFor } from "../src/features/forever/forever-raid-catalog";
-import { nextStatsCheckAt, statsInterval } from "../src/features/forever/forever-blizzard.worker";
 
-const icon = (id: number) => ({ content: { assets: [{ key: "icon", value: `https://render.worldofwarcraft.com/forever-eu/icons/56/${id}.jpg` }] } });
-const item = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
-  id, name, quality: { type: "RARE" }, media: icon(id), inventory_type: { type: "HAND" }, item_subclass: { name: "Plate" }, ...extra,
+// Fixtures follow the profile-forever-eu payload shapes observed on 1 December 2026, trimmed to the fields read.
+const character = { key: { href: "…" }, name: "Testi", id: 1, surname: "Hahmo", slug: "testi-hahmo" };
+const slug = "testi-hahmo";
+const item = (slot: string, id: number, name: string, extra: Record<string, unknown> = {}) => ({
+  item: { id }, slot: { type: slot, name: slot }, name, quality: { type: "RARE", name: "Rare" }, media: { key: { href: "…" }, id },
+  inventory_type: { type: "HAND", name: "Hands" }, item_subclass: { name: "Plate" }, ...extra,
 });
-const character = {
-  gear: {
-    hand: item(16737, "Gauntlets of Valor", {
-      binding: { name: "Binds when equipped" }, armor: { value: 386 },
-      stats: [{ display: { display_string: "+17 Strength" } }, { display: { display_string: "+10 Stamina" } }],
-      set: { item_set: { name: "Battlegear of Valor" } }, requirements: { level: { value: 54 } },
-    }),
-    weapon: item(281587, "Greatflank Flayer", { inventory_type: { type: "TWOHWEAPON" },
-      weapon: { damage: { display_string: "63 - 118 Damage" }, attack_speed: { display_string: "Speed 2.30" } } }),
-    neck: item(1, "Untrusted Icon", { media: { content: { assets: [{ key: "icon", value: "https://example.com/x.jpg" }] } } }),
-    mystery: item(2, "Unknown slot"),
-    head: { name: "Missing id" },
-  },
-  specs: [{ name: "Arms", spentPoints: 31, active: true, icon: { url: "https://render.worldofwarcraft.com/forever-eu/icons/56/1.jpg" },
-    talents: [{ id: 5, name: "Deflection", rank: 5 }, { id: 6, name: "No rank" }] }, { name: "Broken" }],
-  professions: {
-    primaries: [{ name: "Mining", tiers: [{ skillPoints: 150, maxSkillPoints: 300 }, { skillPoints: 285, maxSkillPoints: 300 }] }],
-    secondaries: [{ name: "Cooking", tiers: [{ skillPoints: 300, maxSkillPoints: 300 }] }, { name: "No tiers" }],
-  },
-  pvp: { honorableKills: { value: 120 }, rank: { value: 3 } },
-  media: { "main-raw": { url: "https://render.worldofwarcraft.com/forever-eu/character/1/2-main-raw.png" } },
-};
+const equipment = { character, equipped_items: [
+  item("HANDS", 16737, "Gauntlets of Valor", {
+    binding: { type: "ON_EQUIP", name: "Binds when equipped" }, armor: { value: 386, display: { display_string: "386 Armor" } },
+    stats: [{ display: { display_string: "+17 Strength" } }, { display: { display_string: "+10 Stamina" } }],
+    enchantments: [{ display_string: "Enchanted: +7 Strength", enchantment_id: 927 }],
+    set: { item_set: { name: "Battlegear of Valor", id: 210 }, display_string: "Battlegear of Valor (2/8)",
+      effects: [{ display_string: "Set: +200 Armor.", required_count: 2, is_active: true }] },
+    requirements: { level: { value: 54, display_string: "Requires Level 54" } },
+  }),
+  item("MAIN_HAND", 281587, "Greatflank Flayer", { inventory_type: { type: "TWOHWEAPON" },
+    weapon: { damage: { display_string: "63 - 118 Damage" }, attack_speed: { display_string: "Speed 2.30" } } }),
+  item("FINGER_2", 3, "Band", { inventory_type: { type: "FINGER" } }),
+  item("MYSTERY", 2, "Unknown slot"),
+  { slot: { type: "HEAD" }, name: "Missing id" },
+] };
 
-test("Armory details keep gear, talents and professions and accept only Blizzard render assets", () => {
-  const details = parseArmoryDetails(character, "eu");
-  assert.deepEqual(details.gear.map(entry => entry.slot), ["neck", "hand", "weapon"]);
-  const hands = details.gear.find(entry => entry.slot === "hand")!;
-  assert.deepEqual(hands, { slot: "hand", id: 16737, name: "Gauntlets of Valor", quality: "RARE",
-    icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/16737.jpg", inventoryType: "HAND", subclass: "Plate",
-    set: "Battlegear of Valor", requiredLevel: 54, lines: ["Binds when equipped", "386 Armor", "+17 Strength", "+10 Stamina"] });
-  assert.equal(details.gear.find(entry => entry.slot === "neck")!.icon, null);
-  assert.deepEqual(details.gear.find(entry => entry.slot === "weapon")!.lines, ["63 - 118 Damage", "Speed 2.30"]);
-  assert.deepEqual(details.specs.map(spec => [spec.name, spec.points, spec.active, spec.talents.length]), [["Arms", 31, true, 1]]);
-  assert.deepEqual(details.professions.map(row => [row.name, row.skill, row.max, row.primary]), [["Mining", 285, 300, true], ["Cooking", 300, 300, false]]);
-  assert.deepEqual([details.honorableKills, details.pvpRank], [120, 3]);
-  assert.equal(details.renderUrl, "https://render.worldofwarcraft.com/forever-eu/character/1/2-main-raw.png");
-  assert.equal(parseArmoryDetails(character, "us").renderUrl, null);
+test("equipment keeps each slot's tooltip, enchants and set bonuses; icons are left to the media lookup", () => {
+  const gear = parseEquipment(equipment, slug);
+  assert.deepEqual(gear.map(entry => entry.slot), ["hand", "rightFinger", "weapon"], "in paperdoll order, unknown slots skipped");
+  assert.deepEqual(gear[0], { slot: "hand", id: 16737, name: "Gauntlets of Valor", quality: "RARE", inventoryType: "HAND", subclass: "Plate",
+    set: "Battlegear of Valor (2/8)", requiredLevel: 54,
+    lines: ["Binds when equipped", "386 Armor", "+17 Strength", "+10 Stamina", "Enchanted: +7 Strength", "(2) Set: +200 Armor."] });
+  assert.deepEqual(gear[2].lines, ["63 - 118 Damage", "Speed 2.30"]);
+  assert.throws(() => parseEquipment({ ...equipment, character: { ...character, slug: "someone-else" } }, slug));
 });
 
-test("the Armory page parser attaches details only when the page has them", () => {
-  const base = { region: "eu", slug: "testi-hahmo", url: "/forever/eu/armory/character/testi-hahmo/", name: "Testi", surname: "Hahmo",
-    level: 60, class: { name: "Warrior" }, race: { name: "Orc" }, faction: { name: "Horde" }, ruleset: { name: "Normal" },
-    lastUpdatedTimestamp: { epoch: Date.now() - 60_000 } };
-  const html = (value: unknown) => `<script>var characterProfileInitialState = ${JSON.stringify({ character: value })};</script>`;
-  const identity = { region: "eu" as const, slug: "testi-hahmo" };
-  assert.equal("details" in parseCharacterHtml(html(base), identity), false);
-  assert.equal(parseCharacterHtml(html({ ...base, gear: character.gear }), identity).details?.gear.length, 3);
+test("talents come from the active group, with the IDs their icons are looked up by", () => {
+  const talent = (id: number, name: string, rank: number, spell: number) =>
+    ({ talent: { name, id }, spell_tooltip: { spell: { name, id: spell }, description: "…" }, talent_rank: rank });
+  const specs = parseSpecializations({ character, specialization_groups: [
+    { is_active: false, specializations: [{ specialization: { name: "Fury", id: 72 }, specialization_name: "Fury", spent_points: 31, talents: [] }] },
+    { is_active: true, specializations: [
+      { specialization: { name: "Arms", id: 71 }, specialization_name: "Arms", spent_points: 31,
+        talents: [talent(5, "Deflection", 5, 16466), { talent: { name: "No rank", id: 6 } }] },
+      { specialization: { name: "Broken" } },
+    ] },
+  ] }, slug);
+  assert.deepEqual(specs, [{ id: 71, name: "Arms", points: 31, talents: [{ id: 5, name: "Deflection", rank: 5, spellId: 16466 }] }]);
+  assert.deepEqual(parseSpecializations({ character }, slug), [], "no talents spent");
+});
+
+test("professions keep the highest tier, PvP its kills and rank, and every icon is named once", () => {
+  const professions = parseProfessions({ character,
+    primaries: [{ profession: { name: "Mining", id: 186 }, tiers: [{ skill_points: 150, max_skill_points: 300 }, { skill_points: 285, max_skill_points: 300 }] }],
+    secondaries: [{ profession: { name: "Cooking", id: 185 }, tiers: [{ skill_points: 300, max_skill_points: 300, known_recipes: [{ id: 1 }] }] },
+      { profession: { name: "No tiers", id: 1 } }],
+  }, slug);
+  assert.deepEqual(professions, [{ id: 186, name: "Mining", skill: 285, max: 300, primary: true }, { id: 185, name: "Cooking", skill: 300, max: 300, primary: false }]);
+  assert.deepEqual(parsePvpSummary({ character, honorable_kills: 773, pvp_rank: 4, pvp_map_statistics: [] }, slug), { honorableKills: 773, pvpRank: 4 });
+  const gear = parseEquipment(equipment, slug);
+  assert.deepEqual(detailMediaKeys({ gear: [...gear, gear[0]], professions,
+    specs: [{ id: 71, name: "Arms", points: 31, talents: [{ id: 5, name: "Deflection", rank: 5, spellId: 16466 }, { id: 7, name: "Old", rank: 1 }] }] }),
+  ["item:16737", "item:3", "item:281587", "playable-specialization:71", "spell:16466", "profession:186", "profession:185"]);
 });
 
 test("average item level counts empty slots as zero, two-handers twice, and reports unknown items", () => {
@@ -75,17 +82,18 @@ const statistics = (slug: string, statisticsRows: unknown[]) => ({ character: { 
   { name: "Character", statistics: [], sub_categories: [{ name: "Gear", statistics: statisticsRows }] },
 ] });
 
-test("statistics map to records and dated boss kills; zero or malformed rows are ignored", () => {
+test("statistics keep the curated records and dated boss kills; other, zero or malformed rows are ignored", () => {
   const at = Date.parse("2026-11-20T18:30:00Z");
   const parsed = parseStatistics(statistics("hahmo", [
     { id: 1, name: "Equipped epic items in item slots", quantity: 7 }, { id: 2, name: "Mounts owned", quantity: 3 },
+    { id: 5, name: "Quests completed", quantity: 1023 }, { id: 6, name: "Total deaths", quantity: 195 }, { id: 7, name: "Beverages consumed", quantity: 2942 },
     { id: 3, name: "Total 10-player raids entered", quantity: 4 }, { id: 4, name: "Total 40-player raids entered", quantity: 2 },
     { id: 1093, name: "Ragnaros kills (Molten Core)", quantity: 1, last_updated_timestamp: at },
     { id: 1094, name: "Onyxia kills (Onyxia's Lair)", quantity: 0, last_updated_timestamp: at },
     { id: 1095, name: "Future kills (Somewhere)", quantity: 1, last_updated_timestamp: Date.now() + 3_600_000 },
     { id: 1096, name: "Broken", quantity: "x" },
   ]), "hahmo");
-  assert.deepEqual(parsed.records, { epicsEquipped: 7, mounts: 3, raidsEntered: 6 });
+  assert.deepEqual(parsed.records, { epicsEquipped: 7, mounts: 3, questsCompleted: 1023, totalDeaths: 195, raidsEntered: 6 });
   assert.deepEqual(parsed.bosses, [{ id: 1093, boss: "Ragnaros", instance: "Molten Core", count: 1, lastKillAt: new Date(at) }]);
   assert.throws(() => parseStatistics(statistics("someone-else", []), "hahmo"));
   assert.throws(() => parseStatistics({ character: { slug: "hahmo" } }, "hahmo"));
@@ -130,15 +138,6 @@ test("tracked members' kills dated together form one group kill credited to thei
   assert.equal(creditedGuild([entry("a", "kilta"), entry("b", "kilta")]), null, "two players are not a guild group");
   assert.equal(creditedGuild([entry("a", "x"), entry("b", "x"), entry("c", "x"), entry("d", "y"), entry("e", "y"), entry("f", null), entry("g", null)]), null,
     "a guild needs half the tracked group");
-});
-
-test("statistics are checked twice a day at 60 and every three days while leveling, with a stable phase", () => {
-  assert.equal(statsInterval(60), 12 * 3600_000);
-  assert.equal(statsInterval(45), 72 * 3600_000);
-  const now = Date.parse("2026-12-01T00:00:00Z");
-  const next = nextStatsCheckAt("hahmo", 60, now).getTime() - now;
-  assert.ok(next >= 12 * 3600_000 && next < 13 * 3600_000);
-  assert.equal(nextStatsCheckAt("hahmo", 60, now).getTime(), nextStatsCheckAt("hahmo", 60, now).getTime());
 });
 
 test("raid achievements expose per-boss criteria and dated clears", () => {
