@@ -38,9 +38,11 @@ export class ForeverSnapshotCache<T> {
     let promise = this.pending.get(key);
     if (!promise) {
       const sourceRevision = this.revisionField ? worker?.[this.revisionField] ?? 0 : undefined;
-      promise = this.shared.get<Snapshot<T>>(key, async previous => {
+      promise = this.shared.get<Snapshot<T>>(key, async loadPrevious => {
+        // Only revision-tracked pages can reuse the snapshot they replace; the rest never read it.
+        const previous = warm && sourceRevision !== undefined ? await loadPrevious() : undefined;
         // Periodically reconcile direct database repairs and mixed-version deployments.
-        const reusable = warm && sourceRevision !== undefined && previous?.sourceRevision === sourceRevision
+        const reusable = !!previous && previous.sourceRevision === sourceRevision
           && Date.parse(previous.generatedAt) > Date.now() - this.freshMs
           && (previous.builtAt ?? 0) > Date.now() - 15 * 60_000;
         const data = reusable ? previous.data : await this.build();

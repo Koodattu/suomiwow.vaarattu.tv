@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SharedSnapshotCacheService } from "../src/services/shared-snapshot-cache.service";
 import { MythicPlusCacheService, MYTHIC_PLUS_OPTIONS_CACHE_KEY, MYTHIC_PLUS_OPTIONS_TTL_MS } from "../src/services/mythic-plus-cache.service";
+import Cache from "../src/models/Cache";
 import { deferred, mockSnapshotStorage } from "./helpers/snapshot-cache";
 
 const key = "avoidable-damage:snapshot:v3:fixture:1";
@@ -102,4 +103,32 @@ test("the shared implementation preserves Mythic+ option retention and throttled
   await cache.markOptionsStale();
   assert.ok(entries.get(MYTHIC_PLUS_OPTIONS_CACHE_KEY)!.expiresAt.getTime() <= Date.now());
   assert.deepEqual(entries.get(MYTHIC_PLUS_OPTIONS_CACHE_KEY)!.data, original.data);
+});
+
+test("rebuilds read the snapshot they replace only when the build asks for it", async (t) => {
+  const { entries, dataReads } = mockSnapshotStorage(t);
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-02T10:00:00Z") });
+  const worker = new SharedSnapshotCacheService("Worker");
+  await worker.get(key, async () => ({ version: 1 }), ttl, true);
+  t.mock.timers.tick(3 * 60_000);
+  assert.deepEqual(await worker.get(key, async () => ({ version: 2 }), ttl, true), { version: 2 });
+  assert.equal(dataReads.length, 0, "a rebuild that ignores the old snapshot never reads it");
+
+  t.mock.timers.tick(3 * 60_000);
+  let replaced: unknown;
+  await worker.get(key, async loadPrevious => { replaced = await loadPrevious(); return { version: 3 }; }, ttl, true);
+  assert.deepEqual(replaced, { version: 2 });
+  assert.equal(dataReads.length, 1);
+
+  // Returning the replaced snapshot itself renews its dates without rewriting the data.
+  t.mock.timers.tick(3 * 60_000);
+  await worker.get(key, async loadPrevious => (await loadPrevious())!, ttl, true);
+  const writes = (Cache.updateOne as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls;
+  const write = writes[writes.length - 1];
+  assert.equal((write.arguments[1] as { $set: { data?: unknown } }).$set.data, undefined);
+  assert.equal(entries.get(key)!.cachedAt.getTime(), Date.now());
+
+  const api = new SharedSnapshotCacheService("API");
+  assert.deepEqual(await api.get(key, async () => assert.fail("visitor rebuilt a fresh snapshot"), ttl), { version: 3 });
+  assert.equal(dataReads.length, 3, "serving a snapshot reads its data");
 });

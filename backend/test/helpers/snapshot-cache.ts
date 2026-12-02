@@ -17,18 +17,35 @@ export function mockSnapshotStorage(t: TestContext, storage = { cache: Cache, le
   t.mock.method(logger, "info", () => logger);
   const entries = new Map<string, SnapshotEntry>();
   const leases = new Map<string, { _id: string; owner: string; expiresAt: Date }>();
-  type Filter = { key?: string; _id?: string; owner?: string; cachedAt?: { $gt?: Date; $lte?: Date }; expiresAt?: { $gt?: Date; $lte?: Date } };
-  const matches = (entry: { cachedAt?: Date; expiresAt: Date; owner?: string }, filter: Filter) =>
-    (!filter.owner || filter.owner === entry.owner) &&
-    (!filter.cachedAt?.$gt || !!entry.cachedAt && entry.cachedAt > filter.cachedAt.$gt) &&
-    (!filter.cachedAt?.$lte || !!entry.cachedAt && entry.cachedAt <= filter.cachedAt.$lte) &&
-    (!filter.expiresAt?.$gt || entry.expiresAt > filter.expiresAt.$gt) &&
-    (!filter.expiresAt?.$lte || entry.expiresAt <= filter.expiresAt.$lte);
+  type Filter = { key?: string; _id?: string; owner?: string; cachedAt?: Date | Range; expiresAt?: Range };
+  type Range = { $gt?: Date; $gte?: Date; $lte?: Date };
+  const matches = (entry: { cachedAt?: Date; expiresAt: Date; owner?: string }, filter: Filter) => {
+    const cachedAt: Range = filter.cachedAt instanceof Date ? { $gte: filter.cachedAt, $lte: filter.cachedAt } : filter.cachedAt ?? {};
+    return (!filter.owner || filter.owner === entry.owner) &&
+      (!cachedAt.$gt || !!entry.cachedAt && entry.cachedAt > cachedAt.$gt) &&
+      (!cachedAt.$gte || !!entry.cachedAt && entry.cachedAt >= cachedAt.$gte) &&
+      (!cachedAt.$lte || !!entry.cachedAt && entry.cachedAt <= cachedAt.$lte) &&
+      (!filter.expiresAt?.$gt || entry.expiresAt > filter.expiresAt.$gt) &&
+      (!filter.expiresAt?.$lte || entry.expiresAt <= filter.expiresAt.$lte);
+  };
 
-  t.mock.method(storage.cache, "findOne", ((filter: Filter) => ({ lean: async () => {
-    const entry = entries.get(filter.key!);
-    return entry && matches(entry, filter) ? structuredClone(entry) : null;
-  } })) as typeof Cache.findOne);
+  // Counts reads that return snapshot data, which can be megabytes in production.
+  const dataReads: string[] = [];
+  t.mock.method(storage.cache, "findOne", ((filter: Filter) => {
+    let projection: string | undefined;
+    const query = {
+      select(fields: string) { projection = fields; return query; },
+      lean: async () => {
+        const entry = entries.get(filter.key!);
+        if (!entry || !matches(entry, filter)) return null;
+        const { data, ...dates } = structuredClone(entry);
+        if (projection === "-data") return dates;
+        dataReads.push(entry.key);
+        return projection === "data" ? { data } : { ...dates, data };
+      },
+    };
+    return query;
+  }) as unknown as typeof Cache.findOne);
   t.mock.method(storage.cache, "updateOne", (async (filter: Filter, update: { $set: Partial<SnapshotEntry> }, options?: { upsert?: boolean }) => {
     const entry = entries.get(filter.key!);
     if (!entry || !matches(entry, filter)) {
@@ -60,7 +77,7 @@ export function mockSnapshotStorage(t: TestContext, storage = { cache: Cache, le
     leases.set(lease._id, { ...lease, ...update.$set });
     return { matchedCount: 1 };
   }) as unknown as typeof CacheRefreshLease.updateOne);
-  return { entries, leases };
+  return { entries, leases, dataReads };
 }
 
 export function deferred<T>() {

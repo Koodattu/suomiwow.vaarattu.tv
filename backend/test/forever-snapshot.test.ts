@@ -14,12 +14,14 @@ import { ForeverCharacterDetail, ForeverItem } from "../src/features/forever/for
 import { foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecordsCache } from "../src/features/forever/forever-records";
 import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderboard";
+import { clearForeverVisibilityCache } from "../src/features/forever/forever-visibility";
 
 let revision = 0, namegameRevision = 0;
 const settle = async () => { for (let i = 0; i < 10; i++) await nextTurn(); };
 function setup(t: TestContext) {
   revision = 0;
   namegameRevision = 0;
+  clearForeverVisibilityCache();
   mockSnapshotStorage(t, { cache: ForeverLeaderboardCache, leases: ForeverLeaderboardLease });
   t.mock.method(ForeverWorker, "findById", () => ({ select: () => ({ lean: async () => ({ leaderboardRevision: revision, namegameRevision }) }) }));
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: new Date("2026-11-16T10:00:00Z") });
@@ -42,7 +44,8 @@ test("startup prepares all three public pages and refreshes them through an idle
     then(resolve: (value: unknown[]) => unknown) { return Promise.resolve(rows).then(resolve); },
   });
   t.mock.method(ForeverGuild, "find", (filter: { hidden?: unknown }) => {
-    reads++;
+    // Hidden guilds form the shared visibility policy, which pages reuse between builds.
+    if (filter.hidden !== true) reads++;
     return query(filter.hidden === true ? [] : [{ _id: "guild", region: "eu", slug: "guild", name: `Guild ${version}`, roster: [] }]);
   });
   t.mock.method(ForeverCharacter, "find", () => {

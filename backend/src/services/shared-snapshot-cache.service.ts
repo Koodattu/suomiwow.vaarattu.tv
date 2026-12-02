@@ -6,6 +6,7 @@ import logger from "../utils/logger";
 
 const LEASE_MS = 2 * 60 * 1000;
 const REFRESH_TIMEOUT_MS = 5 * 60 * 1000;
+type Build<T> = (loadPrevious: () => Promise<NoInfer<T> | undefined>) => Promise<T>;
 
 /** Shared snapshots bypass L1 so API processes see worker refreshes immediately. */
 export class SharedSnapshotCacheService {
@@ -20,31 +21,42 @@ export class SharedSnapshotCacheService {
     this.storage = storage || { cache: require("../models/Cache").default, leases: require("../models/CacheRefreshLease").default };
   }
 
-  async get<T>(key: string, build: (previous?: NoInfer<T>) => Promise<T>, ttl: number, warm = false): Promise<T> {
-    const entry = await this.storage.cache.findOne({ key }).lean();
+  /** `build` receives a loader for the snapshot it replaces, so builds that ignore it never read it. */
+  async get<T>(key: string, build: Build<T>, ttl: number, warm = false): Promise<T> {
+    // Dates decide whether to serve or rebuild. Snapshots can be megabytes, so data is read only to serve it.
+    const entry = await this.storage.cache.findOne({ key }).select("-data").lean();
     const now = Date.now();
     const usable = entry && entry.staleExpiresAt && new Date(entry.staleExpiresAt).getTime() > now;
     // Scheduled warming refreshes ahead of expiry and skips snapshots still fresh enough.
     const refreshAhead = warm ? Math.min(ttl / 2, 10 * 60 * 1000) : 0;
-    if (usable && new Date(entry.expiresAt).getTime() > now + refreshAhead) return entry.data as T;
+    const serve = async () => {
+      const stored = await this.readData(key, entry!.cachedAt);
+      // Replaced or removed since its dates were read: decide again from the current entry.
+      return stored ? stored.data as T : this.get(key, build, ttl, warm);
+    };
+    if (usable && new Date(entry.expiresAt).getTime() > now + refreshAhead) return serve();
 
-    const refresh = this.refresh(key, build, ttl, entry ? new Date(entry.cachedAt).getTime() : 0, entry?.data as T | undefined);
+    const refresh = this.refresh(key, build, ttl, entry ? new Date(entry.cachedAt).getTime() : 0);
     if (usable && !warm) {
       void refresh.catch((error) => logger.error(`[${this.logLabel}] Background refresh failed for ${key}:`, error));
-      return entry.data as T;
+      return serve();
     }
     return refresh;
   }
 
-  private refresh<T>(key: string, build: (previous?: NoInfer<T>) => Promise<T>, ttl: number, previousCachedAt: number, previous?: T): Promise<T> {
+  private readData(key: string, cachedAt: Date) {
+    return this.storage.cache.findOne({ key, cachedAt }).select("data").lean();
+  }
+
+  private refresh<T>(key: string, build: Build<T>, ttl: number, previousCachedAt: number): Promise<T> {
     const existing = this.pending.get(key);
     if (existing) return existing as Promise<T>;
-    const promise = this.buildWithLease(key, build, ttl, previousCachedAt, previous).finally(() => this.pending.delete(key));
+    const promise = this.buildWithLease(key, build, ttl, previousCachedAt).finally(() => this.pending.delete(key));
     this.pending.set(key, promise);
     return promise;
   }
 
-  private async buildWithLease<T>(key: string, build: (previous?: NoInfer<T>) => Promise<T>, ttl: number, previousCachedAt: number, previous?: T): Promise<T> {
+  private async buildWithLease<T>(key: string, build: Build<T>, ttl: number, previousCachedAt: number): Promise<T> {
     const owner = randomUUID();
     const deadline = Date.now() + REFRESH_TIMEOUT_MS;
     while (Date.now() < deadline) {
@@ -81,7 +93,12 @@ export class SharedSnapshotCacheService {
       try {
         const published = await this.storage.cache.findOne({ key, cachedAt: { $gt: new Date(previousCachedAt) }, expiresAt: { $gt: new Date() } }).lean();
         if (published) return published.data as T;
-        const data = await build(previous);
+        // The exact version this refresh replaces, read only if the build asks for it.
+        let previous: Promise<T | undefined> | undefined;
+        const data = await build(() => previous ??= previousCachedAt
+          ? this.readData(key, new Date(previousCachedAt)).then(stored => stored?.data as T | undefined)
+          : Promise.resolve(undefined));
+        const previousData = await previous;
         if (leaseLost || !await this.storage.leases.exists({ _id: key, owner, expiresAt: { $gt: new Date() } })) {
           throw new Error(`Cache refresh lease lost for ${key}`);
         }
@@ -91,7 +108,7 @@ export class SharedSnapshotCacheService {
         const dates = { cachedAt: now, expiresAt, staleExpiresAt: new Date(expiresAt.getTime() + this.staleWindowMs(key)) };
         // An unchanged snapshot only renews its dates. Restore the full entry if TTL
         // cleanup or an invalidation removed the version we originally read.
-        const renewed = previous !== undefined && data === previous &&
+        const renewed = previousData !== undefined && data === previousData &&
           await this.storage.cache.updateOne({ key, cachedAt: new Date(previousCachedAt) }, { $set: dates });
         // updateOne, because findOneAndUpdate would send the whole replaced snapshot back.
         if (!renewed || !renewed.matchedCount) await this.storage.cache.updateOne({ key }, {

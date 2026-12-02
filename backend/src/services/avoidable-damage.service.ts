@@ -350,7 +350,7 @@ class AvoidableDamageService {
   }
 
   private getSnapshot(mechanic: AvoidableMechanic, warm = false, inputs?: () => Promise<MechanicSnapshotInputs>): Promise<MechanicSnapshot> {
-    return this.snapshotCache.get<StoredMechanicSnapshot>(this.snapshotKey(mechanic), previous => this.buildLeaderboardSnapshot(mechanic, previous, inputs), LEADERBOARD_CACHE_MS, warm);
+    return this.snapshotCache.get<StoredMechanicSnapshot>(this.snapshotKey(mechanic), async loadPrevious => this.buildLeaderboardSnapshot(mechanic, await loadPrevious(), inputs), LEADERBOARD_CACHE_MS, warm);
   }
 
   async warmLeaderboardCaches(mechanicKeys = activeAvoidableMechanics().map((entry) => entry.key), forceRefresh = false): Promise<void> {
