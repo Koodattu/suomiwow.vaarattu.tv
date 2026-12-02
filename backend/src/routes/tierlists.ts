@@ -83,18 +83,4 @@ router.get(
   },
 );
 
-// Manually trigger tier list calculation (for testing/admin)
-// Also invalidates the tier list caches
-router.post("/calculate", async (req: Request, res: Response) => {
-  try {
-    await tierListService.calculateTierLists();
-    // Invalidate tier list caches after recalculation
-    await cacheService.invalidateTierListCaches();
-    res.json({ message: "Tier list calculation completed" });
-  } catch (error) {
-    logger.error("Error calculating tier list:", error);
-    res.status(500).json({ error: "Failed to calculate tier list" });
-  }
-});
-
 export default router;

@@ -1,3 +1,4 @@
+import { tokenField } from "../utils/token-encryption";
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IDiscordAccount {
@@ -83,8 +84,8 @@ const DiscordAccountSchema = new Schema<IDiscordAccount>(
     username: { type: String, required: true },
     discriminator: { type: String, default: "0" },
     avatar: { type: String, default: null },
-    accessToken: { type: String, required: true },
-    refreshToken: { type: String, required: true },
+    accessToken: { ...tokenField, required: true },
+    refreshToken: { ...tokenField, required: true },
     tokenExpiresAt: { type: Date, required: true },
     scope: { type: String },
   },
@@ -97,8 +98,8 @@ const TwitchAccountSchema = new Schema<ITwitchAccount>(
     login: { type: String, required: true },
     displayName: { type: String, required: true },
     profileImageUrl: { type: String, default: null },
-    accessToken: { type: String, required: true },
-    refreshToken: { type: String, required: true },
+    accessToken: { ...tokenField, required: true },
+    refreshToken: { ...tokenField, required: true },
     tokenExpiresAt: { type: Date, required: true },
     connectedAt: { type: Date, default: Date.now },
   },
@@ -131,7 +132,7 @@ const BattleNetAccountSchema = new Schema<IBattleNetAccount>(
     id: { type: String, required: true },
     battletag: { type: String, required: true },
     accessToken: { type: String, required: true },
-    refreshToken: { type: String, required: false },
+    refreshToken: { ...tokenField, required: false },
     tokenExpiresAt: { type: Date, required: true },
     connectedAt: { type: Date, default: Date.now },
     characters: { type: [WoWCharacterSchema], default: [] },

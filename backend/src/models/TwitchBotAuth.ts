@@ -1,3 +1,4 @@
+import { tokenField } from "../utils/token-encryption";
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface ITwitchBotAuth extends Document {
@@ -26,8 +27,8 @@ export interface ITwitchBotAuth extends Document {
 const TwitchBotAuthSchema = new Schema<ITwitchBotAuth>(
   {
     key: { type: String, required: true, unique: true },
-    accessToken: { type: String, required: true },
-    refreshToken: { type: String, required: true },
+    accessToken: { ...tokenField, required: true },
+    refreshToken: { ...tokenField, required: true },
     tokenType: { type: String },
     scope: [{ type: String }],
     expiresIn: { type: Number, required: true, default: 0 },

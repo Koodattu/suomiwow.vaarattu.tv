@@ -52,7 +52,14 @@ class TierListService {
    * - Efficiency Score: Progress-capped, same-boss comparisons of first-kill pulls and combat time
    * - Overall Score: Weighted combination of speed and efficiency
    */
-  async calculateTierLists(): Promise<void> {
+  private activeCalculation?: Promise<void>;
+
+  calculateTierLists(): Promise<void> {
+    this.activeCalculation ??= this.rebuildTierLists().finally(() => { this.activeCalculation = undefined; });
+    return this.activeCalculation;
+  }
+
+  private async rebuildTierLists(): Promise<void> {
     logger.info("[TierList] Starting tier list calculation...");
 
     try {

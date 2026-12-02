@@ -45,6 +45,25 @@ wrong, unranked, or missing picks break the run. Bonuses start at `minStreak`
 relative-order calculation remains available for historical competitions. The
 frontend explains and displays the persisted rule returned by the backend.
 
+## Production access and credentials
+
+The SSH alias signs in as `suomiwow-admin`; use `sudo` for operations under
+`/root`. Before first startup run `sudo bash scripts/prepare-production-secrets.sh`.
+It generates the database credentials, replica-set key, and OAuth encryption key
+under `/etc/suomiwow`. Keep that directory private. A database archive alone
+cannot decrypt OAuth tokens. Preserve the matching encryption key during recovery.
+Production MongoDB is available only on the private database network.
+
+For an existing populated replica set, provision the matching `trackerAdmin`
+user locally before switching on access control. The one-shot initializer
+creates the separate app and backup users. After deploying the encryption-aware
+API and worker, run `docker exec wow-prog-backend node dist/scripts/encrypt-oauth-tokens.js`
+and repeat to verify that zero legacy fields remain. Previously completed archives
+retain the credential format used at the time of backup.
+
+The application containers run as UID 1000. Their existing icon, media, Next.js
+cache and backend log directories must be writable by that UID.
+
 ## VM cron
 
 The root crontab on `suomiwow-server` contains these entries:
@@ -71,7 +90,7 @@ finished. The dump reads one collection at a time at lower CPU priority to limit
 ## Backup on demand
 
 ```sh
-ssh suomiwow-server 'bash ~/wow-guild-progress-tracker/scripts/backup-db.sh'
+ssh suomiwow-server 'sudo -n bash /root/wow-guild-progress-tracker/scripts/backup-db.sh'
 ```
 
 Before a migration or risky data change, wait for this command to succeed **before

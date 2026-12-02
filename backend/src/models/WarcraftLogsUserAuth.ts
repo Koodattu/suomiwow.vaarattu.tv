@@ -1,3 +1,4 @@
+import { tokenField } from "../utils/token-encryption";
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IWarcraftLogsUserAuth extends Document {
@@ -23,8 +24,8 @@ export interface IWarcraftLogsUserAuth extends Document {
 const WarcraftLogsUserAuthSchema = new Schema<IWarcraftLogsUserAuth>(
   {
     key: { type: String, required: true, unique: true, default: "global" },
-    accessToken: { type: String, required: true },
-    refreshToken: { type: String, required: true },
+    accessToken: { ...tokenField, required: true },
+    refreshToken: { ...tokenField, required: true },
     tokenType: { type: String },
     scope: { type: String },
     tokenExpiresAt: { type: Date, required: true },

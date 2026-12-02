@@ -416,7 +416,7 @@ export const analyticsMiddleware = (req: Request, res: Response, next: NextFunct
 
     const visitorHash = getVisitorHash(req);
     const userAgent = req.get("user-agent") || "";
-    const referer = req.get("referer");
+    const referer = req.get("referer")?.split(/[?#]/, 1)[0];
     const logEntry: LogEntry = {
       endpoint,
       method: req.method,

@@ -339,7 +339,7 @@ class TwitchBotAuthService {
   }
 
   async persistRefreshedToken(userId: string, tokenData: TwitchBotRefreshedAccessToken): Promise<void> {
-    const existing = await TwitchBotAuth.findOne({ key: "global" }).select("refreshToken").lean();
+    const existing = await TwitchBotAuth.findOne({ key: "global" }).select("refreshToken");
     const refreshToken = tokenData.refreshToken || existing?.refreshToken;
     if (!refreshToken) {
       throw new Error("Twitch token refresh did not include a refresh token");

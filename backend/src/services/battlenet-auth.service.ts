@@ -1,3 +1,4 @@
+import { decryptToken, encryptToken } from "../utils/token-encryption";
 import logger from "../utils/logger";
 import User, { IUser, IWoWCharacter } from "../models/User";
 import AsyncSemaphore from "../utils/async-semaphore";
@@ -372,7 +373,7 @@ class BattleNetAuthService {
 
     // Update each character with guild info using public character profile API
     for (const char of user.battlenet.characters) {
-      const wasUpdated = await this._enrichSingleCharacterWithGuild(char, user.battlenet.accessToken);
+      const wasUpdated = await this._enrichSingleCharacterWithGuild(char, decryptToken(user.battlenet.accessToken));
       if (wasUpdated) updated++;
 
       // Small delay to avoid rate limiting
@@ -430,7 +431,7 @@ class BattleNetAuthService {
     user.battlenet = {
       id: userInfo.sub,
       battletag: userInfo.battletag,
-      accessToken: tokens.access_token,
+      accessToken: encryptToken(tokens.access_token),
       refreshToken: tokens.refresh_token, // May be undefined
       tokenExpiresAt,
       connectedAt: new Date(),
@@ -556,7 +557,7 @@ class BattleNetAuthService {
     logger.info(`Starting character refresh for user ${userId}`);
 
     // Get fresh character list WITHOUT guild information (fast initial fetch)
-    const characters = await this.getWoWCharacters(user.battlenet.accessToken, false, 0);
+    const characters = await this.getWoWCharacters(decryptToken(user.battlenet.accessToken), false, 0);
 
     const previousCharacters = new Map(user.battlenet.characters.map((character) => [character.id, character]));
     for (const char of characters) {
@@ -570,7 +571,7 @@ class BattleNetAuthService {
       }
     }
 
-    await this.enrichRoster(characters, user.battlenet.accessToken);
+    await this.enrichRoster(characters, decryptToken(user.battlenet.accessToken));
 
     // Compare the current list when saving so concurrent selections are never lost.
     // The token guard also prevents an old sync from restoring a disconnected account.

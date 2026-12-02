@@ -6,6 +6,8 @@ dotenv.config();
 
 import express, { Application, Request, Response } from "express";
 import cors from "cors";
+import { requireWriteOrigin, sessionSecret } from "./middleware/session-security";
+import { checkTokenEncryptionKey } from "./utils/token-encryption";
 import cookieParser from "cookie-parser";
 import session from "express-session";
 import MongoStore from "connect-mongo";
@@ -166,8 +168,9 @@ app.use(
 // Session configuration with MongoDB store
 const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
+checkTokenEncryptionKey();
 const sessionConfig: any = {
-  secret: process.env.SESSION_SECRET || "your-secret-key-change-in-production",
+  secret: sessionSecret(),
   resave: false,
   saveUninitialized: false,
   rolling: true,
@@ -179,18 +182,13 @@ const sessionConfig: any = {
   cookie: {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    sameSite: "lax",
     maxAge: SESSION_MAX_AGE_MS,
     path: "/",
   },
 };
 
-// In production, don't set domain to allow cookies on all subdomains
-if (process.env.NODE_ENV === "production") {
-  // Domain will be automatically set by the browser
-  logger.info("Production session config: secure cookies with sameSite=none");
-}
-
+app.use(requireWriteOrigin);
 app.use(session(sessionConfig));
 app.use(cookieParser());
 
@@ -679,6 +677,7 @@ const startServer = async () => {
           credentials: true,
         }),
       );
+      workerApp.use(requireWriteOrigin);
       workerApp.use(session(sessionConfig));
       workerApp.use(analyticsMiddleware);
       workerApp.use(express.json());

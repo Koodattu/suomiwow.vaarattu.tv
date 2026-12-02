@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { once } from "node:events";
+import express from "express";
+import session from "express-session";
+import auth from "../src/routes/auth";
+import discord from "../src/services/discord.service";
+
+test("Discord login rejects a different browser and rotates the initiating session", async t => {
+  const app = express();
+  app.use(session({ secret: "test-only-login-state", resave: false, saveUninitialized: false }));
+  app.use(auth);
+  const exchange = t.mock.method(discord, "exchangeCode", async () => ({ access_token: "test" }) as any);
+  t.mock.method(discord, "getUserInfo", async () => ({ id: "1", username: "test" }) as any);
+  t.mock.method(discord, "findOrCreateUser", async () => ({ _id: "1", discord: { username: "test" } }) as any);
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const base = "http://127.0.0.1:" + address.port;
+  const start = await fetch(base + "/discord/login");
+  const cookie = start.headers.get("set-cookie")!.split(";")[0];
+  const state = new URL((await start.json() as { url: string }).url).searchParams.get("state");
+  assert.ok(state);
+  const url = base + "/discord/callback?code=test&state=" + state;
+  const wrong = await fetch(url, { redirect: "manual" });
+  assert.match(wrong.headers.get("location")!, /invalid_state/);
+  assert.equal(exchange.mock.callCount(), 0);
+  const success = await fetch(url, { headers: { cookie }, redirect: "manual" });
+  assert.match(success.headers.get("location")!, /\/profile$/);
+  assert.notEqual(success.headers.get("set-cookie")!.split(";")[0], cookie);
+  const replay = await fetch(url, { headers: { cookie }, redirect: "manual" });
+  assert.match(replay.headers.get("location")!, /invalid_state/);
+  assert.equal(exchange.mock.callCount(), 1);
+});

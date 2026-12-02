@@ -1,3 +1,4 @@
+import { tokenField } from "../utils/token-encryption";
 import mongoose, { Document, Schema } from "mongoose";
 
 export interface ITwitchChannelPointsAuth extends Document {
@@ -57,8 +58,8 @@ export interface ITwitchChannelPointsAuth extends Document {
 const TwitchChannelPointsAuthSchema = new Schema<ITwitchChannelPointsAuth>(
   {
     key: { type: String, required: true, unique: true },
-    accessToken: { type: String, required: true },
-    refreshToken: { type: String, required: true },
+    accessToken: { ...tokenField, required: true },
+    refreshToken: { ...tokenField, required: true },
     tokenType: { type: String },
     scope: [{ type: String, required: true }],
     expiresIn: { type: Number, required: true, default: 0 },

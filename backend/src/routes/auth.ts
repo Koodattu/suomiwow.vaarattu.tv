@@ -13,6 +13,7 @@ import cacheService from "../services/cache.service";
 declare module "express-session" {
   interface SessionData {
     userId?: string;
+    discordLogin?: { state: string; expiresAt: number; guildUserId?: string };
   }
 }
 
@@ -295,7 +296,10 @@ function validateState(state: string): string | null {
 // Get Discord OAuth authorization URL
 router.get("/discord/login", (req: Request, res: Response) => {
   try {
-    const authUrl = discordService.getAuthorizationUrl();
+    const state = crypto.randomBytes(32).toString("hex");
+    req.session.discordLogin = { state, expiresAt: Date.now() + 600_000 };
+    res.set("Cache-Control", "no-store");
+    const authUrl = discordService.getAuthorizationUrl({ state });
     res.json({ url: authUrl });
   } catch (error) {
     logger.error("Error generating Discord auth URL:", error);
@@ -311,7 +315,9 @@ router.get("/discord/guilds/login", async (req: Request, res: Response) => {
       return res.status(401).json({ error: "Not authenticated" });
     }
 
-    const state = generateState(user._id.toString());
+    const state = crypto.randomBytes(32).toString("hex");
+    req.session.discordLogin = { state, expiresAt: Date.now() + 600_000, guildUserId: user._id.toString() };
+    res.set("Cache-Control", "no-store");
     const authUrl = discordService.getAuthorizationUrl({
       scope: "identify guilds",
       state,
@@ -330,16 +336,21 @@ router.get("/discord/callback", async (req: Request, res: Response) => {
   try {
     const { code, state } = req.query;
     const oauthError = typeof req.query.error === "string" ? req.query.error : null;
-    const callbackState = typeof state === "string" && state.length > 0 ? state : null;
-    const hasState = Boolean(callbackState);
+    const pending = req.session.discordLogin;
+    if (!pending || state !== pending.state || pending.expiresAt <= Date.now() ||
+        (pending.guildUserId && pending.guildUserId !== req.session.userId)) {
+      return res.redirect(getFrontendUrl() + "?error=invalid_state");
+    }
+    delete req.session.discordLogin;
+    const guildFlow = Boolean(pending.guildUserId);
 
     if (oauthError) {
-      return res.redirect(getFrontendUrl() + (hasState ? `/profile/discord?error=${encodeURIComponent(oauthError)}` : `?error=${encodeURIComponent(oauthError)}`));
+      return res.redirect(getFrontendUrl() + (guildFlow ? `/profile/discord?error=${encodeURIComponent(oauthError)}` : `?error=${encodeURIComponent(oauthError)}`));
     }
 
     if (!code || typeof code !== "string") {
       logger.warn("Discord callback missing code parameter");
-      return res.redirect(getFrontendUrl() + (hasState ? "/profile/discord?error=missing_code" : "?error=missing_code"));
+      return res.redirect(getFrontendUrl() + (guildFlow ? "/profile/discord?error=missing_code" : "?error=missing_code"));
     }
 
     // Exchange code for tokens
@@ -349,13 +360,8 @@ router.get("/discord/callback", async (req: Request, res: Response) => {
     const discordUser = await discordService.getUserInfo(tokens.access_token);
 
     let redirectPath = "/profile";
-    if (callbackState) {
-      const expectedUserId = validateState(callbackState);
-      if (!expectedUserId) {
-        logger.warn("Discord guild authorization callback invalid or expired state");
-        return res.redirect(getFrontendUrl() + "/profile/discord?error=invalid_state");
-      }
-
+    if (pending.guildUserId) {
+      const expectedUserId = pending.guildUserId;
       const expectedUser = await discordService.getUserFromSession(expectedUserId);
       if (!expectedUser) {
         logger.warn(`Discord guild authorization callback user not found: ${expectedUserId}`);
@@ -374,6 +380,7 @@ router.get("/discord/callback", async (req: Request, res: Response) => {
     const user = await discordService.findOrCreateUser(discordUser, tokens);
 
     // Store user ID in session (managed by express-session)
+    await new Promise<void>((resolve, reject) => req.session.regenerate(err => err ? reject(err) : resolve()));
     req.session.userId = user._id.toString();
 
     logger.info(`Discord OAuth: Session created for user ${user.discord.username} (${user._id})`);
@@ -384,7 +391,6 @@ router.get("/discord/callback", async (req: Request, res: Response) => {
         logger.error("Error saving session:", err);
         return res.redirect(getFrontendUrl() + "?error=session_error");
       }
-      logger.info(`Session saved successfully, redirecting to ${redirectPath}. Session ID: ${req.sessionID}`);
       res.redirect(getFrontendUrl() + redirectPath);
     });
   } catch (error) {
@@ -398,7 +404,6 @@ router.get("/me", async (req: Request, res: Response) => {
   try {
     const userId = req.session.userId;
 
-    logger.debug(`GET /me request - Session ID: ${req.sessionID}, User ID in session: ${userId || "none"}`);
 
     if (!userId) {
       return res.status(401).json({ error: "Not authenticated" });

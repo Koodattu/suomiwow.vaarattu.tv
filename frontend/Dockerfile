@@ -30,6 +30,8 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 
+RUN mkdir -p /app/.next/cache && chown node:node /app/.next/cache
+
 EXPOSE 3000
 
 CMD ["node", "server.js"]
