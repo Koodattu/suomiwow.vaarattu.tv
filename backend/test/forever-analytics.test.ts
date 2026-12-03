@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildForeverAnalytics, latestLevel60s } from "../src/features/forever/forever-analytics";
+import { buildForeverAnalytics, foreverAnalytics, foreverAnalyticsCache, latestLevel60s } from "../src/features/forever/forever-analytics";
 
 test("the hub shows the five newest observed crossings using the first cap sighting", () => {
   const at = (level: number, time: number) => ({ level, observedAt: new Date(time) });
@@ -164,4 +164,48 @@ test("a level 60's online times start 24h active windows that merge with level g
   ], now);
   assert.equal(result.active24h, 2);
   assert.ok(result.activity.every(row => row.active <= row.observed));
+});
+
+type Bucket = [facet: number, level: number, count: number, active: number, added: number, gains: number, observed: number];
+
+test("the analytics route selects one date and minimum level from the cached timeline", async (t) => {
+  const today = buildForeverAnalytics([], Date.parse("2026-11-09T10:00:00Z"));
+  const timeline = {
+    startedAt: "2026-11-07T20:00:00Z", onlineSince: null,
+    facets: [{ race: "Orc", className: "Mage", faction: "Horde", ruleset: "PvP" }],
+    days: [
+      { date: "2026-11-08", at: "2026-11-08T21:59:59.999Z", buckets: [[0, 5, 2, 0, 2, 0, 0], [0, 20, 1, 1, 0, 3, 1]] as Bucket[] },
+      { date: "2026-11-09", at: "2026-11-09T10:00:00Z", buckets: [[0, 5, 1, 0, 0, 0, 0], [0, 30, 4, 2, 0, 9, 4]] as Bucket[] },
+    ],
+  };
+  t.mock.method(foreverAnalyticsCache, "get", async () => ({ analytics: { ...today, timeline }, milestones: [] }));
+
+  const latest = await foreverAnalytics({});
+  assert.equal(latest.date, "2026-11-09");
+  assert.deepEqual(latest.days, ["2026-11-08", "2026-11-09"]);
+  assert.equal(latest.total, 5);
+  assert.equal(latest.distributionMaximum, 4);
+  assert.equal(await foreverAnalytics({ date: "2026-11-09" }), latest, "the same selection is reused");
+
+  const past = await foreverAnalytics({ date: "2026-11-08", minimum: "10" });
+  assert.equal(past.date, "2026-11-08");
+  assert.equal(past.total, 1);
+  assert.equal(past.minimum, 10);
+  assert.equal(past.distribution[4].count, 2, "the distribution keeps every level for the chart backdrop");
+  assert.equal(past.levels[4].count, 0);
+
+  assert.equal((await foreverAnalytics({ date: "1999-01-01", minimum: "99" })).date, "2026-11-09");
+  const clamped = await foreverAnalytics({ minimum: "99" });
+  assert.equal(clamped.minimum, 60, "minimum is clamped to 60");
+  assert.equal(clamped.total, 0);
+  assert.equal((await foreverAnalytics({ minimum: ["5"] })).total, 5, "a repeated parameter is ignored");
+});
+
+test("the analytics route falls back to today's figures before the first timeline day", async (t) => {
+  const today = buildForeverAnalytics([], Date.parse("2026-11-09T10:00:00Z"));
+  t.mock.method(foreverAnalyticsCache, "get", async () => ({ analytics: { ...today, timeline: { startedAt: "2026-11-07T20:00:00Z", onlineSince: null, facets: [], days: [] } }, milestones: [] }));
+  const result = await foreverAnalytics({ date: "2026-11-09", minimum: "30" });
+  assert.equal(result.total, 0);
+  assert.deepEqual(result.days, []);
+  assert.equal(result.date, null);
 });

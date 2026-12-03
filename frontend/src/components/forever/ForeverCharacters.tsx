@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { IconType } from "react-icons";
@@ -9,7 +8,7 @@ import { GiBreastplate, GiCrossedSwords, GiFlagObjective, GiGems, GiHorseHead, G
 import ForeverHeader from "./ForeverHeader";
 import ForeverLeveling from "./ForeverLeveling";
 import ForeverRecordsBoard, { recordsHref } from "./ForeverRecordsBoard";
-import { foreverRecordBoards, type ForeverBoard, type ForeverRecordBoard } from "@/lib/forever-api";
+import { foreverRecordBoards, type ForeverRecordBoard } from "@/lib/forever-api";
 import world from "./forever.module.css";
 import styles from "./boards.module.css";
 
@@ -20,7 +19,7 @@ const boardIcons: Record<ForeverRecordBoard, IconType> = {
 };
 
 /** Character leaderboards: leveling first, then each records board, as tabs of one page. */
-function Boards({ initialData, now }: { initialData?: ForeverBoard; now: string }) {
+function Boards() {
   const t = useTranslations("forever"), params = useSearchParams();
   const requested = params.get("board") as ForeverRecordBoard | null;
   const board = requested && foreverRecordBoards.includes(requested) ? requested : null;
@@ -34,14 +33,14 @@ function Boards({ initialData, now }: { initialData?: ForeverBoard; now: string 
         href={board ? recordsHref(FOREVER_CHARACTERS_PATH, params.toString(), { board: key, page: 1 }) : `${FOREVER_CHARACTERS_PATH}?board=${key}`}>
         <Icon aria-hidden="true" />{t(`records.boards.${key}`)}</Link>; })}
     </nav>
-    {board ? <ForeverRecordsBoard key="records" /> : <ForeverLeveling initialData={initialData} now={now} />}
+    {board ? <ForeverRecordsBoard key="records" /> : <ForeverLeveling />}
   </>;
 }
 
-export default function ForeverCharacters({ initialData, now }: { initialData?: ForeverBoard; now: string }) {
+export default function ForeverCharacters() {
   const t = useTranslations("forever");
   return <div className={world.world}><div className={world.shell}>
     <ForeverHeader title={t("charactersPage")} />
-    <Suspense fallback={<p className={world.empty} role="status">{t("loading")}</p>}><Boards initialData={initialData} now={now} /></Suspense>
+    <Boards />
   </div></div>;
 }

@@ -7,13 +7,14 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/context/AuthContext";
 import { foreverApi, foreverHistory, formatForeverDate, type ForeverCharacter } from "@/lib/forever-api";
 import { foreverCharacterPreview } from "@/lib/forever-character-preview";
+import { foreverCharacterOptions } from "@/lib/forever-queries";
 import { classColor, ForeverDate, ForeverErrorMessage } from "./ForeverShared";
 import styles from "./forever.module.css";
 
 /** While the profile loads, the page shows what the list the visitor came from already knew. */
 export function useForeverCharacter(identity: string) {
   const client = useQueryClient();
-  return useQuery({ queryKey: ["forever", "character", identity], queryFn: () => foreverApi<ForeverCharacter>(`forever/characters/${encodeURIComponent(identity)}`), staleTime: 60_000, refetchInterval: 60_000,
+  return useQuery({ ...foreverCharacterOptions(identity),
     // Public lists only: the analytics dataset holds no character rows, and admin lists include untracked characters.
     placeholderData: () => foreverCharacterPreview(client.getQueriesData({ queryKey: ["forever"] })
       .filter(([key]) => !["character", "analytics", "admin"].includes(String(key[1]))).map(([, data]) => data), identity) });

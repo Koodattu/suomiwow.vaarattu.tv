@@ -42,9 +42,9 @@ const geistMono = Geist_Mono({
 const WEBSITE_STRUCTURED_DATA = buildWebSiteStructuredData();
 const KEYWORDS = SEO_KEYWORDS.join(", ");
 
-// Pages whose content is rendered on the server. Every other page shows the loading
-// shell until it mounts in the browser, as it did before server rendering existed.
-const SERVER_RENDERED_PATHS = new Set(["/", "/forever/characters"]);
+// Pages whose content is rendered on the server: the home page and every Forever page. Every other
+// page shows the loading shell until it mounts in the browser, as it did before server rendering existed.
+const isServerRendered = (pathname: string) => pathname === "/" || pathname === "/forever" || pathname.startsWith("/forever/");
 
 // False on the server and while hydrating, true afterwards.
 const subscribeToNothing = () => () => {};
@@ -112,7 +112,8 @@ export default function RootShell({
   const embedImageSize = getPageEmbedImageSize(pageMetadata);
   const embedImageAlt = getPageEmbedImageAlt(pageMetadata) || SITE_IMAGE_ALT;
   const twitterCard = getPageTwitterCard();
-  const showLoadingShell = !mounted && !SERVER_RENDERED_PATHS.has(pathname);
+  const serverRendered = isServerRendered(pathname);
+  const showLoadingShell = !mounted && !serverRendered;
 
   return (
     <>
@@ -181,7 +182,7 @@ export default function RootShell({
               <PreferencesProvider initialPreferences={initialPreferences}>
                 <SiteActivityTracker />
                 {/* Server-rendered pages need a fixed time zone so server and browser format dates alike. */}
-                <NextIntlClientProvider locale={locale} messages={messages} timeZone={SERVER_RENDERED_PATHS.has(pathname) ? "Europe/Helsinki" : undefined}>
+                <NextIntlClientProvider locale={locale} messages={messages} timeZone={serverRendered ? "Europe/Helsinki" : undefined}>
                   {!isCcgPage && !isForeverPage && !isCollectibleOpening && <Navigation />}
                   {children}
                   {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isForeverPage && !isCollectibleOpening && <Footer />}

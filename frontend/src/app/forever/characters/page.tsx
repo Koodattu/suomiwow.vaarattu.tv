@@ -1,19 +1,17 @@
+import { HydrationBoundary } from "@tanstack/react-query";
 import ForeverCharacters from "@/components/forever/ForeverCharacters";
-import type { ForeverBoard } from "@/lib/forever-api";
+import { foreverRecordBoards, type ForeverRecordBoard } from "@/lib/forever-api";
+import { emptyForeverFilters, foreverLevelingOptions } from "@/lib/forever-leveling-query";
+import { foreverRecordsOptions, readForeverRecordsRequest } from "@/lib/forever-queries";
+import { prefetchQueries } from "@/lib/server-data";
+import { searchParamReader, type SearchParams } from "@/lib/search-params";
 
-export default async function ForeverCharactersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { board } = await searchParams;
-  let initialData: ForeverBoard | undefined;
-  // Leveling is the default tab; render it with server data so the first view is immediate.
-  if (!board) {
-    try {
-      const response = await fetch(`${process.env.API_URL || "http://localhost:3001"}/api/forever/leveling`, {
-        cache: "no-store", signal: AbortSignal.timeout(3000),
-      });
-      if (response.ok) initialData = await response.json();
-    } catch {
-      // The client query can recover if the API is restarting or the initial fetch times out.
-    }
-  }
-  return <ForeverCharacters initialData={initialData} now={new Date().toISOString()} />;
+export default async function ForeverCharactersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const get = searchParamReader(await searchParams);
+  // Leveling is the default tab, also for an unknown board, as in ForeverCharacters.
+  const recordBoard = foreverRecordBoards.includes(get("board") as ForeverRecordBoard);
+  const state = await prefetchQueries([recordBoard
+    ? foreverRecordsOptions(readForeverRecordsRequest(get).request)
+    : foreverLevelingOptions(emptyForeverFilters, 1)]);
+  return <HydrationBoundary state={state}><ForeverCharacters /></HydrationBoundary>;
 }

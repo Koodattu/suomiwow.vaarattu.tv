@@ -31,3 +31,13 @@ export function namegameOptions(filters: { category: string; search: string; sor
     refetchOnWindowFocus: true,
   });
 }
+
+/** The overview, or one board with its filters and page, as the address asks for. */
+export function readNamegameRequest(get: (key: string) => string | null) {
+  const pageParam = get("page") || "1";
+  return {
+    expanded: get("view") === "all" || ["category", "search", "sort", "page"].some(key => get(key) !== null),
+    filters: { category: get("category") || "", search: get("search") || "", sort: get("sort") || "score-desc" },
+    page: /^[1-9]\d{0,6}$/.test(pageParam) ? Number(pageParam) : 1,
+  };
+}

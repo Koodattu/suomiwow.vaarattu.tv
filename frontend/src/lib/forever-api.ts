@@ -166,11 +166,17 @@ export interface ForeverAnalytics {
   /** From when level 60 online times are known; before it, level 60s always count as active. */
   onlineSince?: string | null;
 }
-export interface ForeverAnalyticsTimeline {
-  startedAt: string; onlineSince?: string | null;
-  facets: { race: string | null; className: string | null; faction: string | null; ruleset: string | null }[];
-  days: { date: string; at: string;
-    buckets: [facet: number, level: number, count: number, active: number, added: number, gains: number, observed: number][] }[];
+/** One date's analytics for characters at the minimum level or above, with what the date and level sliders need. */
+export interface ForeverAnalyticsSelection extends ForeverAnalytics {
+  /** The selected date; null before the first day of history. */
+  date: string | null;
+  /** The minimum level the figures count from, after the server clamped it to 1–60. */
+  minimum: number;
+  days: string[];
+  /** Every level's count on that date, drawn behind the filtered distribution. */
+  distribution: ForeverAnalytics["levels"];
+  /** One y-axis ceiling across every date. */
+  distributionMaximum: number;
 }
 export interface ForeverAdminData {
   characters: ForeverCharacter[]; guilds: ForeverGuild[]; worker: ForeverWorker | null;
@@ -180,7 +186,9 @@ export interface ForeverAdminData {
 }
 export class ForeverApiError extends Error { constructor(public code: string) { super(code); } }
 export async function foreverApi<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/${path}`, {
+  // Server rendering reaches the backend over the internal network, as in api.ts.
+  const base = typeof window === "undefined" ? process.env.API_URL : process.env.NEXT_PUBLIC_API_URL;
+  const response = await fetch(`${base || "http://localhost:3001"}/api/${path}`, {
     method, signal, credentials: "include", headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { NextIntlClientProvider, useLocale, useTranslations } from "next-intl";
-import { foreverCharacterPath, foreverRace, ForeverBoard, formatForeverDate } from "@/lib/forever-api";
+import { useTranslations } from "next-intl";
+import { foreverCharacterPath, foreverRace, formatForeverDate } from "@/lib/forever-api";
 import { emptyForeverFilters as emptyFilters, foreverLevelingOptions } from "@/lib/forever-leveling-query";
 import { getRankColor } from "@/lib/utils";
 import { ForeverBoardSummary } from "@/components/forever/ForeverPopulation";
@@ -16,15 +16,7 @@ import styles from "@/components/forever/forever.module.css";
 // Same order as the records filters.
 const filterFields = ["className", "race", "guild", "ruleset", "faction"] as const;
 /** The leveling leaderboard section; rows open the character profile. */
-export default function ForeverLeveling({ initialData, now }: { initialData?: ForeverBoard; now: string }) {
-  const locale = useLocale();
-  // Relative update ages and LIVE badges must start from the same server/client clock.
-  return <NextIntlClientProvider locale={locale} now={new Date(now)} timeZone="Europe/Helsinki">
-    <ForeverLevelingBoard initialData={initialData} />
-  </NextIntlClientProvider>;
-}
-
-function ForeverLevelingBoard({ initialData }: { initialData?: ForeverBoard }) {
+export default function ForeverLeveling() {
   const t = useTranslations("forever");
   const [filters, setFilters] = useState(emptyFilters), [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -34,11 +26,8 @@ function ForeverLevelingBoard({ initialData }: { initialData?: ForeverBoard }) {
     return () => clearTimeout(timer);
   }, [filters.search]);
   const queryFilters = useMemo(() => ({ ...filters, search }), [filters, search]);
-  const isFirstPage = page === 1 && !Object.values(queryFilters).some(Boolean);
   const board = useQuery({ ...foreverLevelingOptions(queryFilters, page),
     enabled: search === filters.search,
-    initialData: isFirstPage ? initialData : undefined,
-    initialDataUpdatedAt: isFirstPage && initialData?.generatedAt ? Date.parse(initialData.generatedAt) : undefined,
     placeholderData: keepPreviousData });
   const data = board.data;
   useEffect(() => {

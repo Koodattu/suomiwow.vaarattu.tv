@@ -3,6 +3,7 @@ import { foreverVisibility } from "./forever-visibility";
 import { buildForeverAnalyticsTimeline, onlineTimes } from "./forever-analytics-timeline";
 import { ForeverWorker } from "./forever.models";
 import { ForeverSnapshotCache } from "./forever-snapshot";
+import { foreverDistributionMaximum, selectForeverAnalytics } from "./forever-analytics-selection";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -142,13 +143,42 @@ export const foreverAnalyticsCache = new ForeverSnapshotCache("forever:analytics
     milestones: latestLevel60s(characters, now) };
 });
 
-/** Today's figures; small, so the page can show them before the timeline arrives. */
-export async function foreverAnalytics() {
-  const { timeline: _timeline, ...analytics } = (await foreverAnalyticsCache.get()).analytics;
-  return analytics;
+type AnalyticsSnapshot = Awaited<ReturnType<typeof foreverAnalyticsCache.get>>["analytics"];
+type AnalyticsSelection = ReturnType<typeof selectForeverAnalytics> & {
+  date: string; minimum: number; days: string[]; distribution: { level: number; count: number }[]; distributionMaximum: number;
+};
+
+// Results per snapshot timeline, so repeated visits and slider positions are folded once per rebuild.
+const selections = new WeakMap<AnalyticsSnapshot["timeline"], { distributionMaximum: number; days: string[]; results: Map<string, AnalyticsSelection> }>();
+const MAX_SELECTIONS_PER_SNAPSHOT = 1000;
+
+/** One date's figures for characters at the minimum level or above; the last date when none or an unknown one is asked for. */
+export async function foreverAnalytics(query: { date?: unknown; minimum?: unknown } = {}) {
+  const { timeline, ...today } = (await foreverAnalyticsCache.get()).analytics;
+  if (!timeline.days.length) {
+    return { ...today, date: null, minimum: 1, days: [], distribution: today.levels, distributionMaximum: foreverDistributionMaximum(today.levels) };
+  }
+  let memo = selections.get(timeline);
+  if (!memo) {
+    memo = { distributionMaximum: foreverDistributionMaximum(today.levels, timeline), days: timeline.days.map(day => day.date), results: new Map() };
+    selections.set(timeline, memo);
+  }
+  const requested = typeof query.date === "string" ? memo.days.indexOf(query.date) : -1;
+  const index = requested >= 0 ? requested : memo.days.length - 1;
+  const parsedMinimum = typeof query.minimum === "string" ? Number.parseInt(query.minimum, 10) : NaN;
+  const minimum = Number.isFinite(parsedMinimum) ? Math.max(1, Math.min(60, parsedMinimum)) : 1;
+  const key = `${index}:${minimum}`;
+  const cached = memo.results.get(key);
+  if (cached) return cached;
+  const selection = selectForeverAnalytics(timeline, index, minimum);
+  const result: AnalyticsSelection = { ...selection, date: memo.days[index], minimum, days: memo.days,
+    distribution: minimum > 1 ? selectForeverAnalytics(timeline, index, 1).levels : selection.levels, distributionMaximum: memo.distributionMaximum };
+  if (memo.results.size >= MAX_SELECTIONS_PER_SNAPSHOT) memo.results.delete(memo.results.keys().next().value!);
+  memo.results.set(key, result);
+  return result;
 }
 
-/** Every day's count buckets for the date and level sliders: by far the largest Forever response, fetched separately. */
+/** Every day's count buckets. Superseded by date and minimum on /analytics; kept for pages opened before that change. */
 export async function foreverAnalyticsTimeline() {
   return (await foreverAnalyticsCache.get()).analytics.timeline;
 }

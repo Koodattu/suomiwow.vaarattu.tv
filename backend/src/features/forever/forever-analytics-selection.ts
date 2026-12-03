@@ -1,10 +1,14 @@
-import type { ForeverAnalytics, ForeverAnalyticsTimeline } from "./forever-api";
+import type { buildForeverAnalyticsTimeline } from "./forever-analytics-timeline";
 
-const counts = (map: Map<string | null, number>) => [...map].map(([name, count]) => ({ name, count }))
+type Timeline = ReturnType<typeof buildForeverAnalyticsTimeline>;
+type FactionCounts = { alliance: number; horde: number; unknown: number };
+type Named = { name: string | null; count: number };
+
+const counts = (map: Map<string | null, number>): Named[] => [...map].map(([name, count]) => ({ name, count }))
   .sort((a, b) => b.count - a.count || (a.name || "").localeCompare(b.name || "", "fi"));
 
-/** Keep one scale across dates, including historical peaks that exceed today's counts. */
-export function foreverDistributionMaximum(latestLevels: ForeverAnalytics["levels"], timeline?: ForeverAnalyticsTimeline): number {
+/** One y-axis scale across every date, including historical peaks above today's counts. */
+export function foreverDistributionMaximum(latestLevels: { count: number }[], timeline?: Pick<Timeline, "days">): number {
   let maximum = Math.max(1, ...latestLevels.map(entry => entry.count));
   for (const day of timeline?.days || []) {
     const levels = new Array<number>(60).fill(0);
@@ -15,16 +19,16 @@ export function foreverDistributionMaximum(latestLevels: ForeverAnalytics["level
   return Math.ceil(maximum / step) * step;
 }
 
-/** Fold cached count buckets locally; neither slider performs an API request. */
-export function selectForeverAnalytics(timeline: ForeverAnalyticsTimeline, dayIndex: number, minimumLevel: number): ForeverAnalytics {
+/** Folds one day's count buckets into the analytics view, counting only characters at `minimumLevel` or above. */
+export function selectForeverAnalytics(timeline: Timeline, dayIndex: number, minimumLevel: number) {
   const index = Math.max(0, Math.min(timeline.days.length - 1, dayIndex));
   const day = timeline.days[index];
   const minimum = Math.max(1, Math.min(60, Math.floor(minimumLevel)));
   const levels = Array.from({ length: 60 }, (_, i) => ({ level: i + 1, count: 0 }));
   const classes = new Map<string | null, number>(), factions = new Map<string | null, number>(), rulesets = new Map<string | null, number>();
-  const races = new Map<string | null, ForeverAnalytics["races"][number]>();
-  const combinations = new Map<string, ForeverAnalytics["combinations"][number]>();
-  const factionRulesets = new Map<string, ForeverAnalytics["statistics"]["combinations"][number]>();
+  const races = new Map<string | null, Named & { factions: FactionCounts }>();
+  const combinations = new Map<string, { race: string | null; className: string | null; count: number; factions: FactionCounts }>();
+  const factionRulesets = new Map<string, { faction: string | null; ruleset: string | null; count: number }>();
   let total = 0, sum = 0, active24h = 0, new24h = 0, levelsGained24h = 0, historyCharacters = 0;
   for (const [facetId, level, count, active, added, gains, observed] of day.buckets) {
     if (level < minimum) continue;

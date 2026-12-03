@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { foreverDistributionMaximum, selectForeverAnalytics } from "../src/lib/forever-analytics.ts";
+import * as selection from "../src/features/forever/forever-analytics-selection";
+
+// Fixtures are plain literals; the casts stand in for the timeline's bucket tuple types.
+type Timeline = Parameters<typeof selection.selectForeverAnalytics>[0];
+const selectForeverAnalytics = (timeline: unknown, dayIndex: number, minimumLevel: number) =>
+  selection.selectForeverAnalytics(timeline as Timeline, dayIndex, minimumLevel);
+const foreverDistributionMaximum = (latest: { level?: number; count: number }[], timeline?: unknown) =>
+  selection.foreverDistributionMaximum(latest, timeline as Timeline | undefined);
 
 const timeline = {
   startedAt: "2026-11-07T20:00:00Z",
@@ -25,11 +32,11 @@ test("activity retains every day from the start through the selected day beyond 
   const latest = selectForeverAnalytics(history, 44, 1);
   assert.equal(latest.activity.length, 45);
   assert.equal(latest.activity[0].at, days[0].at);
-  assert.equal(latest.activity.at(-1).at, days[44].at);
+  assert.equal(latest.activity[latest.activity.length - 1].at, days[44].at);
   const past = selectForeverAnalytics(history, 35, 1);
   assert.equal(past.activity.length, 36);
   assert.equal(past.activity[0].at, days[0].at);
-  assert.equal(past.activity.at(-1).at, days[35].at);
+  assert.equal(past.activity[past.activity.length - 1].at, days[35].at);
 });
 
 test("distribution ceiling uses the latest counts and fits larger historical level totals across facets", () => {
@@ -44,7 +51,7 @@ test("distribution ceiling uses the latest counts and fits larger historical lev
 test("date and minimum level filter every population aggregate using counts rather than number of buckets", () => {
   const all = selectForeverAnalytics(timeline, 2, 1);
   assert.equal(all.total, 5); assert.equal(all.averageLevel, 24.2); assert.equal(all.medianLevel, 20);
-  assert.deepEqual(all.races.find(row => row.name === "Skyborne").factions, { horde: 3, alliance: 1, unknown: 0 });
+  assert.deepEqual(all.races.find(row => row.name === "Skyborne")!.factions, { horde: 3, alliance: 1, unknown: 0 });
   const high = selectForeverAnalytics(timeline, 2, 21);
   assert.equal(high.total, 1); assert.equal(high.active24h, 1); assert.equal(high.levelsGained24h, 30);
   assert.equal(high.new24h, 0); assert.equal(high.atMaxLevel, 1); assert.equal(high.medianLevel, 60);
@@ -97,7 +104,7 @@ test("median averages the two middle levels in an even population", () => {
 });
 
 test("once online times are known, level 60s count as active only when online in the 24 hours before", () => {
-  const day = (at, active) => ({ date: at.slice(0, 10), at, buckets: [[0, 60, 4, active, 0, 0, 4], [0, 5, 1, 0, 0, 0, 1]] });
+  const day = (at: string, active: number) => ({ date: at.slice(0, 10), at, buckets: [[0, 60, 4, active, 0, 0, 4], [0, 5, 1, 0, 0, 0, 1]] });
   const history = { ...timeline, onlineSince: "2026-11-08T12:00:00Z",
     days: [day("2026-11-08T21:59:59.999Z", 1), day("2026-11-09T21:59:59.999Z", 1), day("2026-11-10T10:00:00Z", 3)] };
   const result = selectForeverAnalytics(history, 2, 1);

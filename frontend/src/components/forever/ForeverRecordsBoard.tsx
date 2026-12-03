@@ -10,11 +10,11 @@ import { SpecIcon } from "@/components/forever/ForeverIcons";
 import ForeverPodium from "@/components/forever/ForeverPodium";
 import { guildPath } from "@/components/forever/ForeverRaidParts";
 import { getRankColor } from "@/lib/utils";
-import { foreverApi, foreverCharacterPath, foreverRecordBoards, type ForeverRecordBoard, type ForeverRecordsPage } from "@/lib/forever-api";
+import { foreverCharacterPath } from "@/lib/forever-api";
+import { foreverRecordsOptions, readForeverRecordsRequest } from "@/lib/forever-queries";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/boards.module.css";
 
-const filterKeys = ["className", "guild", "ruleset", "faction"] as const;
 /** The records URL with some parameters changed; empty values and page 1 are left out. */
 export function recordsHref(pathname: string, current: string, values: Record<string, string | number>) {
   const next = new URLSearchParams(current);
@@ -27,23 +27,14 @@ export function recordsHref(pathname: string, current: string, values: Record<st
 export default function ForeverRecordsBoard() {
   const t = useTranslations("forever"), format = useFormatter();
   const params = useSearchParams(), router = useRouter(), pathname = usePathname();
-  const requested = params.get("board") as ForeverRecordBoard | null;
-  const board: ForeverRecordBoard = requested && foreverRecordBoards.includes(requested) ? requested : "itemLevel";
-  const filters = Object.fromEntries(filterKeys.map(key => [key, params.get(key) || ""])) as Record<typeof filterKeys[number], string>;
-  const search = (params.get("search") || "").slice(0, 100);
+  const { board, filters, search, request } = readForeverRecordsRequest(key => params.get(key));
   const [input, setInput] = useState(search), [shownSearch, setShownSearch] = useState(search);
   // Back and forward navigation can change the search without typing.
   if (search !== shownSearch) {
     setShownSearch(search);
     if (input.trim() !== search) setInput(search);
   }
-  const page = Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1);
-  const request = new URLSearchParams({ board, page: String(page), ...Object.fromEntries(Object.entries({ ...filters, search }).filter(([, value]) => value)) });
-  const query = useQuery({
-    queryKey: ["forever", "records", request.toString()],
-    queryFn: ({ signal }) => foreverApi<ForeverRecordsPage>(`forever/records?${request}`, "GET", undefined, signal),
-    staleTime: 30_000, placeholderData: keepPreviousData,
-  });
+  const query = useQuery({ ...foreverRecordsOptions(request), placeholderData: keepPreviousData });
   const href = (values: Record<string, string | number>) => recordsHref(pathname, params.toString(), values);
   const update = (values: Record<string, string | number>) => router.replace(href({ page: 1, ...values }), { scroll: false });
   // The search applies after a short pause in typing and stays in the URL, so a rank can be shared.
