@@ -1,6 +1,7 @@
 "use client";
 
 import { Geist, Geist_Mono } from "next/font/google";
+import dynamic from "next/dynamic";
 import "./globals.css";
 import SiteActivityTracker from "@/components/SiteActivityTracker";
 import Navigation from "@/components/Navigation";
@@ -10,8 +11,8 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { useEffect, useState, useMemo } from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { QueryProvider } from "@/lib/query-provider";
-import CcgInitialSkeleton from "@/components/ccg/CcgPageSkeletons";
 import { getLocale, LOCALE_CHANGE_EVENT, type Locale } from "@/lib/locale";
+import { HOME_DATA_URL } from "@/lib/api";
 import englishMessages from "../../messages/en.json";
 import finnishMessages from "../../messages/fi.json";
 import {
@@ -26,6 +27,9 @@ import {
   SITE_IMAGE_ALT,
   SITE_NAME,
 } from "@/lib/seo";
+
+// Loaded only on CCG pages so its large stylesheets stay off every other page.
+const CcgInitialSkeleton = dynamic(() => import("@/components/ccg/CcgPageSkeletons"));
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -144,12 +148,16 @@ export default function RootLayout({
           <link rel="icon" href="/suomiwow-share.png" type="image/png" sizes="512x512" />
           <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
           {isHomePage && (
-            <script
-              type="application/ld+json"
-              dangerouslySetInnerHTML={{
-                __html: JSON.stringify(WEBSITE_STRUCTURED_DATA),
-              }}
-            />
+            <>
+              {/* Start the home data request with the page instead of after hydration. */}
+              <link rel="preload" href={HOME_DATA_URL} as="fetch" crossOrigin="anonymous" />
+              <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{
+                  __html: JSON.stringify(WEBSITE_STRUCTURED_DATA),
+                }}
+              />
+            </>
           )}
         </head>
         <body className={`${geistSans.variable} ${geistMono.variable} antialiased ${isCcgOverlayPage ? "ccg-overlay-body" : ""}`}>

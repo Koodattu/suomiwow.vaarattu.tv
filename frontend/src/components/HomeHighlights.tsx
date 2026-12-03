@@ -252,7 +252,9 @@ export default function HomeHighlights() {
               src="/ccg/general_wide.webp"
               alt=""
               fill
-              sizes="(min-width: 1280px) 22vw, 100vw"
+              loading="eager"
+              fetchPriority="high"
+              sizes="(min-width: 1280px) 28vw, (min-width: 768px) 42vw, 100vw"
               className="object-cover opacity-75 transition-opacity duration-300 ease-out group-hover:opacity-85 motion-reduce:transition-none"
             />
             <span className="absolute inset-0 bg-gradient-to-br from-slate-950/85 via-slate-950/45 to-blue-950/10" />
@@ -288,8 +290,8 @@ export default function HomeHighlights() {
 
           <span className={`${styles.ccgCopy} relative z-10 flex w-full flex-col justify-between p-2.5 pr-36 sm:p-3.5 sm:pr-[7.25rem]`}>
             <span className="flex items-center gap-2">
-              <Image src="/logo.png" alt="" width={1187} height={536} className="h-8 w-auto sm:h-10" />
-              <Image src="/ccg/ccg_logo.png" alt="" width={491} height={351} className="h-8 w-auto sm:h-10" />
+              <Image src="/logo.png" alt="" width={89} height={40} className="h-8 w-auto sm:h-10" />
+              <Image src="/ccg/ccg_logo.png" alt="" width={56} height={40} className="h-8 w-auto sm:h-10" />
             </span>
 
             <span className="mt-2 flex items-end justify-between gap-3 sm:mt-5">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { GuildListItem, Guild, Boss } from "@/types";
 import { api } from "@/lib/api";
@@ -13,8 +14,10 @@ import HorizontalEventsFeed from "@/components/HorizontalEventsFeed";
 import FeaturedStreamers from "@/components/FeaturedStreamers";
 import HorseRace from "@/components/HorseRace";
 import HomeHighlights from "@/components/HomeHighlights";
-import RaidDetailModal from "@/components/RaidDetailModal";
 import RaidingTodayStrip from "@/components/RaidingTodayStrip";
+
+// The modal and its charts load on first open instead of with the page.
+const RaidDetailModal = dynamic(() => import("@/components/RaidDetailModal"));
 
 function HomeContent() {
   const searchParams = useSearchParams();
