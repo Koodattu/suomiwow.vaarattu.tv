@@ -1806,8 +1806,8 @@ export const api = {
   },
 
   // Pickems endpoints
-  async getPickems(): Promise<PickemSummary[]> {
-    const response = await fetch(`${API_URL}/api/pickems`);
+  async getPickems(init?: RequestInit): Promise<PickemSummary[]> {
+    const response = await fetch(`${API_URL}/api/pickems`, init);
     if (!response.ok) throw new Error("Failed to fetch pickems");
     return response.json();
   },

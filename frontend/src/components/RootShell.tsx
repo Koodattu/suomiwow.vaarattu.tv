@@ -42,9 +42,10 @@ const geistMono = Geist_Mono({
 const WEBSITE_STRUCTURED_DATA = buildWebSiteStructuredData();
 const KEYWORDS = SEO_KEYWORDS.join(", ");
 
-// Pages whose content is rendered on the server: the home page and every Forever page. Every other
+// Pages whose content is rendered on the server: the home page, Pickems and every Forever page. Every other
 // page shows the loading shell until it mounts in the browser, as it did before server rendering existed.
-const isServerRendered = (pathname: string) => pathname === "/" || pathname === "/forever" || pathname.startsWith("/forever/");
+const isServerRendered = (pathname: string) =>
+  pathname === "/" || pathname === "/pickems" || pathname === "/forever" || pathname.startsWith("/forever/");
 
 // False on the server and while hydrating, true afterwards.
 const subscribeToNothing = () => () => {};

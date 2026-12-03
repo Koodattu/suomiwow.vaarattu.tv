@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { MechanicFilters } from "@/types/avoidable-damage";
 
@@ -81,6 +81,8 @@ export const queryKeys = {
   },
   pickems: {
     list: ["pickems", "list"] as const,
+    // Details hold the visitor's own picks, so each signed-in account keeps its own copy.
+    details: (pickemId: string, viewer: string) => ["pickems", "details", pickemId, viewer] as const,
     ccgOpportunity: ["pickems", "ccgOpportunity"] as const,
     guilds: ["pickems", "guilds"] as const,
     rwfGuilds: ["pickems", "rwfGuilds"] as const,
@@ -360,15 +362,23 @@ export function useSharedCharacterTierList(shareId: string | null, enabled: bool
 
 // Pickems
 
+export const pickemsListOptions = queryOptions({
+  queryKey: queryKeys.pickems.list,
+  queryFn: ({ signal }) => api.getPickems({ signal }),
+  staleTime: 5 * 60 * 1000,
+});
+
 export function usePickems() {
-  return useQuery({
-    queryKey: queryKeys.pickems.list,
-    queryFn: () => api.getPickems(),
-    staleTime: 5 * 60 * 1000,
-    refetchInterval: 60 * 1000,
-    refetchIntervalInBackground: false,
-  });
+  return useQuery({ ...pickemsListOptions, refetchInterval: 60 * 1000, refetchIntervalInBackground: false });
 }
+
+/** A pickem's details as `viewer` ("guest" when signed out) sees them; reopening it within 30 seconds needs no request. */
+export const pickemDetailsOptions = (pickemId: string, viewer: string) =>
+  queryOptions({
+    queryKey: queryKeys.pickems.details(pickemId, viewer),
+    queryFn: () => api.getPickemDetails(pickemId),
+    staleTime: 30 * 1000,
+  });
 
 export function usePickemCcgOpportunity(enabled = true) {
   return useQuery({
