@@ -126,6 +126,14 @@ test("Auto counts distinct guilds and keeps the race open while either boss has 
   assert.ok(buildCombinedRace([...finishers, guild("one"), guild("two"), guild("three")], 1, 1, "auto"));
 });
 
+test("Auto hides the race once 15 guilds have killed the final boss, even with contenders left", () => {
+  const contenders = Array.from({ length: 5 }, (_, i) => guild(`contender ${i}`));
+  const finishers = (count) => Array.from({ length: count }, (_, i) => guild(`guild ${i}`, { bossesDefeated: 4 }, { kills: 1 }));
+  assert.ok(buildCombinedRace([...finishers(14), ...contenders], 1, 1, "auto"));
+  assert.equal(buildCombinedRace([...finishers(15), ...contenders], 1, 1, "auto"), null);
+  assert.ok(buildCombinedRace([...finishers(15), ...contenders], 1, 1, "show"));
+});
+
 
 test("explicit final encounter overrides kill-count shortcuts and unrelated pull data", () => {
   const finalBoss = { bossId: 3492, bossName: "Ula'tek", eligible: true, kills: 0, pullCount: 12, bestPercent: 33 };

@@ -30,6 +30,7 @@ const LABEL_COLLISION_THRESHOLD = 24;
 const AUTO_SHOW_MIN_GUILDS = 2;
 const AUTO_HIDE_MIN_CLEARS = 11;
 const AUTO_HIDE_MAX_CONTENDERS = 2;
+const AUTO_HIDE_ALWAYS_CLEARS = 15;
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -221,7 +222,8 @@ export function shouldShowRace(visibility: HorseRaceVisibility, contenderCount: 
 
   const entryCount = contenderCount + finishedCount;
   const raceHasStarted = entryCount >= AUTO_SHOW_MIN_GUILDS;
-  const raceHasEnded = finishedCount >= AUTO_HIDE_MIN_CLEARS && contenderCount <= AUTO_HIDE_MAX_CONTENDERS;
+  const raceHasEnded =
+    finishedCount >= AUTO_HIDE_ALWAYS_CLEARS || (finishedCount >= AUTO_HIDE_MIN_CLEARS && contenderCount <= AUTO_HIDE_MAX_CONTENDERS);
   return raceHasStarted && !raceHasEnded;
 }
 
