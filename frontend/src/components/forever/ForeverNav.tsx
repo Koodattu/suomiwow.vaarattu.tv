@@ -87,7 +87,10 @@ function ForeverAccount() {
   </BarPopover>;
 }
 
-/** Forever's own top bar, used instead of the main site navigation on every Forever page. */
+/**
+ * Forever's own top bar, used instead of the main site navigation on every Forever page. Its links prefetch the whole
+ * page, which is cheap because only the Forever layout loads data on the server, so switching sections is instant.
+ */
 export default function ForeverNav() {
   const t = useTranslations("forever"), locale = useLocale(), pathname = usePathname();
   const nextLanguage = locale === "en" ? "Suomi" : "English";
@@ -97,7 +100,7 @@ export default function ForeverNav() {
         <FiArrowLeft aria-hidden="true" />
         <Image src="/logo.png" alt="" width={112} height={51} priority />
       </Link>
-      <Link href="/forever" className={styles.home} aria-current={pathname === "/forever" ? "page" : undefined}>
+      <Link href="/forever" className={styles.home} prefetch aria-current={pathname === "/forever" ? "page" : undefined}>
         <Image className={styles.crest} src="/forever-logo.png" alt="" width={1353} height={1162} sizes="44px" priority />
         <span className={styles.wordmark}><small>SuomiWoW</small><strong>Forever</strong></span>
       </Link>
@@ -106,7 +109,7 @@ export default function ForeverNav() {
       {sections.map(({ to, label, icon: Icon }) => {
         const href = `/forever/${to}`;
         const current = pathname === href || pathname.startsWith(`${href}/`);
-        return <Link key={to} href={href} aria-current={current ? "page" : undefined}>
+        return <Link key={to} href={href} prefetch aria-current={current ? "page" : undefined}>
           <span className={styles.icon} aria-hidden="true"><Icon /></span>
           <span className={styles.label}>{t(label)}</span>
         </Link>;

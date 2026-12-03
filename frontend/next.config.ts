@@ -4,6 +4,10 @@ import createNextIntlPlugin from "next-intl/plugin";
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Reopening a page visited in the last 30 seconds reuses its render instead of asking the server again.
+    staleTimes: { dynamic: 30 },
+  },
   async rewrites() {
     const backendUrl = process.env.API_URL || "http://localhost:3001";
     return [

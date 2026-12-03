@@ -18,6 +18,8 @@ export function foreverSearchOptions(term: string, limit = SUGGESTION_LIMIT) {
   };
 }
 
+/** The term a results page searches for, from its `q` parameter. */
+export const foreverSearchTerm = (q: string | null) => (q ?? "").trim().slice(0, 100);
 export const foreverSearchPage = (term: string) => `/forever/search?q=${encodeURIComponent(term)}`;
 export const searchCharacterPath = (character: ForeverSearchCharacter) => foreverCharacterPath({ ...character, _id: character.id });
 
