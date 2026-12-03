@@ -9,7 +9,7 @@ REPO_URL="https://github.com/Koodattu/suomiwow.vaarattu.tv.git"
 # Shared with backup-db.sh. Keep the lock file: flock releases it on process exit.
 LOCKFILE="${LOCKFILE:-/tmp/wow-guild-deploy.lock}"
 COMPOSE_FILE="docker-compose.prod.yml"
-DOCKER_BUILD_CACHE_KEEP_STORAGE="${DOCKER_BUILD_CACHE_KEEP_STORAGE:-10GB}"
+DOCKER_BUILD_CACHE_PRUNE_UNTIL="${DOCKER_BUILD_CACHE_PRUNE_UNTIL:-7h}"
 DOCKER_IMAGE_PRUNE_UNTIL="${DOCKER_IMAGE_PRUNE_UNTIL:-168h}"
 NGINX_CONTAINER_NAME="wow-prog-nginx"
 
@@ -24,8 +24,8 @@ error() { echo -e "${RED}[$(date '+%Y-%m-%d %H:%M:%S')] ERROR:${NC} $1" >&2; }
 warn() { echo -e "${YELLOW}[$(date '+%Y-%m-%d %H:%M:%S')] WARNING:${NC} $1"; }
 
 cleanup_docker() {
-    log "Pruning Docker build cache, keeping up to $DOCKER_BUILD_CACHE_KEEP_STORAGE..."
-    docker builder prune -af --keep-storage "$DOCKER_BUILD_CACHE_KEEP_STORAGE" || {
+    log "Pruning Docker build cache unused for $DOCKER_BUILD_CACHE_PRUNE_UNTIL..."
+    docker builder prune -af --filter "until=$DOCKER_BUILD_CACHE_PRUNE_UNTIL" || {
         warn "Docker build cache prune failed. Continuing deployment."
     }
 
