@@ -9,25 +9,17 @@ interface HorizontalEventsFeedProps {
 }
 
 export default function HorizontalEventsFeed({ events }: HorizontalEventsFeedProps) {
-  const [visibleCount, setVisibleCount] = useState(5);
+  const [visibleCount, setVisibleCount] = useState(3);
 
-  // Adjust visible count based on screen width - more aggressive breakpoints
+  // 2560 CSS px covers 4K screens at 100-150% scaling; 1080p screens stay at 3.
   useEffect(() => {
     const updateVisibleCount = () => {
-      if (window.innerWidth < 480) {
-        setVisibleCount(2); // small mobile - still show 2
-      } else if (window.innerWidth < 640) {
-        setVisibleCount(2); // mobile
-      } else if (window.innerWidth < 768) {
-        setVisibleCount(2); // larger mobile/small tablet
-      } else if (window.innerWidth < 1024) {
-        setVisibleCount(3); // tablet
-      } else if (window.innerWidth < 1280) {
-        setVisibleCount(3); // small desktop
-      } else if (window.innerWidth < 1536) {
-        setVisibleCount(4); // medium desktop
+      if (window.innerWidth < 768) {
+        setVisibleCount(2);
+      } else if (window.innerWidth < 2560) {
+        setVisibleCount(3);
       } else {
-        setVisibleCount(5); // large desktop
+        setVisibleCount(4);
       }
     };
 

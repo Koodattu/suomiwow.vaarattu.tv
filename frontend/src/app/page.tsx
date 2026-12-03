@@ -39,7 +39,7 @@ function HomeContent() {
   const primaryRaidId = raids.find((raid) => raid.isPrimary)?.id ?? homeRaidId ?? raids[0]?.id ?? null;
   const { showEvents, showLivestreams, showHighlights, showRaidingToday } = useHomePagePreferences();
   const eventFilters = useEventFiltersFromLocalStorage();
-  const { data: eventsData, error: eventsError } = useEventsPaginated(1, 5, eventFilters, showEvents);
+  const { data: eventsData, error: eventsError } = useEventsPaginated(1, 4, eventFilters, showEvents);
   const events = eventsData?.events ?? homeData?.events ?? [];
   const useHomeGuilds = selectedRaidId !== null && selectedRaidId === homeRaidId;
   const { data: guildsData = [], error: guildsError } = useGuilds(selectedRaidId ?? undefined, !useHomeGuilds);
