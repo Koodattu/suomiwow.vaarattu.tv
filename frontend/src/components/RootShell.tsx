@@ -11,6 +11,8 @@ import { useEffect, useState, useMemo, useSyncExternalStore } from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { QueryProvider } from "@/lib/query-provider";
 import { LOCALE_CHANGE_EVENT, type Locale } from "@/lib/locale";
+import type { Preferences } from "@/lib/preference-cookies";
+import { PreferencesProvider } from "@/lib/preferences-context";
 import {
   buildWebSiteStructuredData,
   getCanonicalUrl,
@@ -52,10 +54,12 @@ const getMountedOnServer = () => false;
 export default function RootShell({
   initialLocale,
   initialMessages,
+  initialPreferences,
   children,
 }: Readonly<{
   initialLocale: Locale;
   initialMessages: AbstractIntlMessages;
+  initialPreferences: Preferences;
   children: React.ReactNode;
 }>) {
   const pathname = usePathname();
@@ -174,13 +178,15 @@ export default function RootShell({
         ) : (
           <QueryProvider>
             <AuthProvider>
-              <SiteActivityTracker />
-              {/* Server-rendered pages need a fixed time zone so server and browser format dates alike. */}
-              <NextIntlClientProvider locale={locale} messages={messages} timeZone={SERVER_RENDERED_PATHS.has(pathname) ? "Europe/Helsinki" : undefined}>
-                {!isCcgPage && !isForeverPage && !isCollectibleOpening && <Navigation />}
-                {children}
-                {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isForeverPage && !isCollectibleOpening && <Footer />}
-              </NextIntlClientProvider>
+              <PreferencesProvider initialPreferences={initialPreferences}>
+                <SiteActivityTracker />
+                {/* Server-rendered pages need a fixed time zone so server and browser format dates alike. */}
+                <NextIntlClientProvider locale={locale} messages={messages} timeZone={SERVER_RENDERED_PATHS.has(pathname) ? "Europe/Helsinki" : undefined}>
+                  {!isCcgPage && !isForeverPage && !isCollectibleOpening && <Navigation />}
+                  {children}
+                  {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isForeverPage && !isCollectibleOpening && <Footer />}
+                </NextIntlClientProvider>
+              </PreferencesProvider>
             </AuthProvider>
           </QueryProvider>
         )}

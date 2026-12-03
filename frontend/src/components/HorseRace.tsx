@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import GuildCrest from "@/components/GuildCrest";
 import { formatPercent, formatPhaseDisplay } from "@/lib/utils";
 import { useHorseRaceMode, HorseRaceMode } from "@/lib/horse-race-preferences";
@@ -16,6 +16,8 @@ interface HorseRaceProps {
   selectedRaidId: number | null;
   currentRaidId: number | null;
   reservedUmaImages?: string[];
+  /** Non-negative integer chosen per page render; picks the random mode and the uma image order. */
+  randomSeed: number;
 }
 
 type HorseRaceDisplayMode = Exclude<HorseRaceMode, "random">;
@@ -220,25 +222,25 @@ function RacerLink({ entry, mode, title, children }: { entry: RaceEntry; mode: H
   );
 }
 
-function shuffleUmaImages(): UmaImage[] {
+// Mulberry32: the same seed gives the same sequence on the server and in the browser.
+function createSeededRandom(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(state ^ (state >>> 15), state | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffleUmaImages(random: () => number): UmaImage[] {
   const images = [...UMA_IMAGES];
   for (let index = images.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
+    const swapIndex = Math.floor(random() * (index + 1));
     [images[index], images[swapIndex]] = [images[swapIndex], images[index]];
   }
   return images;
 }
-
-function getRandomHorseRaceMode(): RandomHorseRaceMode {
-  return RANDOM_HORSE_RACE_MODES[Math.floor(Math.random() * RANDOM_HORSE_RACE_MODES.length)];
-}
-
-// Picked once per page load in the browser. The server and the hydrating render use the
-// first mode so the server-rendered race matches; the random pick applies right after.
-let clientRandomHorseRaceMode: RandomHorseRaceMode | undefined;
-const subscribeToNothing = () => () => {};
-const getClientRandomHorseRaceMode = () => (clientRandomHorseRaceMode ??= getRandomHorseRaceMode());
-const getServerRandomHorseRaceMode = () => RANDOM_HORSE_RACE_MODES[0];
 
 function assignUmaImages(entries: RaceEntry[], umaDeck: UmaImage[], reservedUmaImages: string[]) {
   const reservedImages = new Set([...reservedUmaImages.filter(isUmaImage), ...entries.map((entry) => entry.horseRaceUmaImage).filter(isUmaImage)]);
@@ -260,18 +262,10 @@ function assignUmaImages(entries: RaceEntry[], umaDeck: UmaImage[], reservedUmaI
   return assignments;
 }
 
-export default function HorseRace({ guilds, selectedRaidId, currentRaidId, reservedUmaImages = EMPTY_RESERVED_UMA_IMAGES }: HorseRaceProps) {
+export default function HorseRace({ guilds, selectedRaidId, currentRaidId, reservedUmaImages = EMPTY_RESERVED_UMA_IMAGES, randomSeed }: HorseRaceProps) {
   const { mode, visibility, showCharacters, showBackground } = useHorseRaceMode();
-  const randomMode = useSyncExternalStore(subscribeToNothing, getClientRandomHorseRaceMode, getServerRandomHorseRaceMode);
-  const activeMode: HorseRaceDisplayMode = mode === "random" ? randomMode : mode;
-  // Starts unshuffled to match the server render; the effect below shuffles it in uma mode.
-  const [umaDeck, setUmaDeck] = useState<UmaImage[]>(() => [...UMA_IMAGES]);
-
-  useEffect(() => {
-    if (activeMode === "uma") {
-      setUmaDeck(shuffleUmaImages());
-    }
-  }, [activeMode]);
+  const activeMode: HorseRaceDisplayMode = mode === "random" ? RANDOM_HORSE_RACE_MODES[randomSeed % RANDOM_HORSE_RACE_MODES.length] : mode;
+  const umaDeck = useMemo(() => shuffleUmaImages(createSeededRandom(randomSeed)), [randomSeed]);
 
   const race = useMemo(() => buildCombinedRace(guilds, selectedRaidId, currentRaidId, visibility), [currentRaidId, guilds, selectedRaidId, visibility]);
   const umaAssignments = useMemo(() => {

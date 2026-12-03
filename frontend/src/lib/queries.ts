@@ -137,6 +137,9 @@ export const queryKeys = {
 
 // Home
 
+// Event cards on the home page; the server prefetches the same query.
+export const HOME_EVENT_COUNT = 4;
+
 export function useHomeData() {
   return useQuery({
     queryKey: queryKeys.home,

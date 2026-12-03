@@ -5,8 +5,8 @@ import dynamic from "next/dynamic";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { GuildListItem, Guild, Boss } from "@/types";
 import { api } from "@/lib/api";
-import { useHomeData, useEventsPaginated, useGuilds, useRaidDates, useHorseRaceUmaReservations } from "@/lib/queries";
-import { useEventFiltersFromLocalStorage } from "@/lib/useEventFilters";
+import { HOME_EVENT_COUNT, useHomeData, useEventsPaginated, useGuilds, useRaidDates, useHorseRaceUmaReservations } from "@/lib/queries";
+import { useEventFilters } from "@/lib/useEventFilters";
 import { useHomePagePreferences } from "@/lib/homepage-preferences";
 import GuildTable from "@/components/GuildTable";
 import IntegratedRaidSelector from "@/components/IntegratedRaidSelector";
@@ -21,7 +21,7 @@ const RaidDetailModal = dynamic(() => import("@/components/RaidDetailModal"));
 
 // No Suspense boundary: the page renders per request, so useSearchParams does not need one,
 // and a boundary would let React stream the loading fallback ahead of the table.
-export default function HomePage() {
+export default function HomePage({ horseRaceSeed }: { horseRaceSeed: number }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -44,8 +44,8 @@ export default function HomePage() {
   const urlRaidId = Number.parseInt(searchParams.get("raidid") ?? "", 10);
   const selectedRaidId = chosenRaidId ?? (raids.some((raid) => raid.id === urlRaidId) ? urlRaidId : primaryRaidId);
   const { showEvents, showLivestreams, showHighlights, showRaidingToday } = useHomePagePreferences();
-  const eventFilters = useEventFiltersFromLocalStorage();
-  const { data: eventsData, error: eventsError } = useEventsPaginated(1, 4, eventFilters, showEvents);
+  const eventFilters = useEventFilters();
+  const { data: eventsData, error: eventsError } = useEventsPaginated(1, HOME_EVENT_COUNT, eventFilters, showEvents);
   const events = eventsData?.events ?? homeData?.events ?? [];
   const useHomeGuilds = selectedRaidId !== null && selectedRaidId === homeRaidId;
   const { data: guildsData = [], error: guildsError } = useGuilds(selectedRaidId ?? undefined, !useHomeGuilds);
@@ -168,7 +168,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <HorseRace guilds={guilds} selectedRaidId={selectedRaidId} currentRaidId={primaryRaidId} reservedUmaImages={reservedUmaImages} />
+      <HorseRace guilds={guilds} selectedRaidId={selectedRaidId} currentRaidId={primaryRaidId} reservedUmaImages={reservedUmaImages} randomSeed={horseRaceSeed} />
 
       <div className="container mx-auto px-3 md:px-4 max-w-full md:max-w-[95%] lg:max-w-[85%] pb-8">
         {error && <div className="bg-red-900/20 border border-red-700 text-red-300 px-4 rounded-lg mb-8">{error}</div>}

@@ -326,8 +326,8 @@ export const api = {
   },
 
   // Home page endpoint - returns all data for the home page in a single request
-  async getHomeData(signal?: AbortSignal): Promise<HomePageData> {
-    const response = await fetch(`${API_URL}/api/home`, { signal });
+  async getHomeData(init?: RequestInit): Promise<HomePageData> {
+    const response = await fetch(`${API_URL}/api/home`, init);
     if (!response.ok) throw new Error("Failed to fetch home page data");
     return response.json();
   },
@@ -1032,7 +1032,7 @@ export const api = {
     return Array.isArray(data) ? data : data.events;
   },
 
-  async getEventsPaginated(page: number = 1, limit: number = 50, filters?: EventFilters): Promise<EventsResponse> {
+  async getEventsPaginated(page: number = 1, limit: number = 50, filters?: EventFilters, init?: RequestInit): Promise<EventsResponse> {
     const params = new URLSearchParams({ limit: String(limit), page: String(page) });
     if (filters?.types && filters.types.length > 0) {
       params.set("types", filters.types.join(","));
@@ -1043,7 +1043,7 @@ export const api = {
     if (filters?.guildName) {
       params.set("guildName", filters.guildName);
     }
-    const response = await fetch(`${API_URL}/api/events?${params.toString()}`);
+    const response = await fetch(`${API_URL}/api/events?${params.toString()}`, init);
     if (!response.ok) throw new Error("Failed to fetch events");
     const data = await response.json();
     // If old format (array), convert to new format
