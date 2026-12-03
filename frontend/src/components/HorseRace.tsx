@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import GuildCrest from "@/components/GuildCrest";
 import { formatPercent, formatPhaseDisplay } from "@/lib/utils";
 import { useHorseRaceMode, HorseRaceMode } from "@/lib/horse-race-preferences";
@@ -233,6 +233,13 @@ function getRandomHorseRaceMode(): RandomHorseRaceMode {
   return RANDOM_HORSE_RACE_MODES[Math.floor(Math.random() * RANDOM_HORSE_RACE_MODES.length)];
 }
 
+// Picked once per page load in the browser. The server and the hydrating render use the
+// first mode so the server-rendered race matches; the random pick applies right after.
+let clientRandomHorseRaceMode: RandomHorseRaceMode | undefined;
+const subscribeToNothing = () => () => {};
+const getClientRandomHorseRaceMode = () => (clientRandomHorseRaceMode ??= getRandomHorseRaceMode());
+const getServerRandomHorseRaceMode = () => RANDOM_HORSE_RACE_MODES[0];
+
 function assignUmaImages(entries: RaceEntry[], umaDeck: UmaImage[], reservedUmaImages: string[]) {
   const reservedImages = new Set([...reservedUmaImages.filter(isUmaImage), ...entries.map((entry) => entry.horseRaceUmaImage).filter(isUmaImage)]);
   const randomDeck = umaDeck.filter((image) => !reservedImages.has(image));
@@ -255,9 +262,10 @@ function assignUmaImages(entries: RaceEntry[], umaDeck: UmaImage[], reservedUmaI
 
 export default function HorseRace({ guilds, selectedRaidId, currentRaidId, reservedUmaImages = EMPTY_RESERVED_UMA_IMAGES }: HorseRaceProps) {
   const { mode, visibility, showCharacters, showBackground } = useHorseRaceMode();
-  const [randomMode] = useState<RandomHorseRaceMode>(() => getRandomHorseRaceMode());
+  const randomMode = useSyncExternalStore(subscribeToNothing, getClientRandomHorseRaceMode, getServerRandomHorseRaceMode);
   const activeMode: HorseRaceDisplayMode = mode === "random" ? randomMode : mode;
-  const [umaDeck, setUmaDeck] = useState(() => shuffleUmaImages());
+  // Starts unshuffled to match the server render; the effect below shuffles it in uma mode.
+  const [umaDeck, setUmaDeck] = useState<UmaImage[]>(() => [...UMA_IMAGES]);
 
   useEffect(() => {
     if (activeMode === "uma") {

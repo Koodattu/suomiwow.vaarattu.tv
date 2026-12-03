@@ -234,11 +234,6 @@ import {
   type CcgShareWire,
 } from "@/lib/ccg-wire";
 
-const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-
-// Same URL getHomeData fetches in the browser; the root layout preloads it on the home page.
-export const HOME_DATA_URL = `${PUBLIC_API_URL}/api/home`;
-
 // For client-side: use NEXT_PUBLIC_API_URL (browser requests)
 // For server-side: use API_URL (internal Docker network)
 const getApiUrl = () => {
@@ -247,7 +242,7 @@ const getApiUrl = () => {
     return process.env.API_URL || "http://localhost:3001";
   }
   // Client-side: use public URL
-  return PUBLIC_API_URL;
+  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 };
 
 const API_URL = getApiUrl();
@@ -331,8 +326,8 @@ export const api = {
   },
 
   // Home page endpoint - returns all data for the home page in a single request
-  async getHomeData(): Promise<HomePageData> {
-    const response = await fetch(`${API_URL}/api/home`);
+  async getHomeData(signal?: AbortSignal): Promise<HomePageData> {
+    const response = await fetch(`${API_URL}/api/home`, { signal });
     if (!response.ok) throw new Error("Failed to fetch home page data");
     return response.json();
   },

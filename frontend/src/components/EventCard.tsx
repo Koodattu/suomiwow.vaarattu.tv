@@ -78,7 +78,7 @@ export default function EventCard({ event, className = "" }: EventCardProps) {
         <div className="flex items-center justify-between gap-2 text-xs">
           <div className="flex min-w-0 items-center gap-2">
             <span className={`${eventTypeColor} font-semibold uppercase`}>{eventTypeText}</span>
-            <span className="min-w-0 truncate text-gray-500">{getTimeAgo(event.timestamp)}</span>
+            <span className="min-w-0 truncate text-gray-500" suppressHydrationWarning>{getTimeAgo(event.timestamp)}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <WatchButton event={event} />
