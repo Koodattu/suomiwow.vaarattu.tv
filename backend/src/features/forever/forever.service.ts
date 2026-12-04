@@ -10,6 +10,7 @@ import foreverRunner from "./forever.worker";
 import { ForeverCharacterDetail } from "./forever-details.models";
 import { averageItemLevel, detailMediaKeys, type ForeverGearItem, type ForeverProfession, type ForeverSpec, type StoredBoss } from "./forever-details";
 import { foreverCharacterRanks, itemLevels, mediaIcons, specIconKey } from "./forever-records";
+import { itemEffects, withWowheadEffects } from "./forever-wowhead";
 import { characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
@@ -221,7 +222,8 @@ async function characterProfile(id: unknown, level?: number | null) {
   if (!detail) return null;
   const gear = (detail.armory?.gear ?? []) as ForeverGearItem[];
   const specs = (detail.armory?.specs ?? []) as ForeverSpec[], professions = (detail.armory?.professions ?? []) as ForeverProfession[];
-  const [levels, icons] = await Promise.all([itemLevels(gear.map(item => item.id)), mediaIcons(detailMediaKeys({ gear, specs, professions }))]);
+  const [levels, effects, icons] = await Promise.all([itemLevels(gear.map(item => item.id)), itemEffects(gear.map(item => item.id)),
+    mediaIcons(detailMediaKeys({ gear, specs, professions }))]);
   const icon = (stored: string | null | undefined, key: string | null) => stored ?? (key ? icons.get(key) : undefined) ?? null;
   const itemLevel = level === 60 ? averageItemLevel(gear, levels) : null;
   // Dungeon boss statistics are kept for kill tracking history, but profiles show raid bosses only.
@@ -230,7 +232,8 @@ async function characterProfile(id: unknown, level?: number | null) {
   }));
   return {
     armoryFetchedAt: detail.armory?.fetchedAt ?? null, statsFetchedAt: detail.blizzard?.fetchedAt ?? null,
-    gear: gear.map(item => ({ ...item, icon: icon(item.icon, `item:${item.id}`), itemLevel: levels.get(item.id) ?? null })),
+    gear: gear.map(item => ({ ...item, lines: withWowheadEffects(item.lines, effects.get(item.id)), icon: icon(item.icon, `item:${item.id}`),
+      itemLevel: levels.get(item.id) ?? null })),
     itemLevel: itemLevel ? { average: itemLevel.average, unknown: itemLevel.unknown } : null,
     specs: specs.map(spec => ({ name: spec.name, points: spec.points, icon: icon(spec.icon, specIconKey(spec)),
       talents: spec.talents.map(talent => ({ id: talent.id, name: talent.name, rank: talent.rank, icon: icon(talent.icon, talent.spellId ? `spell:${talent.spellId}` : null) })) })),

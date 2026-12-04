@@ -188,11 +188,11 @@ export class ForeverBlizzardRunner {
   }
 }
 
-/** Unseen item IDs get one item-level lookup, and unseen icons one media lookup. */
+/** Unseen item IDs get one item-level and one Wowhead effects lookup, and unseen icons one media lookup. */
 async function queueLookups(gear: { id: number; name: string }[], mediaKeys: string[], at: Date) {
   const items = new Map(gear.map(item => [item.id, item.name]));
   if (items.size) await ForeverItem.bulkWrite([...items].map(([_id, name]) => ({ updateOne: { filter: { _id },
-    update: { $setOnInsert: { name, nextCheckAt: at, misses: 0 } }, upsert: true } })), { ordered: false });
+    update: { $setOnInsert: { name, nextCheckAt: at, misses: 0, effectsNextCheckAt: at } }, upsert: true } })), { ordered: false });
   if (mediaKeys.length) await ForeverMedia.bulkWrite(mediaKeys.map(_id => ({ updateOne: { filter: { _id },
     update: { $setOnInsert: { nextCheckAt: at, misses: 0 } }, upsert: true } })), { ordered: false });
 }

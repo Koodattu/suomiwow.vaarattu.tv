@@ -24,7 +24,7 @@ export async function initializeForever({ maintenance = true } = {}) {
   await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem, ForeverMedia,
     ForeverAccountSignal].map(model => maintenance ? model.syncIndexes() : model.init()));
   if (!maintenance) return;
-  for (const id of ["armory", "twitch", "namegame", "blizzard"]) {
+  for (const id of ["armory", "twitch", "namegame", "blizzard", "wowhead"]) {
     try { await ForeverWorker.updateOne({ _id: id }, { $setOnInsert: { nextRequestAt: new Date() } }, { upsert: true }); }
     catch (error) { if ((error as { code?: number }).code !== 11000) throw error; }
   }
@@ -48,6 +48,8 @@ export async function initializeForever({ maintenance = true } = {}) {
     { $unset: { ...Object.fromEntries(formerGuildFields.map(field => [field, ""])), "roster.$[].isOutdated": "" } });
   await ForeverCharacter.updateMany({ status: "tracked", level: { $lt: 60 }, rosterCoverageUntil: { $gt: new Date() }, nextFetchAt: { $ne: null } },
     { $set: { nextFetchAt: null, failures: 0 }, $unset: { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 } }, { timestamps: false });
+  // Items stored before Wowhead effects were read join that queue once.
+  await ForeverItem.updateMany({ effectsNextCheckAt: { $exists: false } }, { $set: { effectsNextCheckAt: new Date() } });
   await ForeverWorker.deleteOne({ _id: "level60" });
   await ForeverWorker.updateOne({ _id: "armory", onlineSince: { $exists: false } }, { $set: { onlineSince: new Date() } });
   await seedAccountSignals();

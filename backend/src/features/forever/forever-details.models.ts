@@ -36,11 +36,14 @@ detailSchema.index({ region: 1, slug: 1 });
 
 // One row per item ID. Item data never changes, so a resolved level is permanent;
 // IDs missing from every catalog are retried weekly as Blizzard publishes new items.
+// `effects` are the item's effect lines from Wowhead (see forever-wowhead.ts), read once on the same terms.
 const itemSchema = new Schema({
   _id: { type: Number, required: true }, level: Number, name: String, namespace: String,
   checkedAt: Date, nextCheckAt: Date, misses: { type: Number, default: 0 },
+  effects: { type: [String], default: undefined }, effectsCheckedAt: Date, effectsNextCheckAt: Date, effectsMisses: Number,
 }, { collection: "forever_items" });
 itemSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
+itemSchema.index({ effectsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { effectsNextCheckAt: { $type: "date" } } });
 
 // Icon URLs keyed by `<media kind>:<id>` (item, spell, playable-specialization, profession). Icons never
 // change, so each is read once; IDs without media are retried weekly.

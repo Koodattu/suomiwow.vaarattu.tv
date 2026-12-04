@@ -163,6 +163,20 @@ export function retryAfter(value: string | null, now = Date.now()): number {
   return Number.isFinite(ms) ? Math.max(0, Math.min(ms, 7 * 86400_000)) : 0;
 }
 
+/** Reads a JSON body, bounding even chunked responses before decoding. */
+export async function boundedJson(response: Response, maxBytes: number): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new ArmoryError("invalid_data");
+  const chunks: Uint8Array[] = []; let size = 0;
+  while (true) {
+    const chunk = await reader.read(); if (chunk.done) break;
+    size += chunk.value.byteLength;
+    if (size > maxBytes) { await reader.cancel(); throw new ArmoryError("invalid_data"); }
+    chunks.push(chunk.value);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new ArmoryError("invalid_data"); }
+}
+
 type ApiResponse = { notModified: true } | { notModified: false; body: unknown; lastModified: Date | null };
 /** One bounded, authenticated API request. `since` sends If-Modified-Since; an unchanged resource answers 304. */
 async function api(region: ForeverRegion, path: string, namespace: "profile" | "static" | "static-classic1x", since?: Date | null): Promise<ApiResponse> {
@@ -178,18 +192,8 @@ async function api(region: ForeverRegion, path: string, namespace: "profile" | "
       await response.body?.cancel();
       throw new ArmoryError(response.status === 404 ? "not_found" : "upstream_error", response.status, retryAfter(response.headers.get("retry-after")));
     }
-    // Bound even chunked responses before decoding; achievement documents are the largest.
-    const reader = response.body?.getReader();
-    if (!reader) throw new ArmoryError("invalid_data");
-    const chunks: Uint8Array[] = []; let size = 0;
-    while (true) {
-      const chunk = await reader.read(); if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > 4_000_000) { await reader.cancel(); throw new ArmoryError("invalid_data"); }
-      chunks.push(chunk.value);
-    }
-    let body: unknown;
-    try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new ArmoryError("invalid_data"); }
+    // Achievement documents are the largest.
+    const body = await boundedJson(response, 4_000_000);
     const modified = Date.parse(response.headers.get("last-modified") ?? "");
     return { notModified: false, body, lastModified: Number.isFinite(modified) ? new Date(modified) : null };
   } catch (error) {
