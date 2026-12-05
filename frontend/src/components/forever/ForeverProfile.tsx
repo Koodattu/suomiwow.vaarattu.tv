@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useRef, useState, type CSSProperties, type Ref } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
 import { getRankColor } from "@/lib/utils";
@@ -34,12 +34,25 @@ function Coins({ copper }: { copper: number }) {
   return <>{coins.slice(Math.max(first, 0)).map(([coin, amount]) => <span key={coin} className={styles.coin} data-coin={coin}>{amount}<i>{coin[0]}</i></span>)}</>;
 }
 
-function ItemTooltip({ item, id }: { item: ForeverGearItem; id: string }) {
+/** Effect lines split where their kind changes (Equip, Chance on hit, Use); bonus lines without a kind go with Equip. */
+function effectGroups(effects: string[]) {
+  const groups: string[][] = [];
+  let kind: string | undefined;
+  for (const line of effects) {
+    const next = /^(Chance on hit|Use):/.exec(line)?.[1] ?? "Equip";
+    if (next !== kind || !groups.length) groups.push([]);
+    groups[groups.length - 1].push(line);
+    kind = next;
+  }
+  return groups;
+}
+
+function ItemTooltip({ item, id, ref }: { item: ForeverGearItem; id: string; ref?: Ref<HTMLSpanElement> }) {
   const t = useTranslations("forever.profile");
   const { tooltip } = item, slotName = SLOT_NAMES[item.inventoryType ?? ""], subclass = item.subclass !== "Miscellaneous" ? item.subclass : null;
   const lines = (texts: string[], tone?: string) => texts.map((text, index) => <span key={index} data-tone={tone}>{text}</span>);
   // The game's order: identity, binding, slot, base values, stats, enchantments, durability, requirements, effects, flavour, set, price.
-  return <span role="tooltip" id={id} className={styles.tooltip}>
+  return <span role="tooltip" id={id} className={styles.tooltip} ref={ref}>
     <strong>{item.name}</strong>
     {item.itemLevel != null && <span className={styles.tooltipLevel}>{t("tooltipItemLevel", { level: item.itemLevel })}</span>}
     {lines(tooltip.head)}
@@ -48,11 +61,11 @@ function ItemTooltip({ item, id }: { item: ForeverGearItem; id: string }) {
     {(tooltip.weapon?.damage || tooltip.weapon?.speed) && <span className={styles.tooltipRow}><span>{tooltip.weapon.damage}</span><span>{tooltip.weapon.speed}</span></span>}
     {tooltip.weapon?.dps && <span>{tooltip.weapon.dps}</span>}
     {lines(tooltip.stats)}
-    {lines(tooltip.enchants, "effect")}
+    {tooltip.enchants.length > 0 && <span className={styles.tooltipEnchants}>{lines(tooltip.enchants, "effect")}</span>}
     {tooltip.durability && <span>{tooltip.durability}</span>}
     {lines(tooltip.requirements)}
     {item.requiredLevel ? <span>{t("requires", { level: item.requiredLevel })}</span> : null}
-    {lines(tooltip.effects, "effect")}
+    {effectGroups(tooltip.effects).map((group, index) => <span key={index} className={styles.tooltipEffects}>{lines(group, "effect")}</span>)}
     {tooltip.description && <span className={styles.tooltipFlavor}>&ldquo;{tooltip.description}&rdquo;</span>}
     {tooltip.set && <span className={styles.tooltipSet}>
       {tooltip.set.name && <span className={styles.tooltipSetName}>{tooltip.set.name}</span>}
@@ -67,11 +80,30 @@ function ItemTooltip({ item, id }: { item: ForeverGearItem; id: string }) {
   </span>;
 }
 
+const CURSOR_GAP = 16, VIEWPORT_MARGIN = 8;
+const FOLLOW_PROPERTIES = ["position", "left", "top", "right", "bottom"] as const;
+/**
+ * As on Wowhead, a mouse-opened tooltip sits above and right of the cursor and moves with it, turning to the
+ * left or below where the window ends. Styles are set directly, so following the mouse causes no re-render.
+ */
+function followPointer(tooltip: HTMLElement | null, x: number, y: number) {
+  if (!tooltip?.offsetWidth) return;
+  const { offsetWidth: width, offsetHeight: height } = tooltip;
+  let left = x + CURSOR_GAP, top = y - height - CURSOR_GAP;
+  if (left + width > window.innerWidth - VIEWPORT_MARGIN) left = x - width - CURSOR_GAP;
+  if (top < VIEWPORT_MARGIN) top = Math.min(y + CURSOR_GAP, window.innerHeight - height - VIEWPORT_MARGIN);
+  Object.assign(tooltip.style, { position: "fixed", left: `${Math.max(VIEWPORT_MARGIN, left)}px`,
+    top: `${Math.max(VIEWPORT_MARGIN, top)}px`, right: "auto", bottom: "auto" });
+}
+/** Back to the slot-anchored place that keyboard focus and touch use. */
+const stopFollowing = (tooltip: HTMLElement | null) => FOLLOW_PROPERTIES.forEach(property => tooltip?.style.removeProperty(property));
+
 function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "left" | "right"; loading?: boolean }) {
   const t = useTranslations("forever.profile"), tooltip = useId();
   // Clicking opens Wowhead in a new tab. The tooltip stays shut until the pointer enters the slot again or focus moves
   // to another element, so it is not open on return, even when switching back by keyboard makes the focus visible.
   const [dismissed, setDismissed] = useState(false);
+  const tooltipRef = useRef<HTMLSpanElement>(null);
   if (loading) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
     <span className={styles.slotIcon}><Skeleton className={styles.skeletonFill} /></span><span className={styles.slotText}><Skeleton width="9em" /></span>
   </span></li>;
@@ -79,7 +111,9 @@ function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "le
     <span className={styles.slotIcon} aria-hidden="true" /><span className={styles.slotText}><small>{t("emptySlot")}</small></span>
   </span></li>;
   return <li className={styles.slot} data-align={align} data-dismissed={dismissed || undefined} style={{ "--quality": qualityColor(item.quality) } as CSSProperties}
-    onPointerEnter={() => setDismissed(false)}
+    onPointerEnter={event => { setDismissed(false); if (event.pointerType === "mouse") followPointer(tooltipRef.current, event.clientX, event.clientY); }}
+    onPointerMove={event => { if (event.pointerType === "mouse") followPointer(tooltipRef.current, event.clientX, event.clientY); }}
+    onPointerLeave={() => stopFollowing(tooltipRef.current)}
     // Focus moving to another element reopens it; the window losing focus to the new tab does not (no related target).
     onBlur={event => { if (event.relatedTarget) setDismissed(false); }}>
     <a className={styles.slotLink} href={foreverWowheadItemUrl(item.id)} target="_blank" rel="noreferrer" aria-describedby={tooltip} onClick={() => setDismissed(true)}>
@@ -89,7 +123,7 @@ function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "le
         <small>{[item.itemLevel != null ? t("itemLevelShort", { level: item.itemLevel }) : null, item.subclass].filter(Boolean).join(" · ")}</small>
       </span>
     </a>
-    <ItemTooltip item={item} id={tooltip} />
+    <ItemTooltip item={item} id={tooltip} ref={tooltipRef} />
   </li>;
 }
 

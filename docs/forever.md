@@ -154,7 +154,9 @@ Wowhead shows them. A comparison of 85 worn items on 5 December 2026 found nothi
 Blizzard lacks, apart from item levels (below). Should Wowhead change or block the endpoint, tooltips fall
 back to Blizzard's data. Clicking an item opens Wowhead in a new tab and keeps our tooltip shut until the pointer
 comes back to the slot or focus moves to another element. Paperdoll columns form no stacking layers of their own,
-so an open tooltip is never covered by another slot. Talents come from the active talent group; pages show points per tree. Sections are
+so an open tooltip is never covered by another slot. A tooltip opened by the mouse sits above and right of the
+cursor and follows it, as on Wowhead; keyboard focus and touch keep it beside the slot. Enchantments and each
+kind of effect (Equip, Chance on hit, Use) are set apart by a small gap. Talents come from the active talent group; pages show points per tree. Sections are
 stored in `forever_character_details`, beside the character, so leaderboard scans stay small. The render and
 portrait URLs derive from Blizzard's character ID (`render.worldofwarcraft.com/forever-eu/character/<id % 256>/<id>-…`).
 

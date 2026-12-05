@@ -98,6 +98,10 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .tooltip [data-tone="effect"] { color: #1eff00; }
 .tooltip [data-tone="missing"] { color: #9d9d9d; }
 .tooltip [data-tone="equipped"] { color: #ffff98; }
+/* Small gaps for reading: around the character's own enchantments, and between kinds of effect. */
+.tooltipEnchants, .tooltipEffects { display: grid; }
+.tooltipEnchants { margin-block: 8px; }
+.tooltipEffects + .tooltipEffects { margin-top: 8px; }
 .tooltipSet { display: grid; gap: 1em; margin-top: 1em; }
 .tooltipSetName, .tooltipFlavor { color: #ffd100; }
 .tooltipSetItems { display: grid; margin-top: -1em; padding-left: 10px; }
