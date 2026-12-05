@@ -70,10 +70,10 @@ export default function ForeverAdminPanel() {
   const [error, setError] = useState<unknown>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
   const [filter, setFilter] = useState("all"), [health, setHealth] = useState("all"), [search, setSearch] = useState("");
   const [guildFilter, setGuildFilter] = useState("all"), [guildSearch, setGuildSearch] = useState(""), [rosterSearch, setRosterSearch] = useState("");
-  const [guildSort, setGuildSort] = useState("name");
+  const [guildSort, setGuildSort] = useState("name"), [guildHealth, setGuildHealth] = useState("all");
   const [characterPage, setCharacterPage] = useState(1), [guildPage, setGuildPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]), [guildId, setGuildId] = useState<string | null>(null);
-  const params = new URLSearchParams({ status: filter, health, search, guildStatus: guildFilter, guildSearch, guildSort, characterPage: String(characterPage), guildPage: String(guildPage) });
+  const params = new URLSearchParams({ status: filter, health, search, guildStatus: guildFilter, guildHealth, guildSearch, guildSort, characterPage: String(characterPage), guildPage: String(guildPage) });
   const overview = useQuery({ queryKey: ["forever", "admin", params.toString()], queryFn: () => foreverApi<ForeverAdminData>(`admin/forever?${params}`), refetchInterval: (query) => (view === "guilds" && query.state.data?.languagePending) || query.state.data?.characters.some((character) => character.refreshRequestedAt) ? 2_000 : 30_000 });
   const data = overview.data, activeGuildId = guildId || data?.guilds[0]?._id;
   const guild = useQuery({ queryKey: ["forever", "admin", "guild", activeGuildId], queryFn: () => foreverApi<ForeverGuild>(`admin/forever/guilds/${activeGuildId}`), enabled: view === "guilds" && !!activeGuildId, refetchInterval: 30_000 });
@@ -156,6 +156,7 @@ export default function ForeverAdminPanel() {
       <div className={styles.adminGuildToolbar}>
         <label className={styles.adminSearch}>{t("admin.searchGuilds")}<input className={styles.input} type="search" maxLength={100} value={guildSearch} onChange={(event) => { setGuildSearch(event.target.value); setGuildPage(1); setGuildId(null); setRosterSearch(""); }} /></label>
         <label className={styles.adminFilter}>{t("status")}<select className={controlClass} value={guildFilter} onChange={(event) => { setGuildFilter(event.target.value); if (event.target.value.startsWith("auto-")) setGuildSort("reviewed-desc"); setGuildPage(1); setGuildId(null); setRosterSearch(""); }}>{["all", "auto-reviewed", "auto-approved", "auto-rejected", "proposed", "pending", "approved", "paused", "rejected"].map((status) => <option key={status} value={status}>{t(status.startsWith("auto-") ? `admin.language.${status}` : `statuses.${status}`)}</option>)}</select></label>
+        <label className={styles.adminFilter}>{t("admin.fetchStatus")}<select className={controlClass} value={guildHealth} onChange={(event) => { setGuildHealth(event.target.value); setGuildPage(1); setGuildId(null); setRosterSearch(""); }}>{["all", "errors", "unfetched"].map((value) => <option key={value} value={value}>{t(`admin.health.${value}`)}</option>)}</select></label>
         <label className={`${styles.adminFilter} ${styles.adminGuildSort}`}>{t("admin.guildSort.label")}<select className={controlClass} value={guildSort} onChange={(event) => { setGuildSort(event.target.value); setGuildPage(1); setGuildId(null); setRosterSearch(""); }}>{["name", "reviewed-desc", "structured-desc", "structured-asc", "decision-desc", "decision-asc"].map((sort) => <option key={sort} value={sort}>{t(`admin.guildSort.${sort}`)}</option>)}</select></label>
         <button className={buttonClass} disabled={busy || !data || !total(data.guildCounts) || data.languagePending > 0}
           onClick={() => void act("guild-language", "POST")}>{t("admin.language.run")}</button>

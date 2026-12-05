@@ -537,6 +537,19 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
       assert.equal(guildView.totalGuilds, 1); assert.equal(guildView.guilds[0].rosterCount, 1);
       const detail = await service.guildDetail(String(guildView.guilds[0]._id));
       assert.equal(detail.roster[0].trackingStatus, "paused");
+      await ForeverGuild.insertMany([
+        { region: "eu", slug: "health-failing", name: "Health Failing", status: "approved", errorCode: "not_found", failures: 3, lastFetchedAt: new Date(0) },
+        { region: "eu", slug: "health-paused", name: "Health Paused", status: "paused", errorCode: "upstream_error" },
+        { region: "eu", slug: "health-fine", name: "Health Fine", status: "approved", lastFetchedAt: new Date(0) },
+      ]);
+      const guildNames = async (query: Parameters<typeof service.adminOverview>[0]) =>
+        (await service.adminOverview({ guildSearch: "Health", ...query })).guilds.map(entry => entry.name);
+      assert.deepEqual(await guildNames({ guildHealth: "errors" }), ["Health Failing", "Health Paused"]);
+      assert.deepEqual(await guildNames({ guildHealth: "errors", guildStatus: "approved" }), ["Health Failing"]);
+      assert.deepEqual(await guildNames({ guildHealth: "unfetched" }), ["Health Paused"]);
+      assert.deepEqual(await guildNames({ guildHealth: "all" }), ["Health Failing", "Health Fine", "Health Paused"]);
+      await assert.rejects(service.adminOverview({ guildHealth: "unknown" }), /invalid_input/);
+      await ForeverGuild.deleteMany({ slug: /^health-/ });
       await ForeverCharacter.deleteMany({ slug: /^admin-search-/ });
     });
     await t.test("bounded admin bulk actions and failed retries preserve cooldowns, snapshots and shared pauses", async () => {

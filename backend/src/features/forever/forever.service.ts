@@ -247,7 +247,7 @@ async function characterProfile(id: unknown, level?: number | null) {
     bosses, raids: characterRaidProgress(detail as Parameters<typeof characterRaidProgress>[0]),
   };
 }
-export async function adminOverview(query: { status?: unknown; characterPage?: unknown; guildPage?: unknown; search?: unknown; health?: unknown; guildStatus?: unknown; guildSearch?: unknown; guildSort?: unknown } = {}) {
+export async function adminOverview(query: { status?: unknown; characterPage?: unknown; guildPage?: unknown; search?: unknown; health?: unknown; guildHealth?: unknown; guildStatus?: unknown; guildSearch?: unknown; guildSort?: unknown } = {}) {
   const characterPage = Math.min(1000, Math.max(1, Number.parseInt(String(query.characterPage), 10) || 1));
   const guildPage = Math.min(1000, Math.max(1, Number.parseInt(String(query.guildPage), 10) || 1));
   const status = query.status;
@@ -259,11 +259,15 @@ export async function adminOverview(query: { status?: unknown; characterPage?: u
     const escaped = value.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return { $or: fields.map((field) => ({ [field]: { $regex: escaped, $options: "i" } })) };
   };
-  Object.assign(filter, searchFilter(query.search, ["name", "slug", "guild.name", "twitchChannel"]));
-  if (query.health === "errors") filter.errorCode = { $exists: true };
-  else if (query.health === "unfetched") filter.lastFetchedAt = { $exists: false };
-  else if (query.health !== undefined && query.health !== "all") throw new ForeverError("invalid_input");
-  const guildFilter: Record<string, unknown> = searchFilter(query.guildSearch, ["name", "slug"]);
+  // Characters and guilds share the fetch fields: the last Blizzard error and the last successful fetch.
+  const healthFilter = (value: unknown) => {
+    if (value === "errors") return { errorCode: { $exists: true } };
+    if (value === "unfetched") return { lastFetchedAt: { $exists: false } };
+    if (value === undefined || value === "all") return {};
+    throw new ForeverError("invalid_input");
+  };
+  Object.assign(filter, searchFilter(query.search, ["name", "slug", "guild.name", "twitchChannel"]), healthFilter(query.health));
+  const guildFilter: Record<string, unknown> = { ...searchFilter(query.guildSearch, ["name", "slug"]), ...healthFilter(query.guildHealth) };
   if (["proposed", "pending", "approved", "paused", "rejected"].includes(String(query.guildStatus))) guildFilter.status = query.guildStatus;
   else if (query.guildStatus === "auto-approved") guildFilter["autoReview.action"] = "approved";
   else if (query.guildStatus === "auto-rejected") guildFilter["autoReview.action"] = "rejected";

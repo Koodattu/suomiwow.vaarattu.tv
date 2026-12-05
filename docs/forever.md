@@ -390,7 +390,9 @@ The admin panel has separate character and guild workspaces. Character search
 matches name, guild or Twitch channel across all pages; status and fetch-health
 filters can be combined. Page selection supports tracking, pausing, rejecting
 pending suggestions and retrying up to 50 characters. Actions report updated
-and skipped counts. Guild inspection shows roster membership/tracking states,
+and skipped counts. The guild list has the same fetch-health filter (all, fetch
+errors, never fetched), combinable with its status filter, so tracked guilds
+failing on the Armory can be listed together. Guild inspection shows roster membership/tracking states,
 attempts, errors and retry times beside the guild list. No guild is approved
 merely by inspecting it.
 
