@@ -1826,7 +1826,7 @@ router.post("/guilds", async (req: Request, res: Response) => {
     let crest = null;
     let faction = undefined;
     try {
-      const guildData = await blizzardService.getGuildData(normalizedName, normalizedRealm.toLowerCase().replace(/\s+/g, "-"), normalizedRegion.toLowerCase());
+      const guildData = await blizzardService.getGuildData(normalizedName, normalizedRealm, normalizedRegion.toLowerCase());
       if (guildData) {
         crest = guildData.crest;
         faction = guildData.faction;

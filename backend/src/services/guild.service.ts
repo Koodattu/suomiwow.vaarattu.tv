@@ -1059,7 +1059,7 @@ class GuildService {
         let faction = undefined;
 
         try {
-          const guildData = await blizzardService.getGuildData(blizzardGuildName, guildConfig.realm.toLowerCase(), guildConfig.region);
+          const guildData = await blizzardService.getGuildData(blizzardGuildName, guildConfig.realm, guildConfig.region);
           if (guildData) {
             crestData = guildData.crest;
             faction = guildData.faction;
@@ -6519,7 +6519,7 @@ class GuildService {
         );
 
         try {
-          const guildData = await blizzardService.getGuildData(blizzardGuildName, guild.realm.toLowerCase(), guild.region);
+          const guildData = await blizzardService.getGuildData(blizzardGuildName, guild.realm, guild.region);
 
           if (guildData) {
             // Update the guild's crest and faction in database

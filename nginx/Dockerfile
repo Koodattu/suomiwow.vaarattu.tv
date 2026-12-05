@@ -1,4 +1,4 @@
-FROM nginx:1.31.9-alpine-slim
+FROM nginx:1.31.10-alpine-slim
 
 RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx.conf /etc/nginx/conf.d/suomiwow.conf

@@ -3,6 +3,7 @@
 import { use, useEffect, useState, useCallback, useRef, Fragment, useMemo } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Image from "next/image";
+import { FaTwitch } from "react-icons/fa";
 import { useTranslations } from "next-intl";
 import { Guild, RaidProgressSummary, RaidInfo, Boss, RaidSchedule, GuildRaidCharactersResponse } from "@/types";
 import { api } from "@/lib/api";
@@ -649,7 +650,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                     rel="noopener noreferrer"
                     className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium ${streamer.isLive ? "bg-purple-600 text-white" : "bg-gray-800 text-gray-300"}`}
                   >
-                    <Image src="/twitch-logo.png" alt="" width={12} height={12} className="w-3 h-3" />
+                    <FaTwitch className="w-3 h-3 shrink-0" aria-hidden="true" />
                     {streamer.channelName}
                     {streamer.isLive && <span className="w-1.5 h-1.5 bg-red-500 rounded-full" />}
                   </a>

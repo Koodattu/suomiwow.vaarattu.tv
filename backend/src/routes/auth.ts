@@ -253,7 +253,7 @@ async function sanitizeUserStreamerGuild(user: IUser): Promise<void> {
 // In production, consider using Redis for distributed state
 const stateStore: Map<string, { userId: string; expiresAt: Date; returnTo?: string }> = new Map();
 
-// Clean up expired states periodically
+// Clean up expired states periodically. Unref'd: the cleanup alone must not keep a process (or a test) alive.
 setInterval(
   () => {
     const now = new Date();
@@ -264,7 +264,7 @@ setInterval(
     }
   },
   5 * 60 * 1000,
-); // Clean up every 5 minutes
+).unref(); // Clean up every 5 minutes
 
 /**
  * Generate a secure state token for OAuth flow

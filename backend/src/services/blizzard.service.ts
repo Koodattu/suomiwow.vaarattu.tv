@@ -3,6 +3,7 @@ import { CCG_MEDIA_API_CONCURRENCY } from "../config/ccg";
 import { Achievement, BossIcon, RaidIcon, AuthToken, AchievementUpdateLog, GuildCrestEmblem, GuildCrestBorder } from "../models/Achievement";
 import Raid from "../models/Raid";
 import logger from "../utils/logger";
+import { toBlizzardRealmSlug } from "../utils/realm";
 import AsyncSemaphore from "../utils/async-semaphore";
 import iconCacheService from "./icon-cache.service";
 import cacheService from "./cache.service";
@@ -1239,7 +1240,7 @@ export class BlizzardApiClient {
    */
   public async getGuildData(
     guildName: string,
-    realmSlug: string,
+    realm: string,
     region: string,
   ): Promise<{
     crest: {
@@ -1255,6 +1256,8 @@ export class BlizzardApiClient {
 
       // Create guild name slug (replace spaces with dashes, lowercase)
       const guildSlug = guildName.toLowerCase().replace(/\s+/g, "-");
+      // Guilds store the realm's display name ("Tarren Mill", "Lightning's Blade"); the API wants its slug.
+      const realmSlug = toBlizzardRealmSlug(realm);
 
       // Build the URL
       const namespace = `profile-${regionLower}`;
@@ -1306,7 +1309,7 @@ export class BlizzardApiClient {
         faction: guildData.faction.type,
       };
     } catch (error: any) {
-      logger.error(`Error fetching guild data for ${guildName} - ${realmSlug}:`, error.message);
+      logger.error(`Error fetching guild data for ${guildName} - ${realm}:`, error.message);
       return null;
     }
   }
