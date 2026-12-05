@@ -55,6 +55,14 @@ export async function initializeForever({ maintenance = true } = {}) {
     { $set: { effectsNextCheckAt: new Date() } });
   await ForeverWorker.deleteOne({ _id: "level60" });
   await ForeverWorker.updateOne({ _id: "armory", onlineSince: { $exists: false } }, { $set: { onlineSince: new Date() } });
+  // Items shown with a random suffix ("… of the Tiger") failed the name check against their base name before it
+  // allowed one; both item lookups try them again once.
+  const suffixes = await ForeverWorker.updateOne({ _id: "armory", suffixItemsRequeuedAt: { $exists: false } }, { $set: { suffixItemsRequeuedAt: new Date() } });
+  if (suffixes.modifiedCount) {
+    const now = new Date(), suffixed = / of /;
+    await ForeverItem.updateMany({ name: suffixed, level: null, misses: { $gt: 0 } }, { $set: { nextCheckAt: now } });
+    await ForeverItem.updateMany({ name: suffixed, effects: { $exists: false }, effectsMisses: { $gt: 0 } }, { $set: { effectsNextCheckAt: now } });
+  }
   await seedAccountSignals();
 }
 

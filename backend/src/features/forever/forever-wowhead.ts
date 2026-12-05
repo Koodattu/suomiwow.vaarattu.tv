@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
-import { ArmoryError, boundedJson, retryAfter } from "./forever-armory";
+import { ArmoryError, boundedJson, retryAfter, sameItemName } from "./forever-armory";
 import { ForeverItem } from "./forever-details.models";
 import { ForeverWorker } from "./forever.models";
 
@@ -27,12 +27,13 @@ const decode = (text: string) => text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (m
 export interface WowheadItem { effects: string[]; level: number | null }
 /**
  * A Wowhead tooltip's effect lines ("Equip:", "Use:", "Chance on hit:") as plain text, in tooltip order, and its
- * item level. Null when the tooltip names a different item than the one Forever shows. Set bonuses are left out.
+ * item level. Null when the tooltip names a different item than the one Forever shows (a random suffix aside).
+ * Set bonuses are left out.
  */
 export function parseWowheadItem(payload: unknown, expectedName?: string | null): WowheadItem | null {
   const body = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
   if (typeof body.tooltip !== "string" || typeof body.name !== "string") throw new ArmoryError("invalid_data");
-  if (expectedName && body.name !== expectedName) return null;
+  if (expectedName && !sameItemName(expectedName, body.name)) return null;
   const level = Number(/Item Level (?:<!--ilvl-->)?(\d{1,4})\b/.exec(body.tooltip)?.[1]);
   const text = body.tooltip.replace(/<!--[\s\S]*?-->/g, "").replace(/<br\s*\/?>|<\/(?:div|p|tr|td|th|table)>/gi, "\n").replace(/<[^>]*>/g, "");
   const lines = decode(text).split("\n").map(line => line.replace(/\s+/g, " ").trim());

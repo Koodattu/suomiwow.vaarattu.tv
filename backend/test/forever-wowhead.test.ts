@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ArmoryError } from "../src/features/forever/forever-armory";
+import { ArmoryError, sameItemName } from "../src/features/forever/forever-armory";
 import { parseWowheadItem } from "../src/features/forever/forever-wowhead";
 
 // Trimmed from nether.wowhead.com/forever/tooltip/item/14152 and /226975 as served on 5 December 2026.
@@ -37,6 +37,15 @@ test("Wowhead tooltips give their effect lines as plain text, in tooltip order",
 
 test("a tooltip for another item is not used, and a malformed one is an error", () => {
   assert.equal(parseWowheadItem(robe, "Robe of the Archmagi"), null);
+  assert.equal(parseWowheadItem(robe, "Robe of the Archmage of the Owl")?.level, 62, "a random suffix keeps the base item's tooltip");
   assert.throws(() => parseWowheadItem({ error: "Entity not found" }, "Robe of the Archmage"), ArmoryError);
   assert.throws(() => parseWowheadItem(null), ArmoryError);
+});
+
+test("item names match their base name when Forever shows a random suffix", () => {
+  assert.ok(sameItemName("Heavy Lamellar Helm of the Tiger", "Heavy Lamellar Helm"));
+  assert.ok(sameItemName("Robe of the Archmage", "Robe of the Archmage"));
+  assert.ok(!sameItemName("Heavy Lamellar Helm", "Heavy Lamellar Helm of the Tiger"), "never the other way round");
+  assert.ok(!sameItemName("Heavy Lamellar Helmet", "Heavy Lamellar Helm"), "a longer name without a suffix is another item");
+  assert.ok(!sameItemName("Band", null));
 });

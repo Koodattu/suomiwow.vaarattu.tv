@@ -151,6 +151,17 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   await ForeverWorker.updateOne({ _id: "wowhead" }, { $set: { nextRequestAt: new Date(0) } });
   await wowhead.tick();
   assert.equal(wowheadNames.length, 5, "nothing is read twice, levels included");
+  // Items with a random suffix that the earlier exact name check rejected are queued again for both lookups, once.
+  const later = new Date(Date.now() + 7 * 86_400_000);
+  await ForeverItem.create({ _id: 600, name: "Heavy Lamellar Helm of the Tiger", misses: 1, nextCheckAt: later, effectsMisses: 1, effectsNextCheckAt: later });
+  await ForeverWorker.updateOne({ _id: "armory" }, { $unset: { suffixItemsRequeuedAt: 1 } });
+  await initializeForever();
+  const suffixed = await ForeverItem.findById(600).lean();
+  assert.ok(suffixed!.nextCheckAt!.getTime() <= Date.now() && suffixed!.effectsNextCheckAt!.getTime() <= Date.now(), "a suffixed item is read again");
+  await ForeverItem.updateOne({ _id: 600 }, { $set: { nextCheckAt: later, effectsNextCheckAt: later } });
+  await initializeForever();
+  assert.equal((await ForeverItem.findById(600).lean())!.nextCheckAt!.getTime(), later.getTime(), "only once");
+  await ForeverItem.deleteOne({ _id: 600 });
 
   // An unchanged character answers 304 and costs nothing more.
   summary = null;

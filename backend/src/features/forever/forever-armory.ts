@@ -270,6 +270,12 @@ export async function fetchForeverRoster(identity: ForeverIdentity): Promise<For
 // Unchanged vanilla items resolve from the Classic Era catalog.
 const ITEM_NAMESPACES = ["static", "static-classic1x"] as const;
 export interface ForeverItemData { level: number; name: string | null; namespace: string }
+/**
+ * Whether a catalog's name is the item Forever shows: the same name, or its base name when Forever shows the
+ * item with a random suffix ("Heavy Lamellar Helm" for "Heavy Lamellar Helm of the Tiger").
+ */
+export const sameItemName = (shown: string, catalog: string | null | undefined) => !!catalog && (catalog === shown || shown.startsWith(`${catalog} of `));
+
 /** `expectedName` guards the Classic fallback: an ID is accepted only when it names the same item Forever shows. */
 export async function fetchForeverItem(id: number, expectedName?: string | null, region: ForeverRegion = "eu"): Promise<ForeverItemData | null> {
   if (!Number.isSafeInteger(id) || id <= 0) throw new ArmoryError("invalid_data");
@@ -280,7 +286,7 @@ export async function fetchForeverItem(id: number, expectedName?: string | null,
     const item = record(payload);
     if (item.id !== id || !Number.isInteger(item.level) || item.level < 1 || item.level > 1000) throw new ArmoryError("invalid_data");
     const name = typeof item.name === "string" ? item.name.slice(0, 200) : null;
-    if (expectedName && name !== expectedName) continue;
+    if (expectedName && !sameItemName(expectedName, name)) continue;
     return { level: item.level, name, namespace: namespace === "static" ? `static-forever-${region}` : `static-classic1x-${region}` };
   }
   return null;

@@ -197,7 +197,9 @@ bosses killed, then by full clear, then by when they reached that count.
 
 **Item level** is not in Forever's profile API. Each new item ID is queued in
 `forever_items` and looked up once in `static-forever-eu`, then `static-classic1x-eu`. A fallback result is
-accepted only when its name matches the item Forever shows. Resolved levels are permanent. Missing items are
+accepted only when its name matches the item Forever shows, or is its base name when Forever shows a random
+suffix ("Heavy Lamellar Helm" for "Heavy Lamellar Helm of the Tiger"; `sameItemName`). Wowhead tooltips are
+matched the same way. Suffixed items rejected before that was allowed were queued again once. Resolved levels are permanent. Missing items are
 retried weekly. Blizzard withholds many new Forever items from its catalogs, though it still serves their
 icons; those take the item level from Wowhead's tooltip (see above) where it has one. The average uses the 17 equipment slots: empty slots count as zero and a two-hander counts twice.
 Unknown items are left out of the average. Level 60 characters with at most two unknown items are ranked,

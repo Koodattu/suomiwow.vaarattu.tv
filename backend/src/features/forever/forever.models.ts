@@ -104,6 +104,8 @@ const workerSchema = new Schema({
   leaderboardRevision: { type: Number, default: 0 },
   /** When level 60 online times started being recorded; earlier days have none. */
   onlineSince: Date,
+  /** When items with a random suffix, once rejected by the item name check, were queued again (once). */
+  suffixItemsRequeuedAt: Date,
 }, { collection: "forever_worker" });
 const limitSchema = new Schema({ _id: String, count: { type: Number, default: 0 }, expiresAt: Date }, { collection: "forever_request_limits" });
 limitSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
