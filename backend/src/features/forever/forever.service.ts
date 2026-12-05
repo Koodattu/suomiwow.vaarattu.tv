@@ -8,9 +8,9 @@ import { normalizeTwitchChannel } from "./forever-twitch";
 import { foreverVisibility, visibleForeverCharacters } from "./forever-visibility";
 import foreverRunner from "./forever.worker";
 import { ForeverCharacterDetail } from "./forever-details.models";
-import { averageItemLevel, detailMediaKeys, type ForeverGearItem, type ForeverProfession, type ForeverSpec, type StoredBoss } from "./forever-details";
+import { averageItemLevel, detailMediaKeys, gearTooltip, type ForeverGearItem, type ForeverProfession, type ForeverSpec, type StoredBoss } from "./forever-details";
 import { foreverCharacterRanks, itemLevels, mediaIcons, specIconKey } from "./forever-records";
-import { itemEffects, withWowheadEffects } from "./forever-wowhead";
+import { itemEffects } from "./forever-wowhead";
 import { characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
@@ -232,8 +232,9 @@ async function characterProfile(id: unknown, level?: number | null) {
   }));
   return {
     armoryFetchedAt: detail.armory?.fetchedAt ?? null, statsFetchedAt: detail.blizzard?.fetchedAt ?? null,
-    gear: gear.map(item => ({ ...item, lines: withWowheadEffects(item.lines, effects.get(item.id)), icon: icon(item.icon, `item:${item.id}`),
-      itemLevel: levels.get(item.id) ?? null })),
+    gear: gear.map(item => ({ slot: item.slot, id: item.id, name: item.name, quality: item.quality, icon: icon(item.icon, `item:${item.id}`),
+      itemLevel: levels.get(item.id) ?? null, inventoryType: item.inventoryType, subclass: item.subclass, requiredLevel: item.requiredLevel,
+      tooltip: gearTooltip(item, effects.get(item.id)) })),
     itemLevel: itemLevel ? { average: itemLevel.average, unknown: itemLevel.unknown } : null,
     specs: specs.map(spec => ({ name: spec.name, points: spec.points, icon: icon(spec.icon, specIconKey(spec)),
       talents: spec.talents.map(talent => ({ id: talent.id, name: talent.name, rank: talent.rank, icon: icon(talent.icon, talent.spellId ? `spell:${talent.spellId}` : null) })) })),

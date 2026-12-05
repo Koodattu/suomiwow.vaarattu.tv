@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ArmoryError } from "../src/features/forever/forever-armory";
-import { parseWowheadEffects, withWowheadEffects } from "../src/features/forever/forever-wowhead";
+import { parseWowheadEffects } from "../src/features/forever/forever-wowhead";
 
 // Trimmed from nether.wowhead.com/forever/tooltip/item/14152 and /226975 as served on 5 December 2026.
 const robe = {
@@ -39,20 +39,4 @@ test("a tooltip for another item is not used, and a malformed one is an error", 
   assert.equal(parseWowheadEffects(robe, "Robe of the Archmagi"), null);
   assert.throws(() => parseWowheadEffects({ error: "Entity not found" }, "Robe of the Archmage"), ArmoryError);
   assert.throws(() => parseWowheadEffects(null), ArmoryError);
-});
-
-test("profiles add Wowhead's effects of the kinds Blizzard left out, before Blizzard's effects and set bonuses", () => {
-  const blizzard = ["Binds when picked up", "96 Armor", "+12 Intellect", "Enchanted: +7 Intellect",
-    "Use: Restores 375 to 625 mana. (5 Min Cooldown)", "(2) Set: +200 Armor."];
-  const wowhead = parseWowheadEffects(robe, "Robe of the Archmage");
-  assert.deepEqual(withWowheadEffects(blizzard, wowhead), ["Binds when picked up", "96 Armor", "+12 Intellect", "Enchanted: +7 Intellect",
-    "Equip: Improves your chance to get a critical strike by 1.0%.",
-    "Equip: Increases damage and healing done by magical spells and effects by up to 40.",
-    "Use: Restores 375 to 625 mana. (5 Min Cooldown)", "(2) Set: +200 Armor."]);
-  // The staff from the bug report: Blizzard sends stats only.
-  assert.deepEqual(withWowheadEffects(["Binds when picked up", "54 - 81 Damage", "+13 Spirit"],
-    ["Equip: Increases damage and healing done by magical spells and effects by up to 36."]),
-  ["Binds when picked up", "54 - 81 Damage", "+13 Spirit", "Equip: Increases damage and healing done by magical spells and effects by up to 36."]);
-  assert.deepEqual(withWowheadEffects(["Use: Other wording."], ["Use: Different wording."]), ["Use: Other wording."], "Blizzard's own kind wins");
-  assert.deepEqual(withWowheadEffects(["+5 Stamina"], undefined), ["+5 Stamina"], "unread items keep Blizzard's lines");
 });

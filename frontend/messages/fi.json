@@ -19,6 +19,7 @@
       "noGear": "Varusteet näkyvät seuraavan Armory-tarkistuksen jälkeen.",
       "itemLevelShort": "taso {level}",
       "requires": "Vaatii tason {level}",
+      "sellPrice": "Myyntihinta:",
       "talents": "Kyvyt",
       "noTalents": "Kykypisteitä ei ole vielä käytetty.",
       "professions": "Ammatit",

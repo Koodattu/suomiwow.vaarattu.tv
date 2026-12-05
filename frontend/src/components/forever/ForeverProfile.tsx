@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
 import { getRankColor } from "@/lib/utils";
@@ -27,45 +27,66 @@ const SLOT_NAMES: Record<string, string> = {
   WEAPON: "One-Hand", TWOHWEAPON: "Two-Hand", WEAPONMAINHAND: "Main Hand", WEAPONOFFHAND: "Off Hand", SHIELD: "Off Hand",
   HOLDABLE: "Held In Off-hand", RANGED: "Ranged", RANGEDRIGHT: "Ranged", THROWN: "Thrown", RELIC: "Relic",
 };
-/** WoW colours tooltip lines by meaning: effects green, set text gold, the rest white. */
-function lineTone(line: string) {
-  if (/^(Equip|Use|Chance on hit|Enchanted):/.test(line)) return "effect";
-  if (/^\(\d+\) Set:|^Set:/.test(line)) return "set";
-  if (/^(Binds|Unique|Soulbound|Quest Item)/.test(line)) return "plain";
-  return undefined;
+/** Copper as the game shows it: gold, silver and copper coins, leaving out leading zero coins. */
+function Coins({ copper }: { copper: number }) {
+  const coins = [["gold", Math.floor(copper / 10000)], ["silver", Math.floor(copper / 100) % 100], ["copper", copper % 100]] as const;
+  const first = coins.findIndex(([, amount]) => amount > 0);
+  return <>{coins.slice(Math.max(first, 0)).map(([coin, amount]) => <span key={coin} className={styles.coin} data-coin={coin}>{amount}<i>{coin[0]}</i></span>)}</>;
+}
+
+function ItemTooltip({ item, id }: { item: ForeverGearItem; id: string }) {
+  const t = useTranslations("forever.profile");
+  const { tooltip } = item, slotName = SLOT_NAMES[item.inventoryType ?? ""], subclass = item.subclass !== "Miscellaneous" ? item.subclass : null;
+  const lines = (texts: string[], tone?: string) => texts.map((text, index) => <span key={index} data-tone={tone}>{text}</span>);
+  // The game's order: identity, binding, slot, base values, stats, enchantments, durability, requirement, effects, set, price.
+  return <span role="tooltip" id={id} className={styles.tooltip}>
+    <strong>{item.name}</strong>
+    {item.itemLevel != null && <span className={styles.tooltipLevel}>{t("tooltipItemLevel", { level: item.itemLevel })}</span>}
+    {lines(tooltip.head)}
+    {(slotName || subclass) && <span className={styles.tooltipRow}><span>{slotName}</span><span>{subclass}</span></span>}
+    {tooltip.armor && <span>{tooltip.armor}</span>}
+    {(tooltip.weapon?.damage || tooltip.weapon?.speed) && <span className={styles.tooltipRow}><span>{tooltip.weapon.damage}</span><span>{tooltip.weapon.speed}</span></span>}
+    {tooltip.weapon?.dps && <span>{tooltip.weapon.dps}</span>}
+    {lines(tooltip.stats)}
+    {lines(tooltip.enchants, "effect")}
+    {tooltip.durability && <span>{tooltip.durability}</span>}
+    {item.requiredLevel ? <span>{t("requires", { level: item.requiredLevel })}</span> : null}
+    {lines(tooltip.effects, "effect")}
+    {tooltip.set && <span className={styles.tooltipSet}>
+      {tooltip.set.name && <span className={styles.tooltipSetName}>{tooltip.set.name}</span>}
+      {tooltip.set.items.length > 0 && <span className={styles.tooltipSetItems}>
+        {tooltip.set.items.map((piece, index) => <span key={index} data-tone={piece.equipped ? "equipped" : "missing"}>{piece.name}</span>)}
+      </span>}
+      {tooltip.set.bonuses.length > 0 && <span className={styles.tooltipSetBonuses}>
+        {tooltip.set.bonuses.map((bonus, index) => <span key={index} data-tone={bonus.active ? "effect" : "missing"}>{bonus.text}</span>)}
+      </span>}
+    </span>}
+    {tooltip.sellPrice ? <span className={styles.tooltipPrice}>{t("sellPrice")} <Coins copper={tooltip.sellPrice} /></span> : null}
+  </span>;
 }
 
 function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "left" | "right"; loading?: boolean }) {
   const t = useTranslations("forever.profile"), tooltip = useId();
+  // Clicking opens Wowhead in a new tab; the tooltip stays shut until the pointer or focus leaves, so it is not open on return.
+  const [dismissed, setDismissed] = useState(false);
   if (loading) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
     <span className={styles.slotIcon}><Skeleton className={styles.skeletonFill} /></span><span className={styles.slotText}><Skeleton width="9em" /></span>
   </span></li>;
   if (!item) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
     <span className={styles.slotIcon} aria-hidden="true" /><span className={styles.slotText}><small>{t("emptySlot")}</small></span>
   </span></li>;
-  const slotName = SLOT_NAMES[item.inventoryType ?? ""];
-  // As in game: binding and uniqueness first, then the slot, then stats and effects.
-  const lead = item.lines.findIndex(line => lineTone(line) !== "plain");
-  const [head, body] = lead < 0 ? [item.lines, []] : [item.lines.slice(0, lead), item.lines.slice(lead)];
-  const line = (text: string, index: number) => <span key={index} data-tone={lineTone(text)}>{text}</span>;
-  // The item opens on Wowhead; our tooltip still shows on hover and keyboard focus.
-  return <li className={styles.slot} data-align={align} style={{ "--quality": qualityColor(item.quality) } as CSSProperties}>
-    <a className={styles.slotLink} href={foreverWowheadItemUrl(item.id)} target="_blank" rel="noreferrer" aria-describedby={tooltip}>
+  return <li className={styles.slot} data-align={align} data-dismissed={dismissed || undefined} style={{ "--quality": qualityColor(item.quality) } as CSSProperties}
+    onPointerLeave={() => setDismissed(false)}
+    // Focus moving to another element reopens it; the window losing focus to the new tab does not (no related target).
+    onBlur={event => { if (event.relatedTarget) setDismissed(false); }}>
+    <a className={styles.slotLink} href={foreverWowheadItemUrl(item.id)} target="_blank" rel="noreferrer" aria-describedby={tooltip} onClick={() => setDismissed(true)}>
       <span className={styles.slotIcon}>{item.icon && <Image src={item.icon} alt="" width={52} height={52} unoptimized />}</span>
       <span className={styles.slotText}>
         <strong>{item.name}</strong>
         <small>{[item.itemLevel != null ? t("itemLevelShort", { level: item.itemLevel }) : null, item.subclass].filter(Boolean).join(" · ")}</small>
       </span>
     </a>
-    <span role="tooltip" id={tooltip} className={styles.tooltip}>
-      <strong>{item.name}</strong>
-      {item.itemLevel != null && <span className={styles.tooltipLevel}>{t("tooltipItemLevel", { level: item.itemLevel })}</span>}
-      {head.map(line)}
-      {(slotName || item.subclass) && <span className={styles.tooltipSlot}><span>{slotName}</span><span>{item.subclass !== "Miscellaneous" ? item.subclass : null}</span></span>}
-      {body.map(line)}
-      {item.set && <span className={styles.tooltipSet}>{item.set}</span>}
-      {item.requiredLevel ? <span>{t("requires", { level: item.requiredLevel })}</span> : null}
-    </span>
+    <ItemTooltip item={item} id={tooltip} />
   </li>;
 }
 

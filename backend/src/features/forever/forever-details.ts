@@ -18,9 +18,19 @@ const API_SLOTS: Record<string, GearSlot> = {
 
 // Icons are not part of the profile API; they are resolved once per ID into `forever_media` and
 // joined when a page is read. Profiles saved before the move to the API carry their icons inline.
+// Each part of the tooltip is kept apart so pages can lay it out as the game does (see gearTooltip).
+export interface ForeverSetBonus { count: number; text: string; active: boolean }
 export interface ForeverGearItem {
   slot: GearSlot; id: number; name: string; quality: string; icon?: string | null;
-  inventoryType: string | null; subclass: string | null; set: string | null; requiredLevel: number | null; lines: string[];
+  inventoryType: string | null; subclass: string | null; set: string | null; requiredLevel: number | null;
+  binding?: string | null; unique?: string | null; armor?: string | null;
+  weapon?: { damage: string | null; speed: string | null; dps: string | null } | null;
+  /** Blizzard's stat type (INTELLECT, SPELL_DAMAGE_DONE, …) with its display text. */
+  stats?: { type: string; text: string }[];
+  enchants?: string[]; spells?: string[]; durability?: string | null; sellPrice?: number | null;
+  setItems?: { name: string; equipped: boolean }[]; setBonuses?: ForeverSetBonus[];
+  /** The flattened tooltip text of items stored before the parts above were kept; newer reads leave it out. */
+  lines?: string[];
 }
 export interface ForeverTalent { id: number; spellId?: number; name: string; rank: number; icon?: string | null }
 export interface ForeverSpec { id?: number; name: string; points: number; icon?: string | null; talents: ForeverTalent[] }
@@ -41,36 +51,105 @@ function checkCharacter(document: Json | null, slug: string) {
   if (typeof character?.slug !== "string" || character.slug.normalize("NFC") !== slug) throw new ArmoryError("invalid_data");
 }
 
+/** Each entry's value as read by `read`, skipping entries without one; at most `max`. */
+function listOf<T>(values: unknown, read: (entry: Json) => T | null, max = 24): T[] {
+  return array(values).flatMap(value => { const entry = object(value), result = entry && read(entry); return result ? [result] : []; }).slice(0, max);
+}
+
 function gearItem(value: unknown): ForeverGearItem | null {
   const item = object(value);
   const slot = API_SLOTS[text(object(item?.slot)?.type, 40) ?? ""];
   const id = integer(object(item?.item)?.id), name = text(item?.name);
   if (!item || !slot || !id || !name) return null;
-  const lines: string[] = [];
-  const add = (line: unknown) => { const value = text(line, 300); if (value && lines.length < 24) lines.push(value); };
-  add(object(item.binding)?.name);
-  add(item.unique_equipped);
-  const armor = integer(object(item.armor)?.value);
-  if (armor) lines.push(`${armor} Armor`);
-  const weapon = object(item.weapon);
-  if (weapon) {
-    add(object(weapon.damage)?.display_string);
-    add(object(weapon.attack_speed)?.display_string);
-    add(object(weapon.dps)?.display_string);
-  }
-  for (const stat of array(item.stats)) add(object(object(stat)?.display)?.display_string);
-  for (const enchantment of array(item.enchantments)) add(object(enchantment)?.display_string);
-  for (const spell of array(item.spells)) add(object(spell)?.description);
-  const set = object(item.set);
-  for (const effect of array(set?.effects)) {
-    const count = integer(object(effect)?.required_count), line = text(object(effect)?.display_string, 290);
-    if (count && line) add(`(${count}) ${line}`);
-  }
+  const armor = object(item.armor), weapon = object(item.weapon), set = object(item.set);
+  const armorValue = integer(armor?.value);
   return {
     slot, id, name, quality: text(object(item.quality)?.type, 40) ?? "COMMON",
     inventoryType: text(object(item.inventory_type)?.type, 40), subclass: text(object(item.item_subclass)?.name, 60),
     set: text(set?.display_string) ?? text(object(set?.item_set)?.name), requiredLevel: integer(object(object(item.requirements)?.level)?.value),
-    lines,
+    binding: text(object(item.binding)?.name), unique: text(item.unique_equipped),
+    armor: text(object(armor?.display)?.display_string) ?? (armorValue ? `${armorValue} Armor` : null),
+    weapon: weapon ? { damage: text(object(weapon.damage)?.display_string), speed: text(object(weapon.attack_speed)?.display_string),
+      dps: text(object(weapon.dps)?.display_string) } : null,
+    stats: listOf(item.stats, stat => {
+      const type = text(object(stat.type)?.type, 60), line = text(object(stat.display)?.display_string, 300);
+      return type && line ? { type, text: line } : null;
+    }),
+    enchants: listOf(item.enchantments, enchantment => text(enchantment.display_string, 300)),
+    spells: listOf(item.spells, spell => text(spell.description, 300)),
+    durability: text(object(item.durability)?.display_string), sellPrice: integer(object(item.sell_price)?.value),
+    setItems: listOf(set?.items, entry => { const piece = text(object(entry.item)?.name); return piece ? { name: piece, equipped: entry.is_equipped === true } : null; }, 12),
+    // Inactive bonuses read "(3) Set: …" and active ones "Set: …"; the count is kept apart.
+    setBonuses: listOf(set?.effects, effect => {
+      const count = integer(effect.required_count), line = text(effect.display_string, 300);
+      return count && line ? { count, text: line.replace(/^\(\d+\)\s*/, ""), active: effect.is_active === true } : null;
+    }, 12),
+  };
+}
+
+export interface ForeverItemTooltip {
+  /** Binding and uniqueness. */
+  head: string[]; armor: string | null; weapon: { damage: string | null; speed: string | null; dps: string | null } | null;
+  stats: string[]; enchants: string[]; durability: string | null;
+  /** Green lines: "Equip:", "Chance on hit:" and "Use:" effects, in that order. */
+  effects: string[];
+  set: { name: string; items: { name: string; equipped: boolean }[]; bonuses: { text: string; active: boolean }[] } | null;
+  /** In copper. */
+  sellPrice: number | null;
+}
+
+// Base stats, in the order the game lists them; resistances follow.
+const BASE_STATS = ["STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT"];
+const statRank = (type: string) => { const index = BASE_STATS.indexOf(type); return index >= 0 ? index : type.endsWith("_RESISTANCE") ? BASE_STATS.length : -1; };
+const EFFECT_KINDS = ["Equip", "Chance on hit", "Use"];
+const effectKind = (line: string) => /^(Equip|Chance on hit|Use):/.exec(line)?.[1];
+const effectRank = (line: string) => { const index = EFFECT_KINDS.indexOf(effectKind(line) ?? ""); return index < 0 ? EFFECT_KINDS.length : index; };
+
+/** Blizzard's effects plus Wowhead's of each kind Blizzard left out (Blizzard omits most "Equip:" effects). */
+function effectLines(own: readonly string[], wowhead: readonly string[] | null | undefined): string[] {
+  const kinds = new Set(own.map(effectKind));
+  return [...own, ...(wowhead ?? []).filter(line => !kinds.has(effectKind(line)))].sort((a, b) => effectRank(a) - effectRank(b));
+}
+
+function setBlock(name: string | null, items: { name: string; equipped: boolean }[], bonuses: ForeverSetBonus[]): ForeverItemTooltip["set"] {
+  if (!name && !bonuses.length) return null;
+  // "Battlegear of Valor (2/8)": a bonus is active once that many pieces are worn.
+  const worn = Number(/\((\d+)\/\d+\)\s*$/.exec(name ?? "")?.[1] ?? 0);
+  return { name: name ?? "", items, bonuses: bonuses.map(bonus => ({ text: `(${bonus.count}) ${bonus.text}`, active: bonus.active || bonus.count <= worn })) };
+}
+
+/** Items stored as flattened text: the parts are recovered from each line's wording. */
+function legacyTooltip(item: ForeverGearItem, wowhead: readonly string[] | null | undefined): ForeverItemTooltip {
+  const tooltip: ForeverItemTooltip = { head: [], armor: null, weapon: null, stats: [], enchants: [], durability: null, effects: [], set: null, sellPrice: null };
+  const weapon = { damage: null as string | null, speed: null as string | null, dps: null as string | null };
+  const effects: string[] = [], bonuses: ForeverSetBonus[] = [];
+  for (const line of item.lines ?? []) {
+    const bonus = /^\((\d+)\)\s*(?:\(\d+\)\s*)?(.+)$/.exec(line);
+    if (/^(Binds|Unique|Soulbound|Quest Item)/.test(line)) tooltip.head.push(line);
+    else if (/^\d+ Armor$/.test(line)) tooltip.armor = line;
+    else if (/^\d+ - \d+ .*Damage$/.test(line)) weapon.damage = line;
+    else if (/^Speed \d/.test(line)) weapon.speed = line;
+    else if (/damage per second\)$/.test(line)) weapon.dps = line;
+    else if (/^Enchanted:/.test(line)) tooltip.enchants.push(line);
+    else if (effectKind(line)) effects.push(line);
+    else if (bonus) bonuses.push({ count: Number(bonus[1]), text: bonus[2], active: false });
+    else tooltip.stats.push(line);
+  }
+  if (weapon.damage || weapon.speed || weapon.dps) tooltip.weapon = weapon;
+  return { ...tooltip, effects: effectLines(effects, wowhead), set: setBlock(item.set, [], bonuses) };
+}
+
+/** The tooltip in the game's order, with Wowhead's effect lines (see forever-wowhead.ts) where Blizzard has none. */
+export function gearTooltip(item: ForeverGearItem, wowhead?: readonly string[] | null): ForeverItemTooltip {
+  if (!item.stats) return legacyTooltip(item, wowhead);
+  const effects = effectLines(item.spells ?? [], wowhead);
+  // Blizzard lists bonuses such as spell power and hit as green stats; an "Equip:" line describes the same bonus as the game does.
+  const bonusStats = effects.some(line => effectKind(line) === "Equip") ? [] : item.stats.filter(stat => statRank(stat.type) < 0).map(stat => stat.text);
+  return {
+    head: [item.binding, item.unique].filter((line): line is string => !!line), armor: item.armor ?? null, weapon: item.weapon ?? null,
+    stats: item.stats.filter(stat => statRank(stat.type) >= 0).sort((a, b) => statRank(a.type) - statRank(b.type)).map(stat => stat.text),
+    enchants: item.enchants ?? [], durability: item.durability ?? null, effects: [...bonusStats, ...effects],
+    set: setBlock(item.set, item.setItems ?? [], item.setBonuses ?? []), sellPrice: item.sellPrice ?? null,
   };
 }
 

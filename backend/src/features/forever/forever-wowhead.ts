@@ -52,16 +52,6 @@ export async function fetchWowheadEffects(id: number, expectedName?: string | nu
   catch (error) { throw error instanceof ArmoryError ? error : new ArmoryError("unavailable"); }
 }
 
-const kind = (line: string) => EFFECT.exec(line)?.[1];
-/** Adds Wowhead's effect lines of each kind Blizzard's lines lack, before Blizzard's own effects and set bonuses, as in game. */
-export function withWowheadEffects(lines: string[], effects: readonly string[] | null | undefined): string[] {
-  const kinds = new Set(lines.map(kind));
-  const missing = (effects ?? []).filter(line => !kinds.has(kind(line)));
-  if (!missing.length) return lines;
-  const at = lines.findIndex(line => kind(line) || /^\(\d+\) /.test(line));
-  return at < 0 ? [...lines, ...missing] : [...lines.slice(0, at), ...missing, ...lines.slice(at)];
-}
-
 /** Effect lines by item ID; items not yet read from Wowhead are absent. */
 export async function itemEffects(ids: readonly number[]): Promise<Map<number, string[]>> {
   if (!ids.length) return new Map();

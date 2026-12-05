@@ -15,3 +15,11 @@ converting, or removing models. All served GLBs must use embedded KTX2 ETC1S;
 close-up box artwork intentionally uses UASTC. Preserve original exports and
 metadata, update cache versions, and run `node --test test/figurine-ktx.test.mjs`.
 Keep retired models outside `public/`; the check also detects unregistered assets.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

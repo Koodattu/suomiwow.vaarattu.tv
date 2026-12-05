@@ -16,9 +16,17 @@ export interface ForeverCharacter {
   /** Other characters on the same account, matched by shared account-wide achievement times. */
   alts?: Pick<ForeverCharacter, "_id" | "region" | "slug" | "name" | "level" | "className" | "race" | "faction" | "guild" | "avatarUrl">[];
 }
+/** Tooltip parts in the game's order; text is the game's English. */
+export interface ForeverItemTooltip {
+  head: string[]; armor: string | null; weapon: { damage: string | null; speed: string | null; dps: string | null } | null;
+  stats: string[]; enchants: string[]; durability: string | null; effects: string[];
+  set: { name: string; items: { name: string; equipped: boolean }[]; bonuses: { text: string; active: boolean }[] } | null;
+  /** In copper. */
+  sellPrice: number | null;
+}
 export interface ForeverGearItem {
-  slot: string; id: number; name: string; quality: string; icon: string | null; inventoryType: string | null;
-  subclass: string | null; set: string | null; requiredLevel: number | null; lines: string[]; itemLevel: number | null;
+  slot: string; id: number; name: string; quality: string; icon: string | null; itemLevel: number | null;
+  inventoryType: string | null; subclass: string | null; requiredLevel: number | null; tooltip: ForeverItemTooltip;
 }
 export type ForeverRecordKey = "questsCompleted" | "dungeonsEntered" | "raidsEntered" | "totalKills" | "totalDeaths" | "battlegroundsWon"
   | "duelsWon" | "epicsEquipped" | "epicsAcquired" | "mounts" | "exalted" | "flightPaths" | "fishCaught";

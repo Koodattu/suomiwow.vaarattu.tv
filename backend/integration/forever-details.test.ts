@@ -185,7 +185,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   const detail = await characterDetail("varuste-sankari");
   assert.deepEqual(detail.profile?.gear.map(item => [item.name, item.itemLevel]), [["Known Hood", 66], ["Hidden Robe", null], ["Known Staff", 63]], "in paperdoll order");
   assert.equal(detail.profile?.itemLevel?.unknown, 1);
-  assert.deepEqual(detail.profile?.gear.map(item => item.lines), [[], [], [staffEquip]], "Blizzard's lines gain the effects it left out");
+  assert.deepEqual(detail.profile?.gear.map(item => item.tooltip.effects), [[], [], [staffEquip]], "tooltips gain the effects Blizzard left out");
   assert.equal(detail.profile?.achievementCount, 2);
   assert.equal(detail.profile?.gear[0].icon, "https://render.worldofwarcraft.com/forever-eu/icons/56/item-100.jpg");
   assert.equal(detail.profile?.specs[0].talents[0].icon, "https://render.worldofwarcraft.com/forever-eu/icons/56/spell-12846.jpg");

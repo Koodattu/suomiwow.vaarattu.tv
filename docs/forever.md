@@ -135,16 +135,20 @@ other visible characters of the group (`alts`), grown through matches of matches
 members disagree or the group passes 50. On first start the worker seeds the collection from stored details.
 Verified against production data on 1 December 2026: pairs sharing four or more never disagreed.
 
-Each item carries its name, quality, stats, enchants, set bonuses, effects and required level, which
-is enough for tooltips. Blizzard leaves out most "Equip:" effects, though: 123 of 162 worn items sampled on
+Each item keeps the parts of its tooltip apart (binding, armor, weapon damage, typed stats, enchants,
+durability, effects, set pieces worn, set bonuses with their counts, sell price and required level), so
+pages lay tooltips out in the game's order, as Wowhead does (`gearTooltip`). Profiles stored before that
+keep flattened lines, which are sorted into the same parts by their wording. Blizzard leaves out most "Equip:" effects, though: 123 of 162 worn items sampled on
 5 December 2026 lacked at least one effect Wowhead shows. So each item ID is also queued in `forever_items`
 (`effectsNextCheckAt`) for Wowhead's Forever tooltip (`nether.wowhead.com/forever/tooltip/item/<id>`, the
 unofficial endpoint its tooltip script reads). The Wowhead worker (`forever-wowhead.ts`, lease `wowhead`)
 reads one item every two seconds and keeps only the "Equip:", "Use:" and "Chance on hit:" lines, once per item.
 A tooltip naming a different item, or a 404, is retried weekly. Other failures pause the worker for ten minutes.
-Profiles add Wowhead's lines of each effect kind Blizzard's lines lack, before Blizzard's own effects and the
-set bonuses, so the character's own enchants still come from Blizzard. Should Wowhead change or block the
-endpoint, tooltips fall back to Blizzard's lines. Talents come from the active talent group; pages show points per tree. Sections are
+Tooltips add Wowhead's lines of each effect kind Blizzard's lack, so the character's own enchants still
+come from Blizzard. Blizzard lists bonuses such as spell power or hit as stats; they show as green effect
+lines only while no "Equip:" line describes them. Should Wowhead change or block the endpoint, tooltips fall
+back to Blizzard's data. Clicking an item opens Wowhead in a new tab and closes our tooltip until the pointer
+or focus leaves the slot. Talents come from the active talent group; pages show points per tree. Sections are
 stored in `forever_character_details`, beside the character, so leaderboard scans stay small. The render and
 portrait URLs derive from Blizzard's character ID (`render.worldofwarcraft.com/forever-eu/character/<id % 256>/<id>-…`).
 
