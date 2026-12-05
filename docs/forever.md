@@ -136,7 +136,8 @@ members disagree or the group passes 50. On first start the worker seeds the col
 Verified against production data on 1 December 2026: pairs sharing four or more never disagreed.
 
 Each item keeps the parts of its tooltip apart (binding, armor, weapon damage, typed stats, enchants,
-durability, effects, set pieces worn, set bonuses with their counts, sell price and required level), so
+durability, class and other requirements, effects, flavour text, set pieces worn, set bonuses with their
+counts, sell price and required level), so
 pages lay tooltips out in the game's order, as Wowhead does (`gearTooltip`). Profiles stored before that
 keep flattened lines, which are sorted into the same parts by their wording. Blizzard leaves out most "Equip:" effects, though: 123 of 162 worn items sampled on
 5 December 2026 lacked at least one effect Wowhead shows. So each item ID is also queued in `forever_items`
@@ -145,9 +146,12 @@ unofficial endpoint its tooltip script reads). The Wowhead worker (`forever-wowh
 reads one item every two seconds and keeps only the "Equip:", "Use:" and "Chance on hit:" lines and the item level
 (`wowheadLevel`), once per item. Items read before the level was kept, and without a Blizzard level, are read once more.
 A tooltip naming a different item, or a 404, is retried weekly. Other failures pause the worker for ten minutes.
-Tooltips add Wowhead's lines of each effect kind Blizzard's lack, so the character's own enchants still
-come from Blizzard. Blizzard lists bonuses such as spell power or hit as stats; they show as green effect
-lines only while no "Equip:" line describes them. Should Wowhead change or block the endpoint, tooltips fall
+Tooltips add each Wowhead effect line Blizzard's lack (without Wowhead's "Proc chance" notes), so the
+character's own enchants, durability and set count still come from Blizzard. Blizzard lists bonuses such as
+spell power, hit or attack power as stats; once Wowhead's "Equip:" lines are read they replace them, and
+until then those stats show as green lines. Bonus armor and mana or health regeneration stay as stats, as
+Wowhead shows them. A comparison of 85 worn items on 5 December 2026 found nothing else Wowhead has that
+Blizzard lacks, apart from item levels (below). Should Wowhead change or block the endpoint, tooltips fall
 back to Blizzard's data. Clicking an item opens Wowhead in a new tab and keeps our tooltip shut until the pointer
 comes back to the slot or focus moves to another element. Paperdoll columns form no stacking layers of their own,
 so an open tooltip is never covered by another slot. Talents come from the active talent group; pages show points per tree. Sections are

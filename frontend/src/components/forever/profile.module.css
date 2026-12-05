@@ -99,7 +99,7 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .tooltip [data-tone="missing"] { color: #9d9d9d; }
 .tooltip [data-tone="equipped"] { color: #ffff98; }
 .tooltipSet { display: grid; gap: 1em; margin-top: 1em; }
-.tooltipSetName { color: #ffd100; }
+.tooltipSetName, .tooltipFlavor { color: #ffd100; }
 .tooltipSetItems { display: grid; margin-top: -1em; padding-left: 10px; }
 .tooltipSetBonuses { display: grid; }
 .tooltipPrice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }

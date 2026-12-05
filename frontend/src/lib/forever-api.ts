@@ -19,7 +19,9 @@ export interface ForeverCharacter {
 /** Tooltip parts in the game's order; text is the game's English. */
 export interface ForeverItemTooltip {
   head: string[]; armor: string | null; weapon: { damage: string | null; speed: string | null; dps: string | null } | null;
-  stats: string[]; enchants: string[]; durability: string | null; effects: string[];
+  stats: string[]; enchants: string[]; durability: string | null;
+  /** Shown before the level requirement, such as "Classes: Priest". */
+  requirements: string[]; effects: string[]; description: string | null;
   set: { name: string; items: { name: string; equipped: boolean }[]; bonuses: { text: string; active: boolean }[] } | null;
   /** In copper. */
   sellPrice: number | null;

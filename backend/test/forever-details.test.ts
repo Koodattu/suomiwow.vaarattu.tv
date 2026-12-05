@@ -15,13 +15,16 @@ const equipment = { character, equipped_items: [
   item("HANDS", 16737, "Gauntlets of Valor", {
     binding: { type: "ON_EQUIP", name: "Binds when equipped" }, armor: { value: 386, display: { display_string: "386 Armor" } },
     stats: [{ type: { type: "STAMINA" }, display: { display_string: "+10 Stamina" } }, { type: { type: "STRENGTH" }, display: { display_string: "+17 Strength" } },
-      { type: { type: "HIT_RATING" }, display: { display_string: "Improves your chance to hit by 1%." }, is_equip_bonus: true }],
+      { type: { type: "HIT_RATING" }, display: { display_string: "Improves your chance to hit by 1%." }, is_equip_bonus: true },
+      { type: { type: "MANA_REGENERATION" }, display: { display_string: "+2 Mana Regeneration per 5 sec" }, is_equip_bonus: true }],
     enchantments: [{ display_string: "Enchanted: +7 Strength", enchantment_id: 927 }],
     set: { item_set: { name: "Battlegear of Valor", id: 210 }, display_string: "Battlegear of Valor (2/8)",
       items: [{ item: { name: "Gauntlets of Valor", id: 16737 }, is_equipped: true }, { item: { name: "Helm of Valor", id: 16731 } }],
       effects: [{ display_string: "Set: +200 Armor.", required_count: 2, is_active: true }, { display_string: "(4) Set: +40 Attack Power.", required_count: 4 }] },
     durability: { value: 40, display_string: "Durability 40 / 40" }, sell_price: { value: 10402 },
-    requirements: { level: { value: 54, display_string: "Requires Level 54" } },
+    requirements: { level: { value: 54, display_string: "Requires Level 54" },
+      playable_classes: { links: [{ name: "Warrior", id: 1 }], display_string: "Classes: Warrior" } },
+    description: "Forged for the valiant.",
   }),
   item("MAIN_HAND", 281587, "Greatflank Flayer", { inventory_type: { type: "TWOHWEAPON" },
     weapon: { damage: { display_string: "63 - 118 Damage" }, attack_speed: { display_string: "Speed 2.30" } } }),
@@ -35,8 +38,10 @@ test("equipment keeps each part of the tooltip apart; icons are left to the medi
   assert.deepEqual(gear.map(entry => entry.slot), ["hand", "rightFinger", "weapon"], "in paperdoll order, unknown slots skipped");
   assert.deepEqual(gear[0], { slot: "hand", id: 16737, name: "Gauntlets of Valor", quality: "RARE", inventoryType: "HAND", subclass: "Plate",
     set: "Battlegear of Valor (2/8)", requiredLevel: 54, binding: "Binds when equipped", unique: null, armor: "386 Armor", weapon: null,
-    stats: [{ type: "STAMINA", text: "+10 Stamina" }, { type: "STRENGTH", text: "+17 Strength" }, { type: "HIT_RATING", text: "Improves your chance to hit by 1%." }],
+    stats: [{ type: "STAMINA", text: "+10 Stamina" }, { type: "STRENGTH", text: "+17 Strength" }, { type: "HIT_RATING", text: "Improves your chance to hit by 1%." },
+      { type: "MANA_REGENERATION", text: "+2 Mana Regeneration per 5 sec" }],
     enchants: ["Enchanted: +7 Strength"], spells: [], durability: "Durability 40 / 40", sellPrice: 10402,
+    requirements: ["Classes: Warrior"], description: "Forged for the valiant.",
     setItems: [{ name: "Gauntlets of Valor", equipped: true }, { name: "Helm of Valor", equipped: false }],
     setBonuses: [{ count: 2, text: "Set: +200 Armor.", active: true }, { count: 4, text: "Set: +40 Attack Power.", active: false }] });
   assert.deepEqual(gear[2].weapon, { damage: "63 - 118 Damage", speed: "Speed 2.30", dps: null });
@@ -46,26 +51,30 @@ test("equipment keeps each part of the tooltip apart; icons are left to the medi
 test("tooltips follow the game's order and take Blizzard's missing effects from Wowhead", () => {
   const [gauntlets] = parseEquipment(equipment, slug);
   assert.deepEqual(gearTooltip(gauntlets), {
-    head: ["Binds when equipped"], armor: "386 Armor", weapon: null, stats: ["+17 Strength", "+10 Stamina"], enchants: ["Enchanted: +7 Strength"],
-    durability: "Durability 40 / 40", effects: ["Improves your chance to hit by 1%."],
+    head: ["Binds when equipped"], armor: "386 Armor", weapon: null, stats: ["+17 Strength", "+10 Stamina", "+2 Mana Regeneration per 5 sec"],
+    enchants: ["Enchanted: +7 Strength"], durability: "Durability 40 / 40", requirements: ["Classes: Warrior"],
+    effects: ["Improves your chance to hit by 1%."], description: "Forged for the valiant.",
     set: { name: "Battlegear of Valor (2/8)", items: [{ name: "Gauntlets of Valor", equipped: true }, { name: "Helm of Valor", equipped: false }],
       bonuses: [{ text: "(2) Set: +200 Armor.", active: true }, { text: "(4) Set: +40 Attack Power.", active: false }] },
     sellPrice: 10402,
-  }, "base stats ordered as in game; a bonus stat stands in for the missing Equip line");
+  }, "base stats ordered as in game; until Wowhead is read, a bonus stat stands in for the missing Equip line");
   const hit = "Equip: Improves your chance to hit by 1%.", use = "Use: Increases attack power by 100 for 20 sec.";
-  const merged = gearTooltip({ ...gauntlets, spells: [use] }, [use, hit, "Chance on hit: Wounds the target."]);
-  assert.deepEqual(merged.effects, [hit, "Chance on hit: Wounds the target.", use], "Wowhead's Equip line replaces the bonus stat; Blizzard's Use line is kept once");
+  const spirit = "Equip: Increases Spirit by 16 in Cavernous or Underground areas.";
+  const merged = gearTooltip({ ...gauntlets, spells: [spirit, use] }, [spirit, use, hit, "Chance on hit: Wounds the target. (Proc chance: 15%, 3s cooldown)"]);
+  assert.deepEqual(merged.effects, [spirit, hit, "Chance on hit: Wounds the target.", use],
+    "each line Blizzard lacks is added, even beside its own Equip line; lines it has are kept once; Wowhead's proc notes are dropped");
+  assert.deepEqual(merged.stats, ["+17 Strength", "+10 Stamina", "+2 Mana Regeneration per 5 sec"], "mana regeneration is no Equip line, so it stays");
 });
 
 test("tooltips of profiles stored as flattened lines keep their parts and the set count", () => {
   const legacy = { slot: "hand" as const, id: 1, name: "Old", quality: "RARE", inventoryType: "HAND", subclass: "Cloth", set: "Vestments (2/8)", requiredLevel: 50,
     lines: ["Binds when picked up", "40 Armor", "52 - 98 Damage", "Speed 2.90", "(25.9 damage per second)", "+12 Intellect", "+6 Stamina", "+28 Attack Power", "Enchanted: +5 Spirit",
       "Use: Heals you.", "(2) Set: +10 Armor.", "(4) (4) Set: +20 Armor."] };
-  const tooltip = gearTooltip(legacy, ["Equip: Increases healing done by up to 15.", "Use: Something else."]);
+  const tooltip = gearTooltip(legacy, ["Equip: Increases healing done by up to 15.", "Use: Heals you."]);
   assert.deepEqual(tooltip, {
     head: ["Binds when picked up"], armor: "40 Armor", weapon: { damage: "52 - 98 Damage", speed: "Speed 2.90", dps: "(25.9 damage per second)" },
-    stats: ["+6 Stamina", "+12 Intellect"], enchants: ["Enchanted: +5 Spirit"], durability: null,
-    effects: ["Equip: Increases healing done by up to 15.", "Use: Heals you."],
+    stats: ["+6 Stamina", "+12 Intellect"], enchants: ["Enchanted: +5 Spirit"], durability: null, requirements: [],
+    effects: ["Equip: Increases healing done by up to 15.", "Use: Heals you."], description: null,
     set: { name: "Vestments (2/8)", items: [], bonuses: [{ text: "(2) Set: +10 Armor.", active: true }, { text: "(4) Set: +20 Armor.", active: false }] },
     sellPrice: null,
   }, "base stats in the game's order; the attack power bonus is described by Wowhead's Equip line");

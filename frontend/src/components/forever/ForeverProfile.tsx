@@ -38,7 +38,7 @@ function ItemTooltip({ item, id }: { item: ForeverGearItem; id: string }) {
   const t = useTranslations("forever.profile");
   const { tooltip } = item, slotName = SLOT_NAMES[item.inventoryType ?? ""], subclass = item.subclass !== "Miscellaneous" ? item.subclass : null;
   const lines = (texts: string[], tone?: string) => texts.map((text, index) => <span key={index} data-tone={tone}>{text}</span>);
-  // The game's order: identity, binding, slot, base values, stats, enchantments, durability, requirement, effects, set, price.
+  // The game's order: identity, binding, slot, base values, stats, enchantments, durability, requirements, effects, flavour, set, price.
   return <span role="tooltip" id={id} className={styles.tooltip}>
     <strong>{item.name}</strong>
     {item.itemLevel != null && <span className={styles.tooltipLevel}>{t("tooltipItemLevel", { level: item.itemLevel })}</span>}
@@ -50,8 +50,10 @@ function ItemTooltip({ item, id }: { item: ForeverGearItem; id: string }) {
     {lines(tooltip.stats)}
     {lines(tooltip.enchants, "effect")}
     {tooltip.durability && <span>{tooltip.durability}</span>}
+    {lines(tooltip.requirements)}
     {item.requiredLevel ? <span>{t("requires", { level: item.requiredLevel })}</span> : null}
     {lines(tooltip.effects, "effect")}
+    {tooltip.description && <span className={styles.tooltipFlavor}>&ldquo;{tooltip.description}&rdquo;</span>}
     {tooltip.set && <span className={styles.tooltipSet}>
       {tooltip.set.name && <span className={styles.tooltipSetName}>{tooltip.set.name}</span>}
       {tooltip.set.items.length > 0 && <span className={styles.tooltipSetItems}>

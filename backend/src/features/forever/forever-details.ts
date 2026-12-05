@@ -28,6 +28,10 @@ export interface ForeverGearItem {
   /** Blizzard's stat type (INTELLECT, SPELL_DAMAGE_DONE, …) with its display text. */
   stats?: { type: string; text: string }[];
   enchants?: string[]; spells?: string[]; durability?: string | null; sellPrice?: number | null;
+  /** Requirements other than level, such as "Classes: Priest". */
+  requirements?: string[];
+  /** The gold flavour text. */
+  description?: string | null;
   setItems?: { name: string; equipped: boolean }[]; setBonuses?: ForeverSetBonus[];
   /** The flattened tooltip text of items stored before the parts above were kept; newer reads leave it out. */
   lines?: string[];
@@ -78,6 +82,11 @@ function gearItem(value: unknown): ForeverGearItem | null {
     enchants: listOf(item.enchantments, enchantment => text(enchantment.display_string, 300)),
     spells: listOf(item.spells, spell => text(spell.description, 300)),
     durability: text(object(item.durability)?.display_string), sellPrice: integer(object(item.sell_price)?.value),
+    requirements: Object.entries(object(item.requirements) ?? {}).flatMap(([kind, requirement]) => {
+      const line = kind === "level" ? null : text(object(requirement)?.display_string, 300);
+      return line ? [line] : [];
+    }).slice(0, 6),
+    description: text(item.description, 300),
     setItems: listOf(set?.items, entry => { const piece = text(object(entry.item)?.name); return piece ? { name: piece, equipped: entry.is_equipped === true } : null; }, 12),
     // Inactive bonuses read "(3) Set: …" and active ones "Set: …"; the count is kept apart.
     setBonuses: listOf(set?.effects, effect => {
@@ -91,24 +100,38 @@ export interface ForeverItemTooltip {
   /** Binding and uniqueness. */
   head: string[]; armor: string | null; weapon: { damage: string | null; speed: string | null; dps: string | null } | null;
   stats: string[]; enchants: string[]; durability: string | null;
+  /** Shown before the level requirement, such as "Classes: Priest". */
+  requirements: string[];
   /** Green lines: "Equip:", "Chance on hit:" and "Use:" effects, in that order. */
   effects: string[];
+  description: string | null;
   set: { name: string; items: { name: string; equipped: boolean }[]; bonuses: { text: string; active: boolean }[] } | null;
   /** In copper. */
   sellPrice: number | null;
 }
 
-// Base stats, in the order the game lists them; resistances follow.
+// Stats as the game lists them: base stats, resistances, then bonuses Wowhead also shows as plain lines.
+// Any other stat (spell power, ratings, attack power) is a bonus Wowhead describes as an "Equip:" line.
 const BASE_STATS = ["STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT"];
-const statRank = (type: string) => { const index = BASE_STATS.indexOf(type); return index >= 0 ? index : type.endsWith("_RESISTANCE") ? BASE_STATS.length : -1; };
+const PLAIN_BONUSES = ["EXTRA_ARMOR", "MANA_REGENERATION", "HEALTH_REGENERATION"];
+const statRank = (type: string) => {
+  const index = BASE_STATS.indexOf(type);
+  if (index >= 0) return index;
+  if (type.endsWith("_RESISTANCE")) return BASE_STATS.length;
+  return PLAIN_BONUSES.includes(type) ? BASE_STATS.length + 1 : -1;
+};
 const EFFECT_KINDS = ["Equip", "Chance on hit", "Use"];
 const effectKind = (line: string) => /^(Equip|Chance on hit|Use):/.exec(line)?.[1];
 const effectRank = (line: string) => { const index = EFFECT_KINDS.indexOf(effectKind(line) ?? ""); return index < 0 ? EFFECT_KINDS.length : index; };
 
-/** Blizzard's effects plus Wowhead's of each kind Blizzard left out (Blizzard omits most "Equip:" effects). */
+// Wowhead's own notes, which the game does not show.
+const withoutWowheadNotes = (line: string) => line.replace(/\s*\(Proc chance:[^)]*\)$/, "");
+const sameLine = (line: string) => line.toLowerCase().replace(/\s+/g, " ").trim();
+/** Blizzard's effects plus each of Wowhead's that Blizzard lacks (Blizzard omits most "Equip:" effects). */
 function effectLines(own: readonly string[], wowhead: readonly string[] | null | undefined): string[] {
-  const kinds = new Set(own.map(effectKind));
-  return [...own, ...(wowhead ?? []).filter(line => !kinds.has(effectKind(line)))].sort((a, b) => effectRank(a) - effectRank(b));
+  const known = new Set(own.map(sameLine));
+  const added = (wowhead ?? []).map(withoutWowheadNotes).filter(line => !known.has(sameLine(line)));
+  return [...own, ...added].sort((a, b) => effectRank(a) - effectRank(b));
 }
 
 function setBlock(name: string | null, items: { name: string; equipped: boolean }[], bonuses: ForeverSetBonus[]): ForeverItemTooltip["set"] {
@@ -118,6 +141,8 @@ function setBlock(name: string | null, items: { name: string; equipped: boolean 
   return { name: name ?? "", items, bonuses: bonuses.map(bonus => ({ text: `(${bonus.count}) ${bonus.text}`, active: bonus.active || bonus.count <= worn })) };
 }
 
+const legacyBonus = (line: string) => /Bonus Armor$/.test(line) ? "EXTRA_ARMOR" : /Mana Regeneration/.test(line) ? "MANA_REGENERATION"
+  : /Health Regeneration/.test(line) ? "HEALTH_REGENERATION" : "BONUS";
 /** Items stored as flattened text, with the parts recovered from each line's wording. */
 function fromLines(item: ForeverGearItem): ForeverGearItem {
   const parts = { binding: null as string | null, unique: null as string | null, armor: null as string | null,
@@ -135,7 +160,7 @@ function fromLines(item: ForeverGearItem): ForeverGearItem {
     else if (effectKind(line)) parts.spells.push(line);
     else if (bonus) parts.setBonuses.push({ count: Number(bonus[1]), text: bonus[2], active: false });
     // "+28 Attack Power" and the like are bonuses, as Blizzard's typed stats would say.
-    else parts.stats.push({ type: stat ? stat[1].toUpperCase().replace(" ", "_") : "BONUS", text: line });
+    else parts.stats.push({ type: stat ? stat[1].toUpperCase().replace(" ", "_") : legacyBonus(line), text: line });
   }
   const { weapon } = parts;
   return { ...item, ...parts, weapon: weapon.damage || weapon.speed || weapon.dps ? weapon : null };
@@ -146,12 +171,15 @@ export function gearTooltip(stored: ForeverGearItem, wowhead?: readonly string[]
   const item = stored.stats ? stored : fromLines(stored);
   const effects = effectLines(item.spells ?? [], wowhead);
   const stats = item.stats ?? [];
-  // Blizzard lists bonuses such as spell power and hit as green stats; an "Equip:" line describes the same bonus as the game does.
-  const bonusStats = effects.some(line => effectKind(line) === "Equip") ? [] : stats.filter(stat => statRank(stat.type) < 0).map(stat => stat.text);
+  // Blizzard lists bonuses such as spell power and hit as stats. Once Wowhead's "Equip:" lines are known they describe
+  // the same bonuses as the game does; until then Blizzard's stand in, as green lines.
+  const described = wowhead?.some(line => effectKind(line) === "Equip");
+  const bonusStats = described ? [] : stats.filter(stat => statRank(stat.type) < 0).map(stat => stat.text);
   return {
     head: [item.binding, item.unique].filter((line): line is string => !!line), armor: item.armor ?? null, weapon: item.weapon ?? null,
     stats: stats.filter(stat => statRank(stat.type) >= 0).sort((a, b) => statRank(a.type) - statRank(b.type)).map(stat => stat.text),
-    enchants: item.enchants ?? [], durability: item.durability ?? null, effects: [...bonusStats, ...effects],
+    enchants: item.enchants ?? [], durability: item.durability ?? null, requirements: item.requirements ?? [],
+    effects: [...bonusStats, ...effects], description: item.description ?? null,
     set: setBlock(item.set, item.setItems ?? [], item.setBonuses ?? []), sellPrice: item.sellPrice ?? null,
   };
 }
