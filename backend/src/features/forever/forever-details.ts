@@ -118,36 +118,39 @@ function setBlock(name: string | null, items: { name: string; equipped: boolean 
   return { name: name ?? "", items, bonuses: bonuses.map(bonus => ({ text: `(${bonus.count}) ${bonus.text}`, active: bonus.active || bonus.count <= worn })) };
 }
 
-/** Items stored as flattened text: the parts are recovered from each line's wording. */
-function legacyTooltip(item: ForeverGearItem, wowhead: readonly string[] | null | undefined): ForeverItemTooltip {
-  const tooltip: ForeverItemTooltip = { head: [], armor: null, weapon: null, stats: [], enchants: [], durability: null, effects: [], set: null, sellPrice: null };
-  const weapon = { damage: null as string | null, speed: null as string | null, dps: null as string | null };
-  const effects: string[] = [], bonuses: ForeverSetBonus[] = [];
+/** Items stored as flattened text, with the parts recovered from each line's wording. */
+function fromLines(item: ForeverGearItem): ForeverGearItem {
+  const parts = { binding: null as string | null, unique: null as string | null, armor: null as string | null,
+    weapon: { damage: null as string | null, speed: null as string | null, dps: null as string | null },
+    stats: [] as { type: string; text: string }[], enchants: [] as string[], spells: [] as string[], setBonuses: [] as ForeverSetBonus[] };
   for (const line of item.lines ?? []) {
-    const bonus = /^\((\d+)\)\s*(?:\(\d+\)\s*)?(.+)$/.exec(line);
-    if (/^(Binds|Unique|Soulbound|Quest Item)/.test(line)) tooltip.head.push(line);
-    else if (/^\d+ Armor$/.test(line)) tooltip.armor = line;
-    else if (/^\d+ - \d+ .*Damage$/.test(line)) weapon.damage = line;
-    else if (/^Speed \d/.test(line)) weapon.speed = line;
-    else if (/damage per second\)$/.test(line)) weapon.dps = line;
-    else if (/^Enchanted:/.test(line)) tooltip.enchants.push(line);
-    else if (effectKind(line)) effects.push(line);
-    else if (bonus) bonuses.push({ count: Number(bonus[1]), text: bonus[2], active: false });
-    else tooltip.stats.push(line);
+    const bonus = /^\((\d+)\)\s*(?:\(\d+\)\s*)?(.+)$/.exec(line), stat = /^\+\d+ (Strength|Agility|Stamina|Intellect|Spirit|\w+ Resistance)$/.exec(line);
+    if (/^(Binds|Soulbound)/.test(line)) parts.binding = line;
+    else if (/^(Unique|Quest Item)/.test(line)) parts.unique = line;
+    else if (/^\d+ Armor$/.test(line)) parts.armor = line;
+    else if (/^\d+ - \d+ .*Damage$/.test(line)) parts.weapon.damage = line;
+    else if (/^Speed \d/.test(line)) parts.weapon.speed = line;
+    else if (/damage per second\)$/.test(line)) parts.weapon.dps = line;
+    else if (/^Enchanted:/.test(line)) parts.enchants.push(line);
+    else if (effectKind(line)) parts.spells.push(line);
+    else if (bonus) parts.setBonuses.push({ count: Number(bonus[1]), text: bonus[2], active: false });
+    // "+28 Attack Power" and the like are bonuses, as Blizzard's typed stats would say.
+    else parts.stats.push({ type: stat ? stat[1].toUpperCase().replace(" ", "_") : "BONUS", text: line });
   }
-  if (weapon.damage || weapon.speed || weapon.dps) tooltip.weapon = weapon;
-  return { ...tooltip, effects: effectLines(effects, wowhead), set: setBlock(item.set, [], bonuses) };
+  const { weapon } = parts;
+  return { ...item, ...parts, weapon: weapon.damage || weapon.speed || weapon.dps ? weapon : null };
 }
 
 /** The tooltip in the game's order, with Wowhead's effect lines (see forever-wowhead.ts) where Blizzard has none. */
-export function gearTooltip(item: ForeverGearItem, wowhead?: readonly string[] | null): ForeverItemTooltip {
-  if (!item.stats) return legacyTooltip(item, wowhead);
+export function gearTooltip(stored: ForeverGearItem, wowhead?: readonly string[] | null): ForeverItemTooltip {
+  const item = stored.stats ? stored : fromLines(stored);
   const effects = effectLines(item.spells ?? [], wowhead);
+  const stats = item.stats ?? [];
   // Blizzard lists bonuses such as spell power and hit as green stats; an "Equip:" line describes the same bonus as the game does.
-  const bonusStats = effects.some(line => effectKind(line) === "Equip") ? [] : item.stats.filter(stat => statRank(stat.type) < 0).map(stat => stat.text);
+  const bonusStats = effects.some(line => effectKind(line) === "Equip") ? [] : stats.filter(stat => statRank(stat.type) < 0).map(stat => stat.text);
   return {
     head: [item.binding, item.unique].filter((line): line is string => !!line), armor: item.armor ?? null, weapon: item.weapon ?? null,
-    stats: item.stats.filter(stat => statRank(stat.type) >= 0).sort((a, b) => statRank(a.type) - statRank(b.type)).map(stat => stat.text),
+    stats: stats.filter(stat => statRank(stat.type) >= 0).sort((a, b) => statRank(a.type) - statRank(b.type)).map(stat => stat.text),
     enchants: item.enchants ?? [], durability: item.durability ?? null, effects: [...bonusStats, ...effects],
     set: setBlock(item.set, item.setItems ?? [], item.setBonuses ?? []), sellPrice: item.sellPrice ?? null,
   };

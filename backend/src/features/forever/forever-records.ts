@@ -30,8 +30,10 @@ export interface ForeverRecordRow {
 
 export async function itemLevels(ids: readonly number[]): Promise<Map<number, number>> {
   if (!ids.length) return new Map();
-  const rows = await ForeverItem.find({ _id: { $in: [...new Set(ids)] }, level: { $ne: null } }).select("level").lean();
-  return new Map(rows.map(row => [row._id as number, row.level as number]));
+  // Blizzard's catalog level first; Forever's own items, absent there, take Wowhead's.
+  const rows = await ForeverItem.find({ _id: { $in: [...new Set(ids)] }, $or: [{ level: { $ne: null } }, { wowheadLevel: { $ne: null } }] })
+    .select("level wowheadLevel").lean();
+  return new Map(rows.map(row => [row._id as number, (row.level ?? row.wowheadLevel) as number]));
 }
 
 /** Icon URLs by `forever_media` key; icons not yet resolved are absent. */

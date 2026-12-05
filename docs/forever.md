@@ -142,13 +142,15 @@ keep flattened lines, which are sorted into the same parts by their wording. Bli
 5 December 2026 lacked at least one effect Wowhead shows. So each item ID is also queued in `forever_items`
 (`effectsNextCheckAt`) for Wowhead's Forever tooltip (`nether.wowhead.com/forever/tooltip/item/<id>`, the
 unofficial endpoint its tooltip script reads). The Wowhead worker (`forever-wowhead.ts`, lease `wowhead`)
-reads one item every two seconds and keeps only the "Equip:", "Use:" and "Chance on hit:" lines, once per item.
+reads one item every two seconds and keeps only the "Equip:", "Use:" and "Chance on hit:" lines and the item level
+(`wowheadLevel`), once per item. Items read before the level was kept, and without a Blizzard level, are read once more.
 A tooltip naming a different item, or a 404, is retried weekly. Other failures pause the worker for ten minutes.
 Tooltips add Wowhead's lines of each effect kind Blizzard's lack, so the character's own enchants still
 come from Blizzard. Blizzard lists bonuses such as spell power or hit as stats; they show as green effect
 lines only while no "Equip:" line describes them. Should Wowhead change or block the endpoint, tooltips fall
-back to Blizzard's data. Clicking an item opens Wowhead in a new tab and closes our tooltip until the pointer
-or focus leaves the slot. Talents come from the active talent group; pages show points per tree. Sections are
+back to Blizzard's data. Clicking an item opens Wowhead in a new tab and keeps our tooltip shut until the pointer
+comes back to the slot or focus moves to another element. Paperdoll columns form no stacking layers of their own,
+so an open tooltip is never covered by another slot. Talents come from the active talent group; pages show points per tree. Sections are
 stored in `forever_character_details`, beside the character, so leaderboard scans stay small. The render and
 portrait URLs derive from Blizzard's character ID (`render.worldofwarcraft.com/forever-eu/character/<id % 256>/<id>-…`).
 
@@ -193,7 +195,7 @@ bosses killed, then by full clear, then by when they reached that count.
 `forever_items` and looked up once in `static-forever-eu`, then `static-classic1x-eu`. A fallback result is
 accepted only when its name matches the item Forever shows. Resolved levels are permanent. Missing items are
 retried weekly. Blizzard withholds many new Forever items from its catalogs, though it still serves their
-icons. The average uses the 17 equipment slots: empty slots count as zero and a two-hander counts twice.
+icons; those take the item level from Wowhead's tooltip (see above) where it has one. The average uses the 17 equipment slots: empty slots count as zero and a two-hander counts twice.
 Unknown items are left out of the average. Level 60 characters with at most two unknown items are ranked,
 and each row shows its unknown count.
 
@@ -449,7 +451,7 @@ only linked to.
 | Character level, class, race, faction, ruleset, guild, character ID; save time as `Last-Modified` | `/profile/wow/character/<slug>` |
 | Gear, talents, professions, PvP, achievements, statistics (level 60) | the six character sections above |
 | Class and race names | `playable-class/index`, `playable-race/index` (`static-forever-eu`, read daily) |
-| Item levels | `/data/wow/item/<id>` (`static-forever-eu`, then `static-classic1x-eu`) |
+| Item levels | `/data/wow/item/<id>` (`static-forever-eu`, then `static-classic1x-eu`); Wowhead's tooltip where both lack the item |
 | Icons | `/data/wow/media/<kind>/<id>` (`static-forever-eu`) |
 | Item effects Blizzard leaves out | Wowhead: `nether.wowhead.com/forever/tooltip/item/<id>` (not Blizzard) |
 

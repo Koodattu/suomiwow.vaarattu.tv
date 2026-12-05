@@ -67,7 +67,8 @@ function ItemTooltip({ item, id }: { item: ForeverGearItem; id: string }) {
 
 function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "left" | "right"; loading?: boolean }) {
   const t = useTranslations("forever.profile"), tooltip = useId();
-  // Clicking opens Wowhead in a new tab; the tooltip stays shut until the pointer or focus leaves, so it is not open on return.
+  // Clicking opens Wowhead in a new tab. The tooltip stays shut until the pointer enters the slot again or focus moves
+  // to another element, so it is not open on return, even when switching back by keyboard makes the focus visible.
   const [dismissed, setDismissed] = useState(false);
   if (loading) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
     <span className={styles.slotIcon}><Skeleton className={styles.skeletonFill} /></span><span className={styles.slotText}><Skeleton width="9em" /></span>
@@ -76,7 +77,7 @@ function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "le
     <span className={styles.slotIcon} aria-hidden="true" /><span className={styles.slotText}><small>{t("emptySlot")}</small></span>
   </span></li>;
   return <li className={styles.slot} data-align={align} data-dismissed={dismissed || undefined} style={{ "--quality": qualityColor(item.quality) } as CSSProperties}
-    onPointerLeave={() => setDismissed(false)}
+    onPointerEnter={() => setDismissed(false)}
     // Focus moving to another element reopens it; the window losing focus to the new tab does not (no related target).
     onBlur={event => { if (event.relatedTarget) setDismissed(false); }}>
     <a className={styles.slotLink} href={foreverWowheadItemUrl(item.id)} target="_blank" rel="noreferrer" aria-describedby={tooltip} onClick={() => setDismissed(true)}>

@@ -9,7 +9,7 @@ import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "../src/featur
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
 import { ForeverBlizzardRunner } from "../src/features/forever/forever-blizzard.worker";
 import { buildForeverRaids, foreverRaidsCache } from "../src/features/forever/forever-raids";
-import { foreverRecords, foreverRecordsCache } from "../src/features/forever/forever-records";
+import { foreverRecords, foreverRecordsCache, itemLevels } from "../src/features/forever/forever-records";
 import { publicGuildDetail } from "../src/features/forever/forever-guilds";
 import { characterDetail } from "../src/features/forever/forever.service";
 import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderboard";
@@ -117,7 +117,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   const settled = await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean();
   assert.deepEqual([settled?.estimatedLevel60At?.getTime(), settled?.level60NextCheckAt], [finishedAt, null], "the class milestone dates the finish");
 
-  // Wowhead effects: each queued item is read once, one per turn, under its own lease.
+  // Wowhead effects and levels: each queued item is read once, one per turn, under its own lease.
   const staffEquip = "Equip: Increases damage and healing done by magical spells and effects by up to 36.";
   await ForeverItem.create({ _id: 400, name: "Legacy Ring", level: 60 });
   await initializeForever();
@@ -125,12 +125,13 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   const wowhead = new ForeverWowheadRunner(async (id, name) => {
     wowheadNames.push(name);
     if (id === 400) throw new ArmoryError("upstream_error", 429, 30 * 60_000);
-    return id === 300 ? null : id === 200 ? [staffEquip] : [];
+    return id === 300 ? null : { effects: id === 200 ? [staffEquip] : [], level: id === 500 ? 52 : 99 };
   });
-  for (let index = 0; index < 4; index++) {
+  const tickWowhead = async () => {
     await ForeverWorker.updateOne({ _id: "wowhead" }, { $set: { nextRequestAt: new Date(0) } });
     await wowhead.tick();
-  }
+  };
+  for (let index = 0; index < 4; index++) await tickWowhead();
   assert.deepEqual(wowheadNames.sort(), ["Hidden Robe", "Known Hood", "Known Staff", "Legacy Ring"], "items stored before this feature are queued too");
   const effectRows = await ForeverItem.find().sort({ _id: 1 }).lean();
   assert.deepEqual(effectRows.map(row => [row._id, row.effects ?? null, row.effectsNextCheckAt instanceof Date]),
@@ -139,9 +140,17 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   const wowheadWorker = await ForeverWorker.findById("wowhead").lean();
   assert.equal(wowheadWorker?.errorCode, "upstream_error");
   assert.ok(wowheadWorker!.nextRequestAt!.getTime() >= Date.now() + 29 * 60_000, "a rate limit pauses the worker for its Retry-After");
+  // An item Wowhead read before its level was kept, and unknown to Blizzard's catalog, is read once more.
+  await ForeverItem.create({ _id: 500, name: "Forever Band", effects: [], effectsCheckedAt: new Date(), effectsNextCheckAt: null });
+  await ForeverItem.updateOne({ _id: 400 }, { $set: { effectsNextCheckAt: null } });
+  await initializeForever();
+  await tickWowhead();
+  assert.equal(wowheadNames[wowheadNames.length - 1], "Forever Band");
+  assert.deepEqual([...await itemLevels([100, 500])], [[100, 66], [500, 52]], "Blizzard's level wins; Wowhead's fills in where it has none");
+  await initializeForever();
   await ForeverWorker.updateOne({ _id: "wowhead" }, { $set: { nextRequestAt: new Date(0) } });
   await wowhead.tick();
-  assert.equal(wowheadNames.length, 4, "nothing is read twice");
+  assert.equal(wowheadNames.length, 5, "nothing is read twice, levels included");
 
   // An unchanged character answers 304 and costs nothing more.
   summary = null;

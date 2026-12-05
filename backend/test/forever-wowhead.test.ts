@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ArmoryError } from "../src/features/forever/forever-armory";
-import { parseWowheadEffects } from "../src/features/forever/forever-wowhead";
+import { parseWowheadItem } from "../src/features/forever/forever-wowhead";
 
 // Trimmed from nether.wowhead.com/forever/tooltip/item/14152 and /226975 as served on 5 December 2026.
 const robe = {
   name: "Robe of the Archmage", quality: 4,
-  tooltip: "<table><tr><td><!--nstart--><b class=\"q4\">Robe of the Archmage</b><!--nend--><br>Binds when picked up"
+  tooltip: "<table><tr><td><!--nstart--><b class=\"q4\">Robe of the Archmage</b><!--nend--><span class=\"q\"><br>Item Level <!--ilvl-->62</span><br>Binds when picked up"
     + "<br><span><!--stat5-->+12 Intellect</span><br>Durability 100 / 100</td></tr></table><table><tr><td>Requires Level <!--rlvl-->57<br>"
     + "<!--rr--><span class=\"q2\">Equip: Improves your chance to get a critical strike by 1.0%.</span><br>"
     + "<span class=\"q2\">Equip: Increases damage and healing done by magical spells and effects by up to <span><!--rtg41-->40</span>.</span><br><br>"
@@ -23,20 +23,20 @@ const gauntlets = {
 };
 
 test("Wowhead tooltips give their effect lines as plain text, in tooltip order", () => {
-  assert.deepEqual(parseWowheadEffects(robe, "Robe of the Archmage"), [
+  assert.deepEqual(parseWowheadItem(robe, "Robe of the Archmage"), { level: 62, effects: [
     "Equip: Improves your chance to get a critical strike by 1.0%.",
     "Equip: Increases damage and healing done by magical spells and effects by up to 40.",
     "Use: Restores 375 to 625 mana. (5 Min Cooldown)",
-  ]);
-  assert.deepEqual(parseWowheadEffects(gauntlets, "Soulforge Gauntlets"),
-    ["Equip: Increases damage and healing done by magical spells and effects by up to 9."], "set bonuses are left out");
-  assert.deepEqual(parseWowheadEffects({ name: "Band", tooltip: "<b>Band</b><br>+10 Stamina" }, "Band"), [], "an item without effects is read");
-  assert.deepEqual(parseWowheadEffects({ name: "Tome", tooltip: "<span class=\"q2\">Use: Learn &quot;Arcane&quot; &amp; more &#x26; &#38;.</span>" }),
-    ["Use: Learn \"Arcane\" & more & &."], "entities are decoded");
+  ] });
+  assert.deepEqual(parseWowheadItem(gauntlets, "Soulforge Gauntlets"),
+    { level: null, effects: ["Equip: Increases damage and healing done by magical spells and effects by up to 9."] }, "set bonuses are left out");
+  assert.deepEqual(parseWowheadItem({ name: "Band", tooltip: "<b>Band</b><br>+10 Stamina" }, "Band"), { level: null, effects: [] }, "an item without effects is read");
+  assert.deepEqual(parseWowheadItem({ name: "Tome", tooltip: "<span class=\"q2\">Use: Learn &quot;Arcane&quot; &amp; more &#x26; &#38;.</span>" }),
+    { level: null, effects: ["Use: Learn \"Arcane\" & more & &."] }, "entities are decoded");
 });
 
 test("a tooltip for another item is not used, and a malformed one is an error", () => {
-  assert.equal(parseWowheadEffects(robe, "Robe of the Archmagi"), null);
-  assert.throws(() => parseWowheadEffects({ error: "Entity not found" }, "Robe of the Archmage"), ArmoryError);
-  assert.throws(() => parseWowheadEffects(null), ArmoryError);
+  assert.equal(parseWowheadItem(robe, "Robe of the Archmagi"), null);
+  assert.throws(() => parseWowheadItem({ error: "Entity not found" }, "Robe of the Archmage"), ArmoryError);
+  assert.throws(() => parseWowheadItem(null), ArmoryError);
 });

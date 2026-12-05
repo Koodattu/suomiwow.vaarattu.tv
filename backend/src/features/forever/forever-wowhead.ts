@@ -7,7 +7,8 @@ import { ForeverWorker } from "./forever.models";
 // Blizzard's Forever API leaves out most "Equip:" effects: in a sample of 162 worn items on 5 December 2026,
 // 123 lacked at least one effect that Wowhead shows. Wowhead's tooltip service (the one its tooltip script reads,
 // unofficial for other sites) has them. Each item ID is read once, at most one request every two seconds, and only
-// the effect lines are kept; profiles add the kinds Blizzard left out.
+// the effect lines and item level are kept; profiles add the effect kinds Blizzard left out, and the level where
+// Blizzard's item catalog has none (Forever's own items).
 const INTERVAL = 2_000;
 const IDLE = 60_000;
 const HOUR = 3600_000;
@@ -23,21 +24,24 @@ const decode = (text: string) => text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (m
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
 });
 
+export interface WowheadItem { effects: string[]; level: number | null }
 /**
- * The effect lines ("Equip:", "Use:", "Chance on hit:") of a Wowhead tooltip as plain text, in tooltip order.
- * Null when the tooltip names a different item than the one Forever shows. Set bonuses are left out.
+ * A Wowhead tooltip's effect lines ("Equip:", "Use:", "Chance on hit:") as plain text, in tooltip order, and its
+ * item level. Null when the tooltip names a different item than the one Forever shows. Set bonuses are left out.
  */
-export function parseWowheadEffects(payload: unknown, expectedName?: string | null): string[] | null {
+export function parseWowheadItem(payload: unknown, expectedName?: string | null): WowheadItem | null {
   const body = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
   if (typeof body.tooltip !== "string" || typeof body.name !== "string") throw new ArmoryError("invalid_data");
   if (expectedName && body.name !== expectedName) return null;
+  const level = Number(/Item Level (?:<!--ilvl-->)?(\d{1,4})\b/.exec(body.tooltip)?.[1]);
   const text = body.tooltip.replace(/<!--[\s\S]*?-->/g, "").replace(/<br\s*\/?>|<\/(?:div|p|tr|td|th|table)>/gi, "\n").replace(/<[^>]*>/g, "");
   const lines = decode(text).split("\n").map(line => line.replace(/\s+/g, " ").trim());
-  return [...new Set(lines.filter(line => EFFECT.test(line) && line.length <= 300))].slice(0, 12);
+  const effects = [...new Set(lines.filter(line => EFFECT.test(line) && line.length <= 300))].slice(0, 12);
+  return { effects, level: level >= 1 && level <= 1000 ? level : null };
 }
 
-/** An item's effect lines from Wowhead's Forever tooltips, or null when Wowhead does not have the item. */
-export async function fetchWowheadEffects(id: number, expectedName?: string | null): Promise<string[] | null> {
+/** An item's effect lines and level from Wowhead's Forever tooltips, or null when Wowhead does not have the item. */
+export async function fetchWowheadItem(id: number, expectedName?: string | null): Promise<WowheadItem | null> {
   if (!Number.isSafeInteger(id) || id <= 0) throw new ArmoryError("invalid_data");
   let response: Response;
   try {
@@ -48,7 +52,7 @@ export async function fetchWowheadEffects(id: number, expectedName?: string | nu
     if (response.status === 404) return null;
     throw new ArmoryError("upstream_error", response.status, retryAfter(response.headers.get("retry-after")));
   }
-  try { return parseWowheadEffects(await boundedJson(response, 500_000), expectedName); }
+  try { return parseWowheadItem(await boundedJson(response, 500_000), expectedName); }
   catch (error) { throw error instanceof ArmoryError ? error : new ArmoryError("unavailable"); }
 }
 
@@ -59,12 +63,12 @@ export async function itemEffects(ids: readonly number[]): Promise<Map<number, s
   return new Map(rows.map(row => [row._id as number, row.effects as string[]]));
 }
 
-type Fetcher = (id: number, expectedName?: string | null) => Promise<string[] | null>;
+type Fetcher = (id: number, expectedName?: string | null) => Promise<WowheadItem | null>;
 /** Reads one queued item per turn under its own lease (`wowhead`), apart from the Blizzard worker. */
 export class ForeverWowheadRunner {
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
-  constructor(private readonly fetchEffects: Fetcher = fetchWowheadEffects) {}
+  constructor(private readonly fetchItem: Fetcher = fetchWowheadItem) {}
 
   start() {
     if (this.timer) return;
@@ -96,10 +100,10 @@ export class ForeverWowheadRunner {
       if (!item) { nextRequestAt = new Date(now.getTime() + IDLE); return; }
       const misses = item.effectsMisses ?? 0;
       try {
-        const effects = await this.fetchEffects(item._id as number, item.name);
+        const wowhead = await this.fetchItem(item._id as number, item.name);
         const checkedAt = new Date();
-        await ForeverItem.updateOne({ _id: item._id }, effects
-          ? { $set: { effects, effectsCheckedAt: checkedAt, effectsNextCheckAt: null, effectsMisses: 0 } }
+        await ForeverItem.updateOne({ _id: item._id }, wowhead
+          ? { $set: { effects: wowhead.effects, wowheadLevel: wowhead.level, effectsCheckedAt: checkedAt, effectsNextCheckAt: null, effectsMisses: 0 } }
           : { $set: { effectsCheckedAt: checkedAt, effectsNextCheckAt: new Date(checkedAt.getTime() + MISSING_RETRY) }, $inc: { effectsMisses: 1 } });
         await ForeverWorker.updateOne({ _id: "wowhead", leaseToken: token }, { $set: { lastSuccessAt: checkedAt }, $unset: { errorCode: 1 } });
       } catch (error) {

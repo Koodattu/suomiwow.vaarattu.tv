@@ -59,16 +59,17 @@ test("tooltips follow the game's order and take Blizzard's missing effects from 
 
 test("tooltips of profiles stored as flattened lines keep their parts and the set count", () => {
   const legacy = { slot: "hand" as const, id: 1, name: "Old", quality: "RARE", inventoryType: "HAND", subclass: "Cloth", set: "Vestments (2/8)", requiredLevel: 50,
-    lines: ["Binds when picked up", "40 Armor", "52 - 98 Damage", "Speed 2.90", "(25.9 damage per second)", "+12 Intellect", "Enchanted: +5 Spirit",
+    lines: ["Binds when picked up", "40 Armor", "52 - 98 Damage", "Speed 2.90", "(25.9 damage per second)", "+12 Intellect", "+6 Stamina", "+28 Attack Power", "Enchanted: +5 Spirit",
       "Use: Heals you.", "(2) Set: +10 Armor.", "(4) (4) Set: +20 Armor."] };
   const tooltip = gearTooltip(legacy, ["Equip: Increases healing done by up to 15.", "Use: Something else."]);
   assert.deepEqual(tooltip, {
     head: ["Binds when picked up"], armor: "40 Armor", weapon: { damage: "52 - 98 Damage", speed: "Speed 2.90", dps: "(25.9 damage per second)" },
-    stats: ["+12 Intellect"], enchants: ["Enchanted: +5 Spirit"], durability: null,
+    stats: ["+6 Stamina", "+12 Intellect"], enchants: ["Enchanted: +5 Spirit"], durability: null,
     effects: ["Equip: Increases healing done by up to 15.", "Use: Heals you."],
     set: { name: "Vestments (2/8)", items: [], bonuses: [{ text: "(2) Set: +10 Armor.", active: true }, { text: "(4) Set: +20 Armor.", active: false }] },
     sellPrice: null,
-  });
+  }, "base stats in the game's order; the attack power bonus is described by Wowhead's Equip line");
+  assert.deepEqual(gearTooltip({ ...legacy, lines: ["+28 Attack Power"] }).effects, ["+28 Attack Power"], "without one, the bonus stays as a green line");
 });
 
 test("talents come from the active group, with the IDs their icons are looked up by", () => {

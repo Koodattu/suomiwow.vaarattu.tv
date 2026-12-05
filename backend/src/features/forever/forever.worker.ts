@@ -50,6 +50,9 @@ export async function initializeForever({ maintenance = true } = {}) {
     { $set: { nextFetchAt: null, failures: 0 }, $unset: { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 } }, { timestamps: false });
   // Items stored before Wowhead effects were read join that queue once.
   await ForeverItem.updateMany({ effectsNextCheckAt: { $exists: false } }, { $set: { effectsNextCheckAt: new Date() } });
+  // Items Wowhead read before its item level was kept are read again once, where Blizzard has no level.
+  await ForeverItem.updateMany({ effects: { $type: "array" }, wowheadLevel: { $exists: false }, level: null },
+    { $set: { effectsNextCheckAt: new Date() } });
   await ForeverWorker.deleteOne({ _id: "level60" });
   await ForeverWorker.updateOne({ _id: "armory", onlineSince: { $exists: false } }, { $set: { onlineSince: new Date() } });
   await seedAccountSignals();

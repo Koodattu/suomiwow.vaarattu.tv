@@ -40,7 +40,8 @@ detailSchema.index({ region: 1, slug: 1 });
 const itemSchema = new Schema({
   _id: { type: Number, required: true }, level: Number, name: String, namespace: String,
   checkedAt: Date, nextCheckAt: Date, misses: { type: Number, default: 0 },
-  effects: { type: [String], default: undefined }, effectsCheckedAt: Date, effectsNextCheckAt: Date, effectsMisses: Number,
+  // From Wowhead (forever-wowhead.ts): effect lines, and the item level used where `level` is unknown.
+  effects: { type: [String], default: undefined }, wowheadLevel: Number, effectsCheckedAt: Date, effectsNextCheckAt: Date, effectsMisses: Number,
 }, { collection: "forever_items" });
 itemSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
 itemSchema.index({ effectsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { effectsNextCheckAt: { $type: "date" } } });
