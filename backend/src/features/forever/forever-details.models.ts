@@ -17,6 +17,8 @@ const detailSchema = new Schema({
     gear: { type: [Schema.Types.Mixed], default: [] }, specs: { type: [Schema.Types.Mixed], default: [] },
     professions: { type: [Schema.Types.Mixed], default: [] },
     honorableKills: Number, pvpRank: Number, renderUrl: String,
+    // When re-reading gear stored in the old format failed or was skipped (forever-blizzard.worker.ts, upgradeGear).
+    gearUpgradeFailedAt: Date,
   }, { _id: false }) },
   blizzard: { type: new Schema({
     fetchedAt: { type: Date, required: true },

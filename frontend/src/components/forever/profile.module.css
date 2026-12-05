@@ -81,6 +81,8 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .slotText { display: grid; min-width: 0; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
 .slotText strong { color: var(--quality); font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .slotText small { color: #bdb7a6; font-size: 12px; }
+/* One line; the tooltip has it in full. */
+.slotText .slotEnchant { overflow: hidden; color: #1eff00; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Tooltip in the game's (and Wowhead's) look, opening beside the slot. */
 .tooltip { position: absolute; z-index: 40; top: 0; left: calc(100% + 6px); display: none; width: max-content; min-width: 240px; max-width: 330px; padding: 7px 10px 8px;

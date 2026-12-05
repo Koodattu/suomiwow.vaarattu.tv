@@ -138,8 +138,10 @@ Verified against production data on 1 December 2026: pairs sharing four or more 
 Each item keeps the parts of its tooltip apart (binding, armor, weapon damage, typed stats, enchants,
 durability, class and other requirements, effects, flavour text, set pieces worn, set bonuses with their
 counts, sell price and required level), so
-pages lay tooltips out in the game's order, as Wowhead does (`gearTooltip`). Profiles stored before that
-keep flattened lines, which are sorted into the same parts by their wording. Blizzard leaves out most "Equip:" effects, though: 123 of 162 worn items sampled on
+pages lay tooltips out in the game's order, as Wowhead does (`gearTooltip`), with class names in their
+colours. Profiles stored before that keep flattened lines, which are sorted into the same parts by their
+wording. The Blizzard worker re-reads their equipment (one request each) in turns no character needs, until
+none is left; characters no longer shown, and failed reads, are skipped (`armory.gearUpgradeFailedAt`). Blizzard leaves out most "Equip:" effects, though: 123 of 162 worn items sampled on
 5 December 2026 lacked at least one effect Wowhead shows. So each item ID is also queued in `forever_items`
 (`effectsNextCheckAt`) for Wowhead's Forever tooltip (`nether.wowhead.com/forever/tooltip/item/<id>`, the
 unofficial endpoint its tooltip script reads). The Wowhead worker (`forever-wowhead.ts`, lease `wowhead`)

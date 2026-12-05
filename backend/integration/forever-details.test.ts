@@ -88,7 +88,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
       ] : [] }], statistics: [{ id: 1, name: "Equipped epic items in item slots", quantity: own ? 2 : 0 }, { id: 2, name: "Quests completed", quantity: own ? 900 : 0 }] }] };
     }
   };
-  const runner = new ForeverBlizzardRunner({
+  const fetchers: ConstructorParameters<typeof ForeverBlizzardRunner>[0] = {
     section: async (identity, section) => { sections.push(`${identity.slug}:${section}`); return payload(identity.slug, section); },
     item: async (id, name) => { names.push(name); return id === 300 ? null : { level: id === 100 ? 66 : 63, name: name ?? null, namespace: "static-forever-eu" }; },
     media: async (kind, id) => kind === "profession" ? null : `https://render.worldofwarcraft.com/forever-eu/icons/56/${kind}-${id}.jpg`,
@@ -97,7 +97,8 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
       sections.push(`${identity.slug}:achievements`);
       return { body: payload(identity.slug, "achievements"), modifiedAt: null };
     },
-  });
+  };
+  const runner = new ForeverBlizzardRunner(fetchers);
   const drain = async () => {
     for (let index = 0; index < 12; index++) {
       await ForeverWorker.updateOne({ _id: "blizzard" }, { $set: { nextRequestAt: new Date(0) } });
@@ -116,6 +117,20 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(await ForeverCharacter.countDocuments({ statsNextCheckAt: { $type: "null" } }), 4, "read until the next save");
   const settled = await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean();
   assert.deepEqual([settled?.estimatedLevel60At?.getTime(), settled?.level60NextCheckAt], [finishedAt, null], "the class milestone dates the finish");
+
+  // Gear stored as flattened lines is read again, equipment only, in a turn no character needs, and only once.
+  await ForeverCharacterDetail.updateOne({ slug: "varuste-sankari" }, { $set: { "armory.gear": [{ slot: "head", id: 100, name: "Known Hood",
+    quality: "EPIC", inventoryType: "HEAD", subclass: "Cloth", set: null, requiredLevel: null, lines: ["Binds when picked up"] }] } });
+  // A worker started after the change finds it; once none is left it stops looking.
+  const upgrader = new ForeverBlizzardRunner(fetchers);
+  for (let index = 0; index < 3; index++) {
+    await ForeverWorker.updateOne({ _id: "blizzard" }, { $set: { nextRequestAt: new Date(0) } });
+    await upgrader.tick();
+  }
+  assert.deepEqual(sections.slice(4 * 6), ["varuste-sankari:equipment"], "one request, once");
+  const upgraded = (await ForeverCharacterDetail.findOne({ slug: "varuste-sankari" }).lean())!.armory!.gear as { name: string; stats?: unknown; lines?: unknown }[];
+  assert.deepEqual(upgraded.map(item => [item.name, Array.isArray(item.stats), item.lines]), [["Known Hood", true, undefined],
+    ["Hidden Robe", true, undefined], ["Known Staff", true, undefined]], "stored with its tooltip parts");
 
   // Wowhead effects and levels: each queued item is read once, one per turn, under its own lease.
   const staffEquip = "Equip: Increases damage and healing done by magical spells and effects by up to 36.";
@@ -173,7 +188,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(unchanged?.statsNextCheckAt, null);
   assert.ok(unchanged!.nextFetchAt!.getTime() > Date.now() + hour, "level 60s are checked every two hours");
   await drain();
-  assert.equal(sections.length, 4 * 6);
+  assert.equal(sections.length, 4 * 6 + 1, "nothing more is read");
 
   const raids = await buildForeverRaids();
   const deeps = raids.raids.find(raid => raid.key === "barrow-deeps")!;

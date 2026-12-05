@@ -2,11 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId, useRef, useState, type CSSProperties, type Ref } from "react";
+import { Fragment, useId, useRef, useState, type CSSProperties, type Ref } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
 import { getRankColor } from "@/lib/utils";
-import { ForeverDate, Skeleton } from "./ForeverShared";
+import { classColor, ForeverDate, Skeleton } from "./ForeverShared";
 import { CharacterRender, RaidIcon } from "./ForeverIcons";
 import { KillTime, RaidOpens, raidStatus, RaidPips } from "./ForeverRaidParts";
 import styles from "./profile.module.css";
@@ -47,6 +47,14 @@ function effectGroups(effects: string[]) {
   return groups;
 }
 
+/** A requirement line; in "Classes: Priest, Mage" each class is shown in its colour, as on Wowhead. */
+function Requirement({ text }: { text: string }) {
+  const classes = /^(Classes: )(.+)$/.exec(text);
+  if (!classes) return <span>{text}</span>;
+  return <span>{classes[1]}{classes[2].split(", ").map((name, index) =>
+    <Fragment key={name}>{index ? ", " : null}<span style={{ color: classColor(name) }}>{name}</span></Fragment>)}</span>;
+}
+
 function ItemTooltip({ item, id, ref }: { item: ForeverGearItem; id: string; ref?: Ref<HTMLSpanElement> }) {
   const t = useTranslations("forever.profile");
   const { tooltip } = item, slotName = SLOT_NAMES[item.inventoryType ?? ""], subclass = item.subclass !== "Miscellaneous" ? item.subclass : null;
@@ -63,7 +71,7 @@ function ItemTooltip({ item, id, ref }: { item: ForeverGearItem; id: string; ref
     {lines(tooltip.stats)}
     {tooltip.enchants.length > 0 && <span className={styles.tooltipEnchants}>{lines(tooltip.enchants, "effect")}</span>}
     {tooltip.durability && <span>{tooltip.durability}</span>}
-    {lines(tooltip.requirements)}
+    {tooltip.requirements.map((text, index) => <Requirement key={index} text={text} />)}
     {item.requiredLevel ? <span>{t("requires", { level: item.requiredLevel })}</span> : null}
     {effectGroups(tooltip.effects).map((group, index) => <span key={index} className={styles.tooltipEffects}>{lines(group, "effect")}</span>)}
     {tooltip.description && <span className={styles.tooltipFlavor}>&ldquo;{tooltip.description}&rdquo;</span>}
@@ -104,6 +112,8 @@ function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "le
   // to another element, so it is not open on return, even when switching back by keyboard makes the focus visible.
   const [dismissed, setDismissed] = useState(false);
   const tooltipRef = useRef<HTMLSpanElement>(null);
+  // As on the Armory: the character's own enchantment under the item, in effect green, without "Enchanted:".
+  const enchant = item?.tooltip.enchants.map(line => line.replace(/^Enchanted:\s*/, "")).join(", ");
   if (loading) return <li className={styles.slot} data-align={align} data-empty="true"><span className={styles.slotLink}>
     <span className={styles.slotIcon}><Skeleton className={styles.skeletonFill} /></span><span className={styles.slotText}><Skeleton width="9em" /></span>
   </span></li>;
@@ -121,6 +131,7 @@ function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "le
       <span className={styles.slotText}>
         <strong>{item.name}</strong>
         <small>{[item.itemLevel != null ? t("itemLevelShort", { level: item.itemLevel }) : null, item.subclass].filter(Boolean).join(" · ")}</small>
+        {enchant && <small className={styles.slotEnchant}>{enchant}</small>}
       </span>
     </a>
     <ItemTooltip item={item} id={tooltip} ref={tooltipRef} />

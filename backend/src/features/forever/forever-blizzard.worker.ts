@@ -15,7 +15,8 @@ import { visibleForeverCharacters } from "./forever-visibility";
 // profile worker marks a level 60 due whenever Blizzard reports a new save, so an idle 60 costs nothing here;
 // below 60, an unchanged profile answers 304 to the first request. Each four-second turn reads one character,
 // then resolves up to two new item levels and four new icons; item levels and icons are permanent once found.
-// Characters go first so a backlog of new items never delays raid kill tracking.
+// Characters go first so a backlog of new items never delays raid kill tracking. A turn with no character due
+// re-reads the equipment of one profile whose gear predates the tooltip parts (see upgradeGear).
 const INTERVAL = 4_000;
 const HOUR = 3600_000;
 const LOOKUP_RETRY = 7 * 24 * HOUR;
@@ -31,9 +32,13 @@ type Fetchers = {
   achievements: (identity: ForeverIdentity, since: Date | null) => Promise<{ body: unknown; modifiedAt: Date | null } | null>;
 };
 
+type DueCharacter = NonNullable<Awaited<ReturnType<ForeverBlizzardRunner["dueCharacter"]>>>;
+
 export class ForeverBlizzardRunner {
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
+  /** Set once no gear in the old format is left; every read since writes the new one. */
+  private gearUpgraded = false;
   constructor(private readonly fetch: Fetchers = { section: fetchForeverSection, item: fetchForeverItem, media: fetchForeverMedia,
     achievements: fetchForeverAchievements }) {}
 
@@ -63,7 +68,8 @@ export class ForeverBlizzardRunner {
     let nextRequestAt = new Date(now.getTime() + INTERVAL);
     let failure: ArmoryError | undefined;
     try {
-      failure = await this.checkCharacter(now);
+      const character = await this.dueCharacter(now);
+      failure = character ? await this.checkCharacter(character) : await this.upgradeGear();
       for (let index = 0; index < ITEMS_PER_TURN && !failure; index++) {
         const item = await ForeverItem.findOne({ nextCheckAt: { $type: "date", $lte: now } }).sort({ nextCheckAt: 1, _id: 1 }).lean();
         if (!item) break;
@@ -136,9 +142,36 @@ export class ForeverBlizzardRunner {
     return null;
   }
 
-  private async checkCharacter(now: Date): Promise<ArmoryError | undefined> {
-    const character = await this.dueCharacter(now);
-    if (!character) return undefined;
+  /**
+   * Gear saved before tooltip parts were kept is flattened text (`lines`), without durability, set pieces, classes
+   * or sell price. One such profile has its equipment read again: one request, only in a turn no character needs.
+   * Characters no longer shown are skipped, and a failed read is not repeated.
+   */
+  private async upgradeGear(): Promise<ArmoryError | undefined> {
+    if (this.gearUpgraded) return undefined;
+    const old = { "armory.gear.lines": { $exists: true }, "armory.gearUpgradeFailedAt": { $exists: false } };
+    const detail = await ForeverCharacterDetail.findOne(old).sort({ _id: 1 }).select("region slug").lean();
+    if (!detail) { this.gearUpgraded = true; return undefined; }
+    const skip = () => ForeverCharacterDetail.updateOne({ _id: detail._id }, { $set: { "armory.gearUpgradeFailedAt": new Date() } });
+    if (!await ForeverCharacter.exists({ _id: detail._id, region: "eu", status: "tracked", ...await visibleForeverCharacters() })) {
+      await skip();
+      return undefined;
+    }
+    try {
+      const gear = parseEquipment(await this.fetch.section({ region: detail.region, slug: detail.slug } as ForeverIdentity, "equipment"), detail.slug);
+      // A full read since then already wrote the new format.
+      await ForeverCharacterDetail.updateOne({ _id: detail._id, "armory.gear.lines": { $exists: true } }, { $set: { "armory.gear": gear } });
+      await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [] }), new Date());
+      return undefined;
+    } catch (error) {
+      const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
+      // Rate limits and authorization errors pause the worker and leave the profile queued; anything else skips it.
+      if (!failure.retryAfterMs && ![429, 401, 403].includes(failure.status)) await skip();
+      return failure.status === 404 ? undefined : failure;
+    }
+  }
+
+  private async checkCharacter(character: DueCharacter): Promise<ArmoryError | undefined> {
     const identity = { region: character.region, slug: character.slug } as ForeverIdentity;
     const capped = character.level === 60;
     // Level 60s are read after each save; below 60 the next check is scheduled.
