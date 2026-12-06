@@ -453,8 +453,8 @@ guild-dependent.
 ## Blizzard API sources
 
 Verified on 1 December 2026 with read-only requests against production characters and guilds. All
-requests use the existing Blizzard app credentials against `eu.api.blizzard.com`; the Armory website is
-only linked to.
+requests use the existing Blizzard app credentials against `eu.api.blizzard.com`. The public Armory page
+is read only as the character summary fallback described below.
 
 | Data | Endpoint (`profile-forever-eu` unless noted) |
 | --- | --- |
@@ -473,6 +473,19 @@ its character ID. Characters below level 10 return 404. The official roster matc
 for all 1,876 members of eight sampled guilds, and the guild API's ruleset matched all 803 members whose own
 profile was read. Responses are bounded to 4 MB and 20 seconds, redirects are rejected and every identity
 is checked against the request. Guild and member identities are realmless.
+
+Since 30 November 2026 the profile API answers 404 for some characters whose public Armory page
+(`worldofwarcraft.blizzard.com/en-gb/forever/<region>/armory/character/<slug>`) still shows current saves: on
+6 December, 66 of 5,249 level 60s. A character summary that answers 404 is read from that page instead, from
+the JSON it embeds as `characterProfileInitialState`: the same fields, the save time from
+`lastUpdatedTimestamp`, and the character ID from the portrait path. A save no newer than our copy counts as
+unchanged, like a 304. The page answers 500 for a character that does not exist, so when it fails, lacks the
+data, names another character or is marked outdated, the API's 404 stands and missing-character retirement
+works as before; a 429 or Retry-After from the page pauses the queue like the API's. The details worker
+does the same for gear: when the profile sections answer 404, it reads the equipment the page embeds, which
+is in the API's own `equipped_items` shape, and saves it as the API's would be, with item and icon lookups
+queued as usual. Talents, professions, PvP, achievements and statistics come only from the profile API, so for
+these characters they stay as last read.
 
 Identity is region plus full-name slug, matching the Armory URL. Renames are not
 automatically linked.

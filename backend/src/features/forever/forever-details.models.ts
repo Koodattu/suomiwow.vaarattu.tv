@@ -11,7 +11,8 @@ const bossSchema = new Schema({
 const detailSchema = new Schema({
   region: { type: String, enum: ["eu", "us"], required: true }, slug: { type: String, required: true },
   // `armory` holds the profile sections (equipment, talents, professions, PvP) and `blizzard` the
-  // statistics and achievements. Both come from the official profile API since December 2026.
+  // statistics and achievements. Both come from the official profile API since December 2026, except gear read
+  // from the public Armory page for characters the API cannot find (forever-blizzard.worker.ts).
   armory: { type: new Schema({
     fetchedAt: { type: Date, required: true }, sourceUpdatedAt: Date,
     gear: { type: [Schema.Types.Mixed], default: [] }, specs: { type: [Schema.Types.Mixed], default: [] },

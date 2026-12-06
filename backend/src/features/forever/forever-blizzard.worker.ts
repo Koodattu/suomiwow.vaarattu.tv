@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
-import { ArmoryError, characterRenders, FOREVER_MEDIA_KINDS, fetchForeverAchievements, fetchForeverItem, fetchForeverMedia, fetchForeverSection,
-  type ForeverIdentity, type ForeverItemData, type ForeverMediaKind, type ForeverProfileSection } from "./forever-armory";
+import { ArmoryError, characterRenders, FOREVER_MEDIA_KINDS, fetchForeverAchievements, fetchForeverItem, fetchForeverMedia, fetchForeverPageEquipment,
+  fetchForeverSection, type ForeverIdentity, type ForeverItemData, type ForeverMediaKind, type ForeverProfileSection } from "./forever-armory";
 import { detailMediaKeys, mergeBossKills, mergeRaidCriteria, parseAchievements, parseEquipment, parseProfessions, parsePvpSummary,
   parseSpecializations, parseStatistics, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
@@ -30,6 +30,8 @@ type Fetchers = {
   item: (id: number, expectedName?: string | null) => Promise<ForeverItemData | null>;
   media: (kind: ForeverMediaKind, id: number) => Promise<string | null>;
   achievements: (identity: ForeverIdentity, since: Date | null) => Promise<{ body: unknown; modifiedAt: Date | null } | null>;
+  /** Optional so tests of other behavior read no Armory pages. */
+  pageEquipment?: (identity: ForeverIdentity, notFound: ArmoryError) => Promise<unknown>;
 };
 
 type DueCharacter = NonNullable<Awaited<ReturnType<ForeverBlizzardRunner["dueCharacter"]>>>;
@@ -40,7 +42,7 @@ export class ForeverBlizzardRunner {
   /** Set once no gear in the old format is left; every read since writes the new one. */
   private gearUpgraded = false;
   constructor(private readonly fetch: Fetchers = { section: fetchForeverSection, item: fetchForeverItem, media: fetchForeverMedia,
-    achievements: fetchForeverAchievements }) {}
+    achievements: fetchForeverAchievements, pageEquipment: fetchForeverPageEquipment }) {}
 
   start() {
     if (this.timer || !process.env.BLIZZARD_CLIENT_ID || !process.env.BLIZZARD_CLIENT_SECRET) return;
@@ -171,6 +173,16 @@ export class ForeverBlizzardRunner {
     }
   }
 
+  /** Gear from the public Armory page, saved as the profile API's would be; the other sections are kept. */
+  private async savePageGear(character: DueCharacter, identity: ForeverIdentity, equipment: unknown) {
+    const gear = parseEquipment(equipment, character.slug);
+    const fetchedAt = new Date();
+    await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: identity.region, slug: character.slug,
+      "armory.fetchedAt": fetchedAt, "armory.sourceUpdatedAt": character.sourceUpdatedAt, "armory.gear": gear,
+      ...(character.blizzardId ? { "armory.renderUrl": characterRenders(identity.region, character.blizzardId).renderUrl } : {}) } }, { upsert: true });
+    await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [] }), fetchedAt);
+  }
+
   private async checkCharacter(character: DueCharacter): Promise<ArmoryError | undefined> {
     const identity = { region: character.region, slug: character.slug } as ForeverIdentity;
     const capped = character.level === 60;
@@ -211,7 +223,19 @@ export class ForeverBlizzardRunner {
       if (capped) await settleLevel60(character, achievementPayload);
       return undefined;
     } catch (error) {
-      const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
+      let failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
+      // The profile API answers 404 for some characters the public Armory page still shows (see fetchForeverCharacter).
+      // Their gear is read from the page; talents, professions, PvP, achievements and statistics stay as last read.
+      if (failure.status === 404 && this.fetch.pageEquipment) {
+        try {
+          await this.savePageGear(character, identity, await this.fetch.pageEquipment(identity, failure));
+          await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0 } });
+          return undefined;
+        } catch (pageError) {
+          // A rate-limited page pauses the worker; otherwise the API's 404 schedules the retry.
+          if (pageError instanceof ArmoryError && (pageError.status === 429 || pageError.retryAfterMs)) failure = pageError;
+        }
+      }
       const failures = (character.statsFailures ?? 0) + 1;
       // A missing profile (renamed, transferred or not yet published) waits a day; other errors back off from an hour.
       const delay = failure.status === 404 ? 24 * HOUR : Math.min(24 * HOUR, Math.max(failure.retryAfterMs, HOUR * 2 ** Math.min(failures - 1, 5)));

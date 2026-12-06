@@ -1,6 +1,6 @@
 // Forever data comes from Blizzard's official profile and game data APIs (`profile-forever-<region>`,
-// `static-forever-<region>`), verified against production on 1 December 2026. The Armory website is
-// only linked to, never read.
+// `static-forever-<region>`), verified against production on 1 December 2026. The public Armory page is read
+// only for a character summary the profile API cannot find (see fetchForeverCharacter).
 export const ARMORY_ORIGIN = "https://worldofwarcraft.blizzard.com";
 export type ForeverRegion = "eu" | "us";
 export interface ForeverIdentity { region: ForeverRegion; slug: string }
@@ -163,8 +163,8 @@ export function retryAfter(value: string | null, now = Date.now()): number {
   return Number.isFinite(ms) ? Math.max(0, Math.min(ms, 7 * 86400_000)) : 0;
 }
 
-/** Reads a JSON body, bounding even chunked responses before decoding. */
-export async function boundedJson(response: Response, maxBytes: number): Promise<unknown> {
+/** Reads a text body, bounding even chunked responses before decoding. */
+async function boundedText(response: Response, maxBytes: number): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) throw new ArmoryError("invalid_data");
   const chunks: Uint8Array[] = []; let size = 0;
@@ -174,7 +174,12 @@ export async function boundedJson(response: Response, maxBytes: number): Promise
     if (size > maxBytes) { await reader.cancel(); throw new ArmoryError("invalid_data"); }
     chunks.push(chunk.value);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new ArmoryError("invalid_data"); }
+  return Buffer.concat(chunks).toString("utf8");
+}
+/** Reads a JSON body, bounding even chunked responses before decoding. */
+export async function boundedJson(response: Response, maxBytes: number): Promise<unknown> {
+  const text = await boundedText(response, maxBytes);
+  try { return JSON.parse(text); } catch { throw new ArmoryError("invalid_data"); }
 }
 
 type ApiResponse = { notModified: true } | { notModified: false; body: unknown; lastModified: Date | null };
@@ -211,10 +216,85 @@ const characterPath = (identity: ForeverIdentity, section = "") =>
 const guildPath = (identity: ForeverIdentity, section = "") =>
   `/data/wow/guild/${encodeURIComponent(normalizeSlug(identity.slug))}${section ? `/${section}` : ""}`;
 
-/** The character summary, or null when Blizzard has not saved the character since `since`. */
+/**
+ * The character summary, or null when Blizzard has not saved the character since `since`.
+ * Since 30 November 2026 the profile API answers 404 for some characters whose public Armory page still shows
+ * current saves. On a 404 the page is read instead; when it cannot stand in, the API's 404 stands.
+ */
 export async function fetchForeverCharacter(identity: ForeverIdentity, since?: Date | null): Promise<ForeverProfile | null> {
-  const response = await api(identity.region, characterPath(identity), "profile", since);
+  let response: ApiResponse;
+  try { response = await api(identity.region, characterPath(identity), "profile", since); }
+  catch (error) {
+    if (!(error instanceof ArmoryError) || error.status !== 404) throw error;
+    const profile = await fromArmoryPage(identity, error, html => parseCharacterPage(html, identity));
+    // Unchanged since our copy, as the API's 304 would say.
+    return since && profile.sourceUpdatedAt.getTime() <= since.getTime() ? null : profile;
+  }
   return response.notModified ? null : parseCharacterSummary(response.body, identity, response.lastModified);
+}
+
+/**
+ * Equipment from the public Armory page, for a character whose profile sections answer 404 (see fetchForeverCharacter).
+ * The page embeds each equipped item in the profile API's own shape, so this returns an `/equipment` document.
+ */
+export function fetchForeverPageEquipment(identity: ForeverIdentity, notFound: ArmoryError): Promise<unknown> {
+  return fromArmoryPage(identity, notFound, html => {
+    const gear = record(pageCharacter(html, identity).character.gear);
+    return { character: { slug: identity.slug }, equipped_items: Object.values(gear) };
+  });
+}
+
+/** Reads the public Armory page with `parse`. When the page cannot stand in, `notFound` (the API's 404) stands. */
+async function fromArmoryPage<T>(identity: ForeverIdentity, notFound: ArmoryError, parse: (html: string) => T): Promise<T> {
+  let response: Response;
+  try { response = await fetch(armoryUrl(identity), { redirect: "error", signal: AbortSignal.timeout(20_000) }); }
+  catch { throw notFound; }
+  if (!response.ok) {
+    await response.body?.cancel();
+    // Rate limits pause the queue like the API's. The page answers 500 for a character that does not exist,
+    // so other failures keep the 404 that marks a missing character.
+    const wait = retryAfter(response.headers.get("retry-after"));
+    if (response.status === 429 || wait) throw new ArmoryError("upstream_error", response.status, wait);
+    throw notFound;
+  }
+  try { return parse(await boundedText(response, 4_000_000)); }
+  catch { throw notFound; }
+}
+
+/** The character the public Armory page embeds as `characterProfileInitialState`, checked against `expected`. */
+function pageCharacter(html: string, expected: ForeverIdentity): { character: Record<string, any>; name: string } {
+  // Parse JSON only; never evaluate code from the page.
+  const script = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1])
+    .find(text => /^\s*var characterProfileInitialState\s*=/.test(text));
+  if (!script) throw new ArmoryError("invalid_data");
+  let state: Record<string, any>;
+  try { state = record(JSON.parse(script.slice(script.indexOf("{")).replace(/;\s*$/, ""))); }
+  catch { throw new ArmoryError("invalid_data"); }
+  const character = record(state.character);
+  const { name } = fullName(character, expected.slug);
+  if (character.region !== expected.region) throw new ArmoryError("identity_mismatch");
+  if (character.isOutdated === true) throw new ArmoryError("stale_data");
+  return { character, name };
+}
+
+/** Parses the character summary from the public Armory page. */
+export function parseCharacterPage(html: string, expected: ForeverIdentity, now = Date.now()): ForeverProfile {
+  const { character, name } = pageCharacter(html, expected);
+  const savedAt = character.lastUpdatedTimestamp?.epoch;
+  if (!Number.isSafeInteger(savedAt) || savedAt <= 0 || savedAt > now + 300_000) throw new ArmoryError("stale_data");
+  let guild: ForeverProfile["guild"] = null;
+  if (character.guild != null) {
+    const source = record(character.guild);
+    guild = { region: expected.region, slug: normalizeSlug(source.slug), name: label(source.name) };
+  }
+  // The portrait is filed under ".../{id % 256}/{id}-avatar.jpg", where id is Blizzard's character ID.
+  const portrait = typeof character.avatar?.url === "string" ? character.avatar.url
+    .match(/^https:\/\/render\.worldofwarcraft\.com\/forever-(eu|us)\/character\/(?:\d+\/)?(\d+)\/(\d+)-avatar\.jpg$/) : null;
+  const id = portrait && portrait[1] === expected.region && Number(portrait[3]) % 256 === Number(portrait[2]) ? blizzardId(Number(portrait[3])) : undefined;
+  return { ...expected, name, level: level(character.level),
+    className: label(character.class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
+    ruleset: label(character.ruleset?.name), guild, sourceUpdatedAt: new Date(savedAt),
+    ...(id ? { blizzardId: id, avatarUrl: characterRenders(expected.region, id).avatarUrl } : {}) };
 }
 
 export type ForeverProfileSection = "equipment" | "specializations" | "professions" | "pvp-summary" | "achievements" | "achievements/statistics";

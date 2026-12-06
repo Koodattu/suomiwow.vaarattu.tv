@@ -243,3 +243,52 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   const boss = (await ForeverCharacterDetail.findById(member!._id).lean())!.blizzard!.bosses[0];
   assert.deepEqual([boss.count, boss.firstKillAt?.getTime(), boss.kills.map(kill => kill.at.getTime())], [2, killAt, [killAt, latestKill]]);
 });
+
+test("gear of a character the profile API cannot find is read from the public Armory page (isolated replica-set database)", { skip: !uri }, async t => {
+  await mongoose.connect(uri!, { dbName: `forever_test_${randomUUID().replace(/-/g, "")}`, serverSelectionTimeoutMS: 5000 });
+  t.after(async () => {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  await initializeForever();
+  const base = { region: "eu", status: "tracked", level: 60, className: "Warlock", source: "admin", nextFetchAt: new Date(Date.now() + 86_400_000),
+    lastLevelAt: new Date(), sourceUpdatedAt: new Date(Date.now() - 60_000) };
+  const [shown, missing] = await ForeverCharacter.insertMany([
+    { ...base, slug: "sivu-sankari", name: "Sivu Sankari", blizzardId: 8836401 },
+    { ...base, slug: "poissa-sankari", name: "Poissa Sankari" },
+  ]);
+  const earlier = new Date(Date.now() - 7 * 86_400_000);
+  await ForeverCharacterDetail.create({ _id: shown._id, region: "eu", slug: "sivu-sankari", armory: { fetchedAt: earlier,
+    gear: [{ slot: "head", id: 99, name: "Old Hood", quality: "COMMON", inventoryType: "HEAD", subclass: "Cloth", set: null, requiredLevel: null, stats: [] }],
+    specs: [{ name: "Affliction", points: 31, talents: [] }] } });
+
+  const pages: string[] = [];
+  const runner = new ForeverBlizzardRunner({
+    achievements: async () => { throw new ArmoryError("not_found", 404); },
+    section: async () => { throw new Error("no section follows a missing achievements document"); },
+    item: async () => null, media: async () => null,
+    pageEquipment: async (identity, notFound) => {
+      pages.push(identity.slug);
+      if (identity.slug !== "sivu-sankari") throw notFound;
+      return { character: { slug: identity.slug }, equipped_items: [{ item: { id: 100 }, slot: { type: "HEAD" }, name: "Known Hood",
+        quality: { type: "RARE" }, inventory_type: { type: "HEAD" }, item_subclass: { name: "Cloth" } }] };
+    },
+  });
+  for (let index = 0; index < 2; index++) {
+    await ForeverWorker.updateOne({ _id: "blizzard" }, { $set: { nextRequestAt: new Date(0) } });
+    await runner.tick();
+  }
+  assert.deepEqual(pages.sort(), ["poissa-sankari", "sivu-sankari"], "each character's page is read once");
+
+  const detail = (await ForeverCharacterDetail.findById(shown._id).lean())!.armory!;
+  assert.deepEqual((detail.gear as { name: string }[]).map(item => item.name), ["Known Hood"]);
+  assert.deepEqual((detail.specs as { name: string }[]).map(spec => spec.name), ["Affliction"], "talents stay as last read");
+  assert.ok(detail.fetchedAt.getTime() > earlier.getTime());
+  assert.equal(detail.renderUrl, "https://render.worldofwarcraft.com/forever-eu/character/49/8836401-main-raw.png");
+  assert.ok(await ForeverItem.exists({ _id: 100 }), "new items are queued for their item level");
+  const [read, retried] = await Promise.all([shown._id, missing._id].map(id => ForeverCharacter.findById(id).lean()));
+  assert.deepEqual([read?.statsNextCheckAt, read?.statsFailures], [null, 0], "read until the next save");
+  assert.equal(retried?.statsFailures, 1);
+  assert.ok(retried!.statsNextCheckAt!.getTime() > Date.now() + 23 * 3_600_000, "without a page the 404 waits a day");
+  assert.equal((await ForeverWorker.findById("blizzard").lean())?.errorCode, undefined, "a missing profile is not a worker error");
+});

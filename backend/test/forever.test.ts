@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ArmoryError, armoryUrl, characterRenders, parseArmoryInput, parseArmoryUrl, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
+import { ArmoryError, armoryUrl, characterRenders, fetchForeverCharacter, fetchForeverPageEquipment, parseArmoryInput, parseArmoryUrl, parseCharacterPage, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
+import { parseEquipment } from "../src/features/forever/forever-details";
 import { armoryQueueHealth, detailRecheckDelay, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
 
 const identity = { region: "eu" as const, slug: "test-hero" };
@@ -140,4 +141,89 @@ test("progress and scheduling preserve observations and do not allow refreshes t
   assert.equal(mayRequestRefresh(value, MINUTE), false);
   assert.equal(mayRequestRefresh({ ...value, failures: 1 }, 6 * MINUTE), false);
   assert.equal(mayRequestRefresh({ ...value, status: "pending" }, 6 * MINUTE), false);
+});
+
+// The public Armory page embeds the character as `characterProfileInitialState`, trimmed here to the fields read.
+const pageCharacter = { name: "Test", surname: "Hero", slug: "test-hero", region: "eu", level: 60, class: { id: 2, name: "Paladin" },
+  race: { id: 1, name: "Human" }, faction: { id: 0, name: "Alliance" }, ruleset: { name: "Normal" },
+  guild: { name: "Test Guild", region: "eu", slug: "test-guild" }, lastUpdatedTimestamp: { epoch: savedAt.getTime() }, isOutdated: false,
+  avatar: { url: "https://render.worldofwarcraft.com/forever-eu/character/6940/48/2118448-avatar.jpg" } };
+const armoryPage = (character: Record<string, unknown>) =>
+  `<html><script>var other = { "character": null };</script><script>var characterProfileInitialState = ${JSON.stringify({ character, summary: {} })};</script></html>`;
+const pageProfile = { ...identity, name: "Test Hero", level: 60, className: "Paladin", race: "Human", faction: "Alliance", ruleset: "Normal",
+  guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448,
+  avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" };
+
+test("the public Armory page yields the same character summary, and rejects another, outdated or malformed character", () => {
+  const now = savedAt.getTime() + 60_000;
+  assert.deepEqual(parseCharacterPage(armoryPage(pageCharacter), identity, now), pageProfile);
+  assert.equal(parseCharacterPage(armoryPage({ ...pageCharacter, guild: null }), identity, now).guild, null);
+  for (const avatar of [null, { url: "https://render.worldofwarcraft.com/forever-eu/character/6940/47/2118448-avatar.jpg" },
+    { url: "https://render.worldofwarcraft.com/forever-us/character/48/2118448-avatar.jpg" }, { url: "https://example.com/48/2118448-avatar.jpg" }]) {
+    assert.equal("blizzardId" in parseCharacterPage(armoryPage({ ...pageCharacter, avatar }), identity, now), false);
+  }
+  for (const invalid of [{ ...pageCharacter, surname: "Other" }, { ...pageCharacter, region: "us" }, { ...pageCharacter, isOutdated: true },
+    { ...pageCharacter, lastUpdatedTimestamp: { epoch: now + 3600_000 } }, { ...pageCharacter, lastUpdatedTimestamp: null }, { ...pageCharacter, level: 61 }]) {
+    assert.throws(() => parseCharacterPage(armoryPage(invalid), identity, now), ArmoryError);
+  }
+  assert.throws(() => parseCharacterPage("<html>Error 500</html>", identity, now), ArmoryError);
+});
+
+test("a profile the API cannot find is read from the public Armory page; a page that cannot stand in keeps the 404", async (t) => {
+  process.env.BLIZZARD_CLIENT_ID ??= "test-client";
+  process.env.BLIZZARD_CLIENT_SECRET ??= "test-secret";
+  const { default: blizzard } = await import("../src/services/blizzard.service");
+  t.mock.method(blizzard, "getAccessToken", async () => "token");
+  let api = new Response(null, { status: 404 });
+  let page: () => Response = () => new Response(armoryPage(pageCharacter), { status: 200 });
+  const requested: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    requested.push(new URL(url).host);
+    return new URL(url).host.endsWith("api.blizzard.com") ? api : page();
+  });
+
+  assert.deepEqual(await fetchForeverCharacter(identity), pageProfile);
+  assert.deepEqual(requested, ["eu.api.blizzard.com", "worldofwarcraft.blizzard.com"]);
+  api = new Response(null, { status: 404 });
+  assert.equal(await fetchForeverCharacter(identity, savedAt), null, "not saved since our copy");
+  api = new Response(null, { status: 404 });
+  assert.deepEqual(await fetchForeverCharacter(identity, new Date(savedAt.getTime() - 1000)), pageProfile);
+
+  // An unknown character's page answers 500; a page without the character data is no better.
+  for (const failing of [() => new Response("<html>Error 500</html>", { status: 500 }), () => new Response("<html></html>", { status: 200 }),
+    () => { throw new TypeError("fetch failed"); }]) {
+    api = new Response(null, { status: 404 });
+    page = failing;
+    await assert.rejects(fetchForeverCharacter(identity), (error: ArmoryError) => error.code === "not_found" && error.status === 404);
+  }
+  api = new Response(null, { status: 404 });
+  page = () => new Response(null, { status: 429, headers: { "retry-after": "60" } });
+  await assert.rejects(fetchForeverCharacter(identity), (error: ArmoryError) => error.status === 429 && error.retryAfterMs === 60_000);
+
+  requested.length = 0;
+  api = new Response(null, { status: 500 });
+  await assert.rejects(fetchForeverCharacter(identity), (error: ArmoryError) => error.code === "upstream_error" && error.status === 500);
+  assert.deepEqual(requested, ["eu.api.blizzard.com"], "only a 404 falls back to the page");
+});
+
+test("equipment on the public Armory page reads as the profile API's equipment, and a page that cannot stand in keeps the 404", async (t) => {
+  // The page keys each equipped item by slot, in the profile API's `equipped_items` entry shape.
+  const hood = { item: { id: 100 }, slot: { type: "HEAD", name: "Head" }, name: "Known Hood", quality: { type: "RARE" }, inventory_type: { type: "HEAD" },
+    item_subclass: { name: "Cloth" }, armor: { value: 68 }, stats: [{ type: { type: "INTELLECT" }, value: 10, display: { display_string: "+10 Intellect" } }],
+    requirements: { level: { value: 54, display_string: "Requires Level 54" } }, durability: { display_string: "Durability 19 / 50" } };
+  const staff = { item: { id: 200 }, slot: { type: "MAIN_HAND" }, name: "Known Staff", quality: { type: "EPIC" }, inventory_type: { type: "TWOHWEAPON" } };
+  let page: () => Response = () => new Response(armoryPage({ ...pageCharacter, gear: { weapon: staff, head: hood } }), { status: 200 });
+  t.mock.method(globalThis, "fetch", async () => page());
+  const notFound = new ArmoryError("not_found", 404);
+
+  const gear = parseEquipment(await fetchForeverPageEquipment(identity, notFound), identity.slug);
+  assert.deepEqual(gear.map(item => [item.slot, item.id, item.name, item.quality]), [["head", 100, "Known Hood", "RARE"], ["weapon", 200, "Known Staff", "EPIC"]]);
+  assert.deepEqual([gear[0].armor, gear[0].stats, gear[0].requiredLevel, gear[0].durability], ["68 Armor", [{ type: "INTELLECT", text: "+10 Intellect" }], 54, "Durability 19 / 50"]);
+
+  for (const failing of [() => new Response("<html>Error 500</html>", { status: 500 }), () => new Response(armoryPage(pageCharacter), { status: 200 }),
+    () => new Response(armoryPage({ ...pageCharacter, isOutdated: true, gear: { head: hood } }), { status: 200 }),
+    () => new Response(armoryPage({ ...pageCharacter, surname: "Other", gear: { head: hood } }), { status: 200 })]) {
+    page = failing;
+    await assert.rejects(fetchForeverPageEquipment(identity, notFound), (error: unknown) => error === notFound);
+  }
 });
