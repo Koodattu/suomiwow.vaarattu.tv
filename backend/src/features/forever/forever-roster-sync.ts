@@ -1,7 +1,7 @@
 import { AnyBulkWriteOperation, ClientSession, InferSchemaType } from "mongoose";
 import { characterRenders, ForeverRegion, ForeverRoster } from "./forever-armory";
 import { ForeverCharacter } from "./forever.models";
-import { lowLevelCharacters, missingCharacters, nextLowLevelRecheckAt, profileFetchEligibility, ROSTER_COVERAGE } from "./forever-policy";
+import { coveredMemberSchedule, lowLevelCharacters, missingCharacters, nextLowLevelRecheckAt, profileFetchEligibility, ROSTER_COVERAGE } from "./forever-policy";
 import { linkRenamedMembers } from "./forever-renames";
 
 // Bulk updates contain plain history entries and nullable (unscheduled) queue deadlines.
@@ -42,7 +42,8 @@ export async function retireMissingCharacters(now: Date) {
 /**
  * Applies an approved guild's roster. The roster is the authority for its members' level, class,
  * race, faction and guild, and the guild supplies their ruleset. Members below 60 then need no
- * individual profile request; level 60s keep their own profile schedule for gear and statistics.
+ * individual profile request, except one for their gender; level 60s keep their own profile schedule for gear
+ * and statistics.
  */
 export async function applyApprovedRoster(
   guild: { region: string; slug: string; name: string; ruleset?: string | null },
@@ -63,7 +64,7 @@ export async function applyApprovedRoster(
   const resumed = await ForeverCharacter.updateMany({ region: guild.region, slug: { $in: slugs }, status: "paused", retiredAt: { $ne: null } },
     { $set: { status: "tracked", failures: 0, nextFetchAt: now }, $unset: { retiredAt: 1, errorCode: 1 } }, { session });
   const characters = await ForeverCharacter.find({ region: guild.region, slug: { $in: slugs }, status: "tracked" })
-    .select("slug level guild nameRating nextFetchAt sourceUpdatedAt rosterGuildSlug").session(session).lean();
+    .select("region slug level guild nameRating nextFetchAt sourceUpdatedAt rosterGuildSlug gender genderRequestedAt lastAttemptAt").session(session).lean();
   const members = new Map(roster.map(member => [member.slug, member]));
 
   // Blizzard caches rosters for hours. A character saved since this roster was built, and then
@@ -91,8 +92,8 @@ export async function applyApprovedRoster(
     };
     const unset: Record<string, 1> = { lowLevelRecheck: 1 };
     if (level < 60) {
-      // The roster supplies everything shown below 60; requests and errors no longer apply.
-      Object.assign(set, { nextFetchAt: null, failures: 0 });
+      // The roster supplies everything shown below 60 but the gender; requests and errors no longer apply.
+      Object.assign(set, coveredMemberSchedule(character, level, now.getTime()), { failures: 0 });
       Object.assign(unset, { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 });
     } else if (!character.nextFetchAt) set.nextFetchAt = now;
     return { updateOne: { filter: { _id: character._id }, update: {

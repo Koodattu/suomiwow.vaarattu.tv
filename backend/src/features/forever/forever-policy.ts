@@ -47,6 +47,23 @@ export function missingCharacters(now: Date) {
 function identityPhase(identity: { region: string; slug: string }, interval: number) {
   return createHash("sha256").update(`${identity.region}:${identity.slug}`).digest().readUInt32BE(0) % interval;
 }
+// A roster covers its members below 60, so they get no profile reads; but only the profile names a character's
+// gender, which picks its 3D model. A member without one is read once, at a time spread over six hours so a newly
+// approved guild does not hold up the queue. A read that fails or finds no gender is tried again a week later.
+export const GENDER_READ_SPREAD = 6 * 60 * MINUTE;
+export const GENDER_READ_RETRY = 7 * 24 * 60 * MINUTE;
+type CoveredMember = { region: string; slug: string; gender?: string | null; genderRequestedAt?: Date | null; lastAttemptAt?: Date | null; nextFetchAt?: Date | null };
+/** The profile schedule of a roster member below 60: none, or a read for its gender. */
+export function coveredMemberSchedule(character: CoveredMember, level: number, now = Date.now()): { nextFetchAt: Date | null; genderRequestedAt?: Date } {
+  if (character.gender || level < MIN_PROFILE_LEVEL) return { nextFetchAt: null };
+  const requested = character.genderRequestedAt?.getTime();
+  if (requested !== undefined) {
+    // Still waiting for its read: keep its place in the queue.
+    if (!character.lastAttemptAt || character.lastAttemptAt.getTime() < requested) return { nextFetchAt: character.nextFetchAt ?? new Date(now) };
+    if (now - requested < GENDER_READ_RETRY) return { nextFetchAt: null };
+  }
+  return { nextFetchAt: new Date(now + identityPhase(character, GENDER_READ_SPREAD)), genderRequestedAt: new Date(now) };
+}
 export function nextLowLevelRecheckAt(identity: { region: string; slug: string }, now = Date.now()): Date {
   return new Date(now + 60 * MINUTE + identityPhase(identity, 60 * MINUTE));
 }

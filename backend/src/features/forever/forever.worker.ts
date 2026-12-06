@@ -41,12 +41,13 @@ export async function initializeForever({ maintenance = true } = {}) {
     { $set: { rosterPollingVersion: 1, nextFetchAt: nextRosterFetchAt(guild) } });
   // Guild rulesets now come from Blizzard's guild API; drop the bookkeeping of the former inference
   // and website roster comparisons (through the driver: the schemas no longer name these fields).
-  // Members below 60 under a roster need no individual schedule.
+  // Members below 60 under a roster need no individual schedule, except a queued read for their gender.
   await ForeverCharacter.collection.updateMany({ rulesetInferredFromGuild: { $exists: true } }, { $unset: { rulesetInferredFromGuild: "" } });
   const formerGuildFields = ["crestCheckedAt", "profileComparisons", "profileAheadCount", "rosterAheadCount", "lastComparedAt", "rosterLaggingMembers"];
   await ForeverGuild.collection.updateMany({ $or: [...formerGuildFields, "roster.isOutdated"].map(field => ({ [field]: { $exists: true } })) },
     { $unset: { ...Object.fromEntries(formerGuildFields.map(field => [field, ""])), "roster.$[].isOutdated": "" } });
-  await ForeverCharacter.updateMany({ status: "tracked", level: { $lt: 60 }, rosterCoverageUntil: { $gt: new Date() }, nextFetchAt: { $ne: null } },
+  await ForeverCharacter.updateMany({ status: "tracked", level: { $lt: 60 }, rosterCoverageUntil: { $gt: new Date() }, nextFetchAt: { $ne: null },
+    $nor: [{ gender: null, genderRequestedAt: { $ne: null } }] },
     { $set: { nextFetchAt: null, failures: 0 }, $unset: { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 } }, { timestamps: false });
   // Items stored before Wowhead effects were read join that queue once.
   await ForeverItem.updateMany({ effectsNextCheckAt: { $exists: false } }, { $set: { effectsNextCheckAt: new Date() } });
@@ -122,7 +123,8 @@ export class ForeverRunner {
       const visible = await visibleForeverCharacters();
       const baseCharacterDue = { ...visible, status: "tracked" as const, nextFetchAt: due };
       const characterDue = { ...baseCharacterDue, ...profileFetchEligibility };
-      const firstProfile = { profileFetchedAt: null, sourceUpdatedAt: null };
+      // A roster member's read for its gender is routine work, not a newcomer's first profile.
+      const firstProfile = { profileFetchedAt: null, sourceUpdatedAt: null, genderRequestedAt: null };
       const guildDue = { hidden: { $ne: true }, nextFetchAt: due, $or: [
         { status: { $in: ["pending", "approved"] as const } }, { status: "proposed" as const, previewRequestedAt: { $ne: null } },
       ] };
@@ -135,7 +137,7 @@ export class ForeverRunner {
       const nextCharacter = async () => {
         const first = () => ForeverCharacter.findOne({ ...characterDue, ...firstProfile }).sort({ nextFetchAt: 1, _id: 1 }).select(selectionFields).lean();
         const regular = () => ForeverCharacter.findOne({ $and: [baseCharacterDue, { $or: [
-          { $and: [profileFetchEligibility, { $or: [{ profileFetchedAt: { $ne: null } }, { sourceUpdatedAt: { $ne: null } }] }] },
+          { $and: [profileFetchEligibility, { $or: [{ profileFetchedAt: { $ne: null } }, { sourceUpdatedAt: { $ne: null } }, { genderRequestedAt: { $ne: null } }] }] },
           { lowLevelRecheck: true, rosterCoverageUntil: null },
         ] }] }).sort({ nextFetchAt: 1, _id: 1 }).select(selectionFields).lean();
         return newCharacterTurns >= 3 ? await regular() ?? await first() : await first() ?? await regular();

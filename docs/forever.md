@@ -179,7 +179,9 @@ display IDs; Forever's game tables do. The appearance worker (`forever-appearanc
 `ItemModifiedAppearance`, `ItemAppearance` and `Item` from wago.tools (branch `wowf`) once a day and stores
 `displayId` and `inventoryType` on each `forever_items` row, filling rows first seen later every ten minutes.
 Gender comes from the profile summary (or the public Armory page); characters without one are read in full
-once. Limits: every character has the default face, skin and hair (customizations are not in the data we read),
+once. A guild roster names no gender, so a roster member below 60 without one, which otherwise gets no profile
+reads, is queued for a single read at a time spread over six hours; a read that fails or finds no gender is
+tried again a week later (`coveredMemberSchedule` in `forever-policy.ts`). Limits: every character has the default face, skin and hair (customizations are not in the data we read),
 transmogs and hidden helms or cloaks are not shown, and Wowhead could block or change the files at any time.
 
 **Talent trees.** The talents tile draws the class's three trees as small grids, with learned talents lit and

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { ArmoryError, ForeverGuildData, ForeverMember, ForeverProfile, ForeverRoster } from "../src/features/forever/forever-armory";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
-import { ACTIVE_INTERVAL, LEVEL_60_INTERVAL, LOW_LEVEL_RECHECK_INTERVAL, MINUTE, ROSTER_INTERVAL } from "../src/features/forever/forever-policy";
+import { ACTIVE_INTERVAL, GENDER_READ_SPREAD, LEVEL_60_INTERVAL, LOW_LEVEL_RECHECK_INTERVAL, MINUTE, ROSTER_INTERVAL } from "../src/features/forever/forever-policy";
 import { releaseRosterCoverage, scheduleUncoveredLowLevels } from "../src/features/forever/forever-roster-sync";
 import * as service from "../src/features/forever/forever.service";
 import { seedForeverCharacters } from "../src/features/forever/forever-seed";
@@ -24,7 +24,7 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
   const info: ForeverGuildData = { name: "Test Guild", faction: "Alliance", ruleset: "PvP", crest: null, foundedAt: new Date(1000) };
   const guild = () => ForeverGuild.create({ ...guildIdentity, status: "approved", nextFetchAt: new Date(0), rosterPollingVersion: 1 });
   const tracked = (slug: string, extra: Record<string, unknown> = {}) => ForeverCharacter.create({ ...profile(slug),
-    source: "guild", status: "tracked", nextFetchAt: new Date(0), lastFetchedAt: new Date(Date.now() - 10 * MINUTE),
+    source: "guild", status: "tracked", gender: "male", nextFetchAt: new Date(0), lastFetchedAt: new Date(Date.now() - 10 * MINUTE),
     history: [{ level: 20, observedAt: new Date(Date.now() - 10 * MINUTE) }], lastLevelAt: new Date(Date.now() - 10 * MINUTE), ...extra });
   const ready = () => ForeverWorker.updateOne({ _id: "armory" }, { $set: { nextRequestAt: new Date(0) } });
   const dueGuild = () => ForeverGuild.updateOne(guildIdentity, { $set: { nextFetchAt: new Date(0) } });
@@ -76,7 +76,9 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       assert.equal(b?.sourceUpdatedAt?.getTime(), second.sourceUpdatedAt?.getTime(), "roster must not invent source timestamps");
       assert.equal(b?.history[1]?.source, "roster"); assert.equal(b?.history[1]?.sourceUpdatedAt, undefined);
       const newMember = await find("new-member");
-      assert.equal(newMember.level, 24); assert.equal(newMember.nextFetchAt, null); assert.equal(newMember.source, "guild");
+      assert.equal(newMember.level, 24); assert.equal(newMember.source, "guild");
+      assert.ok(newMember.genderRequestedAt instanceof Date && newMember.nextFetchAt instanceof Date &&
+        newMember.nextFetchAt.getTime() < Date.now() + GENDER_READ_SPREAD, "a member without a gender is queued for one read");
       const retry = await ForeverCharacter.findById(failed._id).lean();
       assert.deepEqual([retry?.level, retry?.failures, retry?.nextFetchAt, retry?.errorCode], [23, 0, null, undefined], "profile errors no longer apply");
       const capped = await find("capped-member");
@@ -90,6 +92,35 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       assert.equal(board.characters[0].rank, 4);
       const schedule = (await ForeverGuild.findOne().lean())!.nextFetchAt!;
       assert.ok(schedule > new Date()); assert.ok(schedule.getTime() <= Date.now() + ROSTER_INTERVAL);
+    });
+
+    await t.test("a member below 60 without a gender gets one routine profile read, kept through rosters and restarts", async () => {
+      await guild(); await tracked("existing-member", { nextFetchAt: new Date(Date.now() + DAY) });
+      await run([member("young-member", 30), member("failing-member", 30), member("existing-member")], async () => { throw new Error("roster first"); });
+      const queued = await find("young-member");
+      assert.equal(queued.nextFetchAt instanceof Date, true);
+      await dueGuild(); await run([member("young-member", 30), member("failing-member", 30), member("existing-member")]);
+      await initializeForever();
+      assert.equal((await find("young-member")).nextFetchAt?.getTime(), queued.nextFetchAt?.getTime(), "rosters and restarts keep the queued read");
+      // Due now, the reads go to the routine lane: a newcomer's first profile still goes first.
+      await ForeverCharacter.updateMany({ slug: { $in: ["young-member", "failing-member"] } }, { $set: { nextFetchAt: new Date(0) } });
+      await ForeverCharacter.create({ region: "eu", slug: "newcomer", source: "admin", status: "tracked", level: 20, nextFetchAt: new Date(Date.now() - MINUTE) });
+      const calls: string[] = [], since: (Date | null | undefined)[] = [];
+      const runner = new ForeverRunner({ roster: async () => roster([]), character: async (identity, after) => {
+        calls.push(identity.slug); since.push(after);
+        if (identity.slug === "failing-member") throw new ArmoryError("not_found", 404);
+        return { ...profile(identity.slug, 30), gender: "female" };
+      } });
+      for (let i = 0; i < 3; i++) { await ready(); await runner.tick(); }
+      assert.deepEqual(calls, ["newcomer", "young-member", "failing-member"]);
+      assert.deepEqual(since.slice(1), [null, null], "the read is unconditional");
+      const read = await find("young-member");
+      assert.deepEqual([read.gender, read.nextFetchAt, read.level], ["female", null, 30], "one read, then the roster covers it again");
+      assert.ok((await find("failing-member")).nextFetchAt instanceof Date, "a failed read keeps its retry until the next roster");
+      await dueGuild(); await run([member("young-member", 30), member("failing-member", 30), member("existing-member")]);
+      const failed = await find("failing-member");
+      assert.deepEqual([failed.nextFetchAt, failed.failures, failed.gender], [null, 0, undefined], "after a miss the roster covers it until next week");
+      assert.equal((await find("existing-member")).nextFetchAt, null, "a member with a gender stays unscheduled");
     });
 
     await t.test("the guild's ruleset, faction and crest come from Blizzard's guild API, read before the first roster and weekly after", async () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ArmoryError, armoryUrl, characterRenders, fetchForeverCharacter, fetchForeverPageEquipment, parseArmoryInput, parseArmoryUrl, parseCharacterPage, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
 import { parseEquipment } from "../src/features/forever/forever-details";
-import { armoryQueueHealth, detailRecheckDelay, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
+import { armoryQueueHealth, coveredMemberSchedule, detailRecheckDelay, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
 
 const identity = { region: "eu" as const, slug: "test-hero" };
 // The shape of `/profile/wow/character/{slug}` in profile-forever-eu, trimmed to the fields read.
@@ -90,6 +90,25 @@ test("uncovered low-level discovery spreads over 1–2 hours", () => {
   assert.ok(rechecks.every(delay => delay >= 60 * MINUTE && delay < 120 * MINUTE));
   assert.ok(new Set(rechecks.map(delay => Math.floor(delay / MINUTE))).size > 30);
   assert.equal(nextLowLevelRecheckAt(identity, now.getTime()).getTime(), nextLowLevelRecheckAt(identity, now.getTime()).getTime());
+});
+
+test("a roster member below 60 without a gender is read once, spread over six hours, and again a week after a miss", () => {
+  const now = Date.parse("2026-12-06T16:00:00Z"), at = (minutes: number) => new Date(now + minutes * MINUTE);
+  const member = { region: "eu", slug: "young-member" };
+  const first = coveredMemberSchedule(member, 20, now);
+  assert.equal(first.genderRequestedAt?.getTime(), now);
+  const delays = Array.from({ length: 100 }, (_, i) => coveredMemberSchedule({ region: "eu", slug: `member-${i}` }, 20, now).nextFetchAt!.getTime() - now);
+  assert.ok(delays.every(delay => delay >= 0 && delay < 6 * 60 * MINUTE));
+  assert.ok(new Set(delays.map(delay => Math.floor(delay / (10 * MINUTE)))).size > 20, "spread over the six hours");
+  assert.deepEqual(coveredMemberSchedule({ ...member, gender: "female" }, 20, now), { nextFetchAt: null }, "a known gender needs no read");
+  assert.deepEqual(coveredMemberSchedule(member, 9, now), { nextFetchAt: null }, "no profile exists below 10");
+  const queued = { ...member, genderRequestedAt: at(-30), nextFetchAt: at(90), lastAttemptAt: at(-60) };
+  assert.deepEqual(coveredMemberSchedule(queued, 20, now), { nextFetchAt: at(90) }, "a later roster keeps the queued read");
+  assert.deepEqual(coveredMemberSchedule({ ...queued, nextFetchAt: null }, 20, now), { nextFetchAt: new Date(now) });
+  const missed = { ...queued, lastAttemptAt: at(-10), nextFetchAt: at(5) };
+  assert.deepEqual(coveredMemberSchedule(missed, 20, now), { nextFetchAt: null }, "one read, even when it fails");
+  const weekLater = now + 7 * 24 * 60 * MINUTE;
+  assert.equal(coveredMemberSchedule(missed, 20, weekLater).genderRequestedAt?.getTime(), weekLater, "tried again after a week");
 });
 
 test("retry policy honors both Retry-After formats and increases delays without abandoning 404s", () => {

@@ -19,6 +19,8 @@ const characterSchema = new Schema({
   twitchChannel: String, twitchIsLive: Boolean, twitchCheckedAt: Date, twitchNextCheckAt: Date,
   name: String, level: Number, className: String, race: String, faction: String, ruleset: String, avatarUrl: String, blizzardId: Number,
   gender: { type: String, enum: ["male", "female"] },
+  // When a roster member below 60 was queued for the one profile read that brings its gender (see forever-policy.ts).
+  genderRequestedAt: Date,
   sourceUpdatedAt: Date, lastLevelAt: Date, refreshRequestedAt: Date, refreshQueuedAt: Date,
   estimatedLevel60At: Date, level60NextCheckAt: Date,
   // Profile details (gear, talents, statistics, achievements). A level 60's are due when Blizzard saves the
