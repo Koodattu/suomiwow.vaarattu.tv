@@ -1,28 +1,28 @@
 /* Top three above a leaderboard: a low strip of cards, not a stage. */
 .podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
-.podium li { --class-color: #d5cbb5; --medal: #8f8a78; min-width: 0; }
+.podium li { --class-color: #b6c7d4; --medal: #8f8a78; min-width: 0; }
 .podium li[data-place="1"] { --medal: #e0b44a; }
 .podium li[data-place="2"] { --medal: #b9c0c8; }
 .podium li[data-place="3"] { --medal: #c0834a; }
 .podium a { position: relative; display: grid; grid-template-columns: 64px auto minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 84px; padding: 0 16px 0 16px;
   border-radius: 10px; overflow-x: clip;
   background: radial-gradient(ellipse 60% 120% at 0% 100%, color-mix(in srgb, var(--class-color) 18%, transparent), transparent 70%),
-    linear-gradient(90deg, color-mix(in srgb, var(--medal) 14%, #151813), #151813 70%);
+    linear-gradient(90deg, color-mix(in srgb, var(--medal) 14%, #0c1721), #0c1721 70%);
   transition: background .15s, transform .15s; }
-.podium a:hover { transform: translateY(-1px); background-color: #1b1f18; }
+.podium a:hover { transform: translateY(-1px); background-color: #0f1e2a; }
 .podium a:hover strong { filter: brightness(1.2); }
 /* The render stands slightly above the card, so the head is never cut. */
 .figure { position: relative; align-self: end; height: 96px; }
 .fit { position: absolute; inset: 0; }
 .figure > span:not(.fit) { position: absolute; left: 50%; bottom: 14px; width: 44px; height: 44px; transform: translateX(-50%); }
-.medal { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #1a1408; font: 700 13px Arial, sans-serif;
+.medal { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #1f1709; font: 700 13px Arial, sans-serif;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--medal) 40%, #fff), var(--medal) 70%); box-shadow: 0 2px 6px #0008; }
 .text { display: grid; gap: 2px; min-width: 0; }
 .text strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-.text small { overflow: hidden; color: #aaa898; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.text small { overflow: hidden; color: #90a3b2; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .value { display: grid; justify-items: end; gap: 1px; }
 .value b { color: #f2d498; font: 400 24px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
-.value small { color: #aaa898; font-size: 11px; white-space: nowrap; }
+.value small { color: #90a3b2; font-size: 11px; white-space: nowrap; }
 @media (max-width: 900px) {
   .podium { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .podium li { flex: 0 0 min(280px, 82%); scroll-snap-align: start; }

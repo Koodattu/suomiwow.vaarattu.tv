@@ -11,6 +11,7 @@ import { ForeverCharacterDetail } from "./forever-details.models";
 import { averageItemLevel, detailMediaKeys, gearTooltip, type ForeverGearItem, type ForeverProfession, type ForeverSpec, type StoredBoss } from "./forever-details";
 import { foreverCharacterRanks, itemLevels, mediaIcons, specIconKey } from "./forever-records";
 import { itemEffects } from "./forever-wowhead";
+import { characterModel, storedItemDisplays } from "./forever-appearance";
 import { characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
@@ -207,23 +208,24 @@ export async function characterDetail(id: unknown) {
     catch { throw new ForeverError("not_found", 404); }
   }
   // One indexed lookup, then the visibility policy for this character alone: the full filter is far larger than the query.
-  const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked`).lean();
+  const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked gender`).lean();
   if (!found || !(await foreverVisibility([found])).includes(found)) throw new ForeverError("not_found", 404);
-  const { source: _source, independentlyTracked: _independent, ...character } = found;
-  const [profile, guild, ranks, level60, alts] = await Promise.all([characterProfile(character._id, character.level),
+  const { source: _source, independentlyTracked: _independent, gender, ...character } = found;
+  const [profile, guild, ranks, level60, alts] = await Promise.all([characterProfile(character._id, character.level, character.race, gender),
     character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
     foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id)), accountCharacters(character._id)]);
   return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60, alts };
 }
 
 /** Gear, talents, professions, records, boss kills and achievements, each with the time Blizzard data was read. */
-async function characterProfile(id: unknown, level?: number | null) {
+async function characterProfile(id: unknown, level?: number | null, race?: string | null, gender?: "male" | "female" | null) {
   const detail = await ForeverCharacterDetail.findById(id).lean();
   if (!detail) return null;
   const gear = (detail.armory?.gear ?? []) as ForeverGearItem[];
   const specs = (detail.armory?.specs ?? []) as ForeverSpec[], professions = (detail.armory?.professions ?? []) as ForeverProfession[];
-  const [levels, effects, icons] = await Promise.all([itemLevels(gear.map(item => item.id)), itemEffects(gear.map(item => item.id)),
-    mediaIcons(detailMediaKeys({ gear, specs, professions }))]);
+  const ids = gear.map(item => item.id);
+  const [levels, effects, icons, displays] = await Promise.all([itemLevels(ids), itemEffects(ids),
+    mediaIcons(detailMediaKeys({ gear, specs, professions })), storedItemDisplays(ids)]);
   const icon = (stored: string | null | undefined, key: string | null) => stored ?? (key ? icons.get(key) : undefined) ?? null;
   const itemLevel = level === 60 ? averageItemLevel(gear, levels) : null;
   // Dungeon boss statistics are kept for kill tracking history, but profiles show raid bosses only.
@@ -241,7 +243,7 @@ async function characterProfile(id: unknown, level?: number | null) {
     professions: professions.map(profession => ({ name: profession.name, skill: profession.skill, max: profession.max, primary: profession.primary,
       icon: icon(profession.icon, profession.id ? `profession:${profession.id}` : null) })),
     honorableKills: detail.armory?.honorableKills ?? null, pvpRank: detail.armory?.pvpRank ?? null,
-    renderUrl: detail.armory?.renderUrl ?? null,
+    renderUrl: detail.armory?.renderUrl ?? null, model: characterModel(race, gender, gear, displays),
     records: detail.blizzard?.records ?? null,
     achievements: (detail.blizzard?.achievements ?? []).slice(0, 15), achievementCount: detail.blizzard?.achievements?.length ?? 0,
     bosses, raids: characterRaidProgress(detail as Parameters<typeof characterRaidProgress>[0]),

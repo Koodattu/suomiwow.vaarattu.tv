@@ -29,14 +29,14 @@ function ProgressChart({ character, points }: { character: ForeverCharacter; poi
       <div className={styles.levelChart}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 12, right: 18, bottom: 4, left: 0 }} aria-label={t("progress.chartLabel", { name: character.name || character.slug })}>
-            <CartesianGrid strokeDasharray="3 4" stroke="#afc2a625" vertical={false} />
-            <XAxis dataKey="timestamp" type="number" scale="time" domain={["dataMin", "dataMax"]} padding={{ left: 12, right: 12 }} tickCount={4} minTickGap={70} tickFormatter={date} tick={{ fill: "#aaa898", fontSize: 10 }} tickLine={false} stroke="#494f40" />
-            <YAxis domain={[1, 60]} ticks={[1, 20, 40, 60]} width={30} tick={{ fill: "#aaa898", fontSize: 11 }} tickLine={false} axisLine={false} />
-            <Tooltip cursor={{ stroke: "#d7b87580", strokeDasharray: "3 4" }} content={({ active, payload }) => {
+            <CartesianGrid strokeDasharray="3 4" stroke="#a8c4d825" vertical={false} />
+            <XAxis dataKey="timestamp" type="number" scale="time" domain={["dataMin", "dataMax"]} padding={{ left: 12, right: 12 }} tickCount={4} minTickGap={70} tickFormatter={date} tick={{ fill: "#90a3b2", fontSize: 10 }} tickLine={false} stroke="#2c4a63" />
+            <YAxis domain={[1, 60]} ticks={[1, 20, 40, 60]} width={30} tick={{ fill: "#90a3b2", fontSize: 11 }} tickLine={false} axisLine={false} />
+            <Tooltip cursor={{ stroke: "#6cc8ef80", strokeDasharray: "3 4" }} content={({ active, payload }) => {
               const point = payload?.[0]?.payload as (typeof points)[number] | undefined;
               return active && point ? <div className={styles.chartTooltip} role="status"><strong>{t("levelValue", { level: point.level })}</strong><span>{formatForeverDate(new Date(point.timestamp).toISOString())}</span></div> : null;
             }} />
-            <Line type="linear" dataKey="level" stroke={classColor(character.className)} strokeWidth={2.5} dot={{ r: 4, stroke: "#151c17", strokeWidth: 2 }} activeDot={{ r: 6, stroke: "#f4dfa9", strokeWidth: 2 }} isAnimationActive={false} />
+            <Line type="linear" dataKey="level" stroke={classColor(character.className)} strokeWidth={2.5} dot={{ r: 4, stroke: "#0c1a25", strokeWidth: 2 }} activeDot={{ r: 6, stroke: "#f4dfa9", strokeWidth: 2 }} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>

@@ -4,6 +4,7 @@ import test from "node:test";
 import mongoose from "mongoose";
 import { ArmoryError, type ForeverProfile, type ForeverProfileSection } from "../src/features/forever/forever-armory";
 import { ForeverWowheadRunner } from "../src/features/forever/forever-wowhead";
+import { ForeverAppearanceRunner } from "../src/features/forever/forever-appearance";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "../src/features/forever/forever-details.models";
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
@@ -39,7 +40,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
 
   // A new save of a level 60 makes its details due; the first API read is unconditional.
   const profile: ForeverProfile = { region: "eu", slug: "varuste-sankari", name: "Varuste Sankari", level: 60, className: "Mage",
-    race: "Human", faction: "Alliance", ruleset: "Normal", sourceUpdatedAt: new Date(Date.now() - 60_000), guild: null, blizzardId: 2118448,
+    race: "Human", faction: "Alliance", ruleset: "Normal", gender: "male", sourceUpdatedAt: new Date(Date.now() - 60_000), guild: null, blizzardId: 2118448,
     avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" };
   const since: (Date | null | undefined)[] = [];
   let summary: ForeverProfile | null = profile;
@@ -48,7 +49,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   await profiles.tick();
   const saved = await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean();
   assert.deepEqual([...since], [null], "the first read is unconditional");
-  assert.equal(saved?.profileLevel, 60); assert.equal(saved?.blizzardId, 2118448);
+  assert.equal(saved?.profileLevel, 60); assert.equal(saved?.blizzardId, 2118448); assert.equal(saved?.gender, "male");
   assert.ok(saved?.statsNextCheckAt && saved.statsNextCheckAt <= new Date(), "details are due");
 
   // The details worker reads six sections per character, then item levels and icons once each.
@@ -217,7 +218,14 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.deepEqual(records.rows.map(row => [row.slug, row.values.itemLevel, row.itemLevelUnknown]), [["varuste-sankari", Math.round((66 + 63 * 2) / 16 * 10) / 10, 1]]);
   assert.equal((await foreverRecords({ board: "achievements" })).total, 5);
 
+  // Item displays from the game tables reach item rows; the 3D model draws the hood and the staff, not the unknown robe.
+  const appearance = new ForeverAppearanceRunner(async () => new Map([[100, { displayId: 16137, inventoryType: 1 }],
+    [200, { displayId: 31613, inventoryType: 17 }], [999, { displayId: 1, inventoryType: 1 }]]));
+  await appearance.tick();
+  assert.deepEqual((await ForeverItem.find({ displayId: { $exists: true } }).sort({ _id: 1 }).lean()).map(row => [row._id, row.displayId, row.inventoryType]),
+    [[100, 16137, 1], [200, 31613, 17]], "only items already known are written");
   const detail = await characterDetail("varuste-sankari");
+  assert.deepEqual(detail.profile?.model, { modelId: 1, items: [[1, 16137], [17, 31613]] });
   assert.deepEqual(detail.profile?.gear.map(item => [item.name, item.itemLevel]), [["Known Hood", 66], ["Hidden Robe", null], ["Known Staff", 63]], "in paperdoll order");
   assert.equal(detail.profile?.itemLevel?.unknown, 1);
   assert.deepEqual(detail.profile?.gear.map(item => item.tooltip.effects), [[], [], [staffEquip]], "tooltips gain the effects Blizzard left out");

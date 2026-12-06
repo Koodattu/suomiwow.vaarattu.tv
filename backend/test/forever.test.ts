@@ -7,7 +7,8 @@ import { armoryQueueHealth, detailRecheckDelay, failureDelay, mayRequestRefresh,
 const identity = { region: "eu" as const, slug: "test-hero" };
 // The shape of `/profile/wow/character/{slug}` in profile-forever-eu, trimmed to the fields read.
 const summary = { id: 2118448, name: "Test", surname: "Hero", level: 12, character_class: { id: 2, name: "Paladin" }, race: { id: 1, name: "Human" },
-  faction: { type: "ALLIANCE", name: "Alliance" }, ruleset: { id: 1, name: "Normal" }, guild: { id: 66128, name: "Test Guild", slug: "test-guild" } };
+  faction: { type: "ALLIANCE", name: "Alliance" }, ruleset: { id: 1, name: "Normal" }, gender: { type: "FEMALE", name: "Female" },
+  guild: { id: 66128, name: "Test Guild", slug: "test-guild" } };
 const savedAt = new Date("2026-11-05T10:00:00Z");
 
 test("name or link inputs preserve Unicode and keep guild and character identities separate", () => {
@@ -31,13 +32,14 @@ test("Forever URL parsing canonicalizes Unicode and rejects retail, arbitrary ho
 test("character summaries keep the profile fields, the save time and Blizzard's character ID", () => {
   const result = parseCharacterSummary(summary, identity, savedAt);
   assert.deepEqual(result, { ...identity, name: "Test Hero", level: 12, className: "Paladin", race: "Human", faction: "Alliance", ruleset: "Normal",
-    guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448,
+    gender: "female", guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448,
     avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" });
   assert.equal(parseCharacterSummary({ ...summary, guild: undefined }, identity, savedAt).guild, null);
   const now = Date.parse("2026-11-05T12:00:00Z");
   assert.equal(parseCharacterSummary(summary, identity, null, now).sourceUpdatedAt.getTime(), now, "without Last-Modified the read time stands in");
   assert.equal(parseCharacterSummary(summary, identity, new Date(now + 3600_000), now).sourceUpdatedAt.getTime(), now, "a future save time is not trusted");
   assert.equal("blizzardId" in parseCharacterSummary({ ...summary, id: "1" }, identity, savedAt), false);
+  for (const gender of [undefined, null, { type: "OTHER" }]) assert.equal("gender" in parseCharacterSummary({ ...summary, gender }, identity, savedAt), false);
 });
 test("character identity follows Unicode names and rejects a different character or invalid fields", () => {
   const accented = { region: "eu" as const, slug: "gerthald-näätä" };
@@ -145,12 +147,12 @@ test("progress and scheduling preserve observations and do not allow refreshes t
 
 // The public Armory page embeds the character as `characterProfileInitialState`, trimmed here to the fields read.
 const pageCharacter = { name: "Test", surname: "Hero", slug: "test-hero", region: "eu", level: 60, class: { id: 2, name: "Paladin" },
-  race: { id: 1, name: "Human" }, faction: { id: 0, name: "Alliance" }, ruleset: { name: "Normal" },
+  race: { id: 1, name: "Human" }, faction: { id: 0, name: "Alliance" }, ruleset: { name: "Normal" }, gender: { id: 1, name: "Female", enum: "FEMALE", slug: "female" },
   guild: { name: "Test Guild", region: "eu", slug: "test-guild" }, lastUpdatedTimestamp: { epoch: savedAt.getTime() }, isOutdated: false,
   avatar: { url: "https://render.worldofwarcraft.com/forever-eu/character/6940/48/2118448-avatar.jpg" } };
 const armoryPage = (character: Record<string, unknown>) =>
   `<html><script>var other = { "character": null };</script><script>var characterProfileInitialState = ${JSON.stringify({ character, summary: {} })};</script></html>`;
-const pageProfile = { ...identity, name: "Test Hero", level: 60, className: "Paladin", race: "Human", faction: "Alliance", ruleset: "Normal",
+const pageProfile = { ...identity, name: "Test Hero", level: 60, className: "Paladin", race: "Human", faction: "Alliance", ruleset: "Normal", gender: "female",
   guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448,
   avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" };
 

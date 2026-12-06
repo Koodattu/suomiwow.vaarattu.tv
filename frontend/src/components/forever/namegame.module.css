@@ -11,10 +11,10 @@
 .previewEmpty { padding-block: 24px; color: var(--forever-muted); font-size: 13px; }
 .previewSkeleton { height: 300px; border-radius: 12px; background: var(--surface); }
 .boardHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 16px; }
-.backLink { color: var(--forever-gold); font-size: 12px; text-decoration: none; }
+.backLink { color: var(--forever-accent); font-size: 12px; text-decoration: none; }
 .backLink:hover { color: #ffe3a0; }
 .backLink:active { color: #fff2cc; }
-.preview .viewAll:active { background: #64502b; }
+.preview .viewAll:active { background: #1c4f78; }
 /* The shared filter bar, without the board surface around it. */
 .controls { padding: 0 0 6px; }
 .results { scroll-margin-top: 84px; outline: none; }
@@ -27,9 +27,9 @@
 .score { color: var(--forever-gold); font: 600 22px/1 Georgia, serif; font-variant-numeric: tabular-nums; text-align: right; }
 .pages { justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 24px; color: var(--forever-muted); }
 .pages button { min-width: 36px; }
-.pageButton:not([aria-current]) { background: transparent; border-color: transparent; color: #c9c4b6; }
-.pageButton[aria-current="page"] { border-color: var(--forever-gold); text-decoration: underline; text-underline-offset: 4px; }
-.pages button:active:not(:disabled), .error button:active:not(:disabled) { background: #64502b; }
+.pageButton:not([aria-current]) { background: transparent; border-color: transparent; color: #b1c1ce; }
+.pageButton[aria-current="page"] { border-color: var(--forever-accent); text-decoration: underline; text-underline-offset: 4px; }
+.pages button:active:not(:disabled), .error button:active:not(:disabled) { background: #1c4f78; }
 .error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
 .empty { padding: 48px 16px; text-align: center; color: var(--forever-muted); }
 .empty button { margin-top: 16px; }

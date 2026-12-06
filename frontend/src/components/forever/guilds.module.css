@@ -2,7 +2,7 @@
 .error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; }
 /* Leads back from a guild without a page; sits under the explanation, not flush against it. */
 .untrackedBack { margin: 18px 0 0; }
-.quiet { color: #c0bba9; font-size: 13px; }
+.quiet { color: #a3b6c6; font-size: 13px; }
 .gold { color: #f2d498; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -12,37 +12,37 @@
 .directoryResults { scroll-margin-top: 80px; }
 .directoryResults:focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; }
 .columnHeadings, .guildRow { display: grid; grid-template-columns: minmax(200px, 2.4fr) minmax(90px, .9fr) 72px 72px 80px minmax(150px, 1.4fr); align-items: center; gap: 20px; padding: 8px 16px; }
-.columnHeadings { padding-block: 9px; color: #aaa898; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid var(--row-line); }
+.columnHeadings { padding-block: 9px; color: #90a3b2; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid var(--row-line); }
 .guildList { margin: 0; padding: 0; list-style: none; }
-.guildRow { min-height: 58px; border-bottom: 1px solid var(--row-line); color: #e3ddcd; font-size: 13px; scroll-margin-block: 80px; transition: background .15s; }
+.guildRow { min-height: 58px; border-bottom: 1px solid var(--row-line); color: #ced9e2; font-size: 13px; scroll-margin-block: 80px; transition: background .15s; }
 .guildRow:is(:hover, :focus-visible) { background: var(--row-hover); }
-.guildRow:hover .guildIdentity strong { color: #fff0cd; }
-.guildRow:active { background: #d7b87522; }
-.guildRow:target { box-shadow: inset 3px 0 #d7b875; }
+.guildRow:hover .guildIdentity strong { color: #e6f6fd; }
+.guildRow:active { background: #6cc8ef22; }
+.guildRow:target { box-shadow: inset 3px 0 #6cc8ef; }
 .guildIdentity { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .guildIdentity > span:last-child { display: grid; gap: 2px; min-width: 0; }
-.guildIdentity strong { color: #edcf8d; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; transition: color .15s; }
-.guildIdentity small { color: #aaa99c; font-size: 11px; }
-.guildFaction > span { margin: 0; color: #c9c5b7; font-size: 12px; }
+.guildIdentity strong { color: #efd58d; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; transition: color .15s; }
+.guildIdentity small { color: #95a4b1; font-size: 11px; }
+.guildFaction > span { margin: 0; color: #b2c1ce; font-size: 12px; }
 .guildRow .number strong { font-size: 16px; font-weight: 600; }
 .raidProgress { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #8f8a78; font-size: 12px; font-variant-numeric: tabular-nums; }
 .raidProgress > span { display: inline-flex; align-items: center; gap: 5px; }
 .raidProgress > span[data-done] { color: #f2d498; font-weight: 600; }
 .empty { padding: 48px 16px; text-align: center; }
-.empty h2 { color: #d4ccba; font-size: 16px; font-weight: 500; margin-bottom: 16px; }
+.empty h2 { color: #b8c8d6; font-size: 16px; font-weight: 500; margin-bottom: 16px; }
 
 /* Guild profile: one compact bar with back, crest, name, key numbers and the Armory link. */
 .hero { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px 18px; }
-.back { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: #c9c2af; transition: color .15s, background .15s; }
-.back:hover { color: #fff0cd; background: #ffffff12; }
+.back { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: #abbecd; transition: color .15s, background .15s; }
+.back:hover { color: #e6f6fd; background: #ffffff12; }
 .back svg { width: 18px; height: 18px; }
 .heroName { min-width: 0; }
 .heroName h2 { font: 400 clamp(24px, 2.6vw, 32px)/1.05 "Forever Display", Georgia, serif; color: #f1d49a; text-shadow: 0 2px 8px #000; overflow-wrap: anywhere; }
-.heroMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 4px; color: #aaa898; font-size: 12px; }
+.heroMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 4px; color: #90a3b2; font-size: 12px; }
 .heroMeta > span { margin: 0; font-size: 12px; }
 .heroStats { display: flex; gap: 4px 24px; }
 .heroStats div { display: grid; gap: 1px; }
-.heroStats dt { color: #aaa898; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.heroStats dt { color: #90a3b2; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .heroStats dd { color: #f2d498; font: 400 22px/1.1 Georgia, serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .heroLink { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #ffffff0d; transition: background .15s, transform .15s; }
 .heroLink:hover { background: #ffffff1f; transform: translateY(-1px); }
@@ -52,10 +52,10 @@
 .dashboard { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .panel { min-width: 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--surface); }
 .panel.kills { margin-top: 12px; }
-.panel > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #d7b875; font: 600 12px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
-.panel > h3 :is(a, small) { color: #aaa898; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.panel > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #6cc8ef; font: 600 12px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.panel > h3 :is(a, small) { color: #90a3b2; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .panel > h3 a { color: #ecd5a1; transition: color .15s; }
-.panel > h3 a:hover { color: #fff0cd; }
+.panel > h3 a:hover { color: #e6f6fd; }
 /* Panel rows are whole links: the entire row highlights on hover. */
 .rowLinks { display: grid; gap: 1px; margin-inline: -8px; }
 .raidRow, .gearRow { display: grid; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 8px; color: inherit; transition: background .15s; }
@@ -63,28 +63,28 @@
 .gearRow { grid-template-columns: 26px 34px minmax(0, 1fr) auto; }
 .gearRow > span:nth-child(2) { width: 34px; height: 34px; }
 .raidRow:hover, .gearRow:hover, .raidRow:focus-visible, .gearRow:focus-visible { background: var(--row-hover); }
-.raidRow:hover strong { color: #fff0cd; }
+.raidRow:hover strong { color: #e6f6fd; }
 .gearRow:hover strong { filter: brightness(1.2); }
 .raidName { display: grid; gap: 3px; min-width: 0; }
 .raidName strong { color: #f1e5c9; font: 400 15px/1.2 Georgia, serif; overflow-wrap: anywhere; transition: color .15s; }
-.raidName small { color: #aaa898; font-size: 12px; }
+.raidName small { color: #90a3b2; font-size: 12px; }
 .raidName small > span { justify-self: start; }
 .classes { display: grid; gap: 3px; }
 .classes li { display: grid; grid-template-columns: 20px 74px minmax(0, 1fr) 28px; align-items: center; gap: 8px; font-size: 13px; }
 .className { color: var(--class-color); font-weight: 600; }
-.classBar { height: 8px; overflow: hidden; border-radius: 2px; background: #2a2b22; }
+.classBar { height: 8px; overflow: hidden; border-radius: 2px; background: #162a3a; }
 .classBar i { display: block; height: 100%; border-radius: 2px; background: var(--class-color); opacity: .85; }
 .classes b { color: #eee9dc; font-variant-numeric: tabular-nums; text-align: right; }
 .gearRow b { color: #f2d498; font: 400 18px Georgia, serif; font-variant-numeric: tabular-nums; }
 .memberText { display: grid; gap: 2px; min-width: 0; }
 .memberText a, .memberText > span, .memberText strong { font-weight: 600; overflow-wrap: anywhere; }
 .memberText a:hover { filter: brightness(1.25); }
-.memberText small { display: flex; align-items: center; gap: 5px; color: #aaa898; font-size: 11px; }
+.memberText small { display: flex; align-items: center; gap: 5px; color: #90a3b2; font-size: 11px; }
 
 /* Roster */
 .rosterSection { margin-top: 22px; }
 .rosterHeading { margin-bottom: 8px; color: #ecd8aa; font: 400 22px Georgia, serif; }
-.scroll { overflow: auto; scrollbar-color: #80704b #151c16; }
+.scroll { overflow: auto; scrollbar-color: #80704b #0c1b27; }
 .scroll:focus-visible { outline: 2px solid #efd58d; outline-offset: -2px; }
 .table { min-width: 760px; }
 .table td { vertical-align: middle; }
@@ -93,11 +93,11 @@
 .table th:nth-child(4) { width: 30%; }
 .numberCell { text-align: right; font-variant-numeric: tabular-nums; }
 .member { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.member .memberText small { color: #aaa99c; }
+.member .memberText small { color: #95a4b1; }
 .level { color: #ecd49b; font: 20px/1 Georgia, serif; }
 .iconLabel { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .quietCell { color: #77735f; }
-.quietText { color: #c9c4b6; }
+.quietText { color: #b1c1ce; }
 
 @media (max-width: 1100px) {
   .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -112,8 +112,8 @@
   .guildRow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 12px; }
   .guildIdentity, .raidProgress { grid-column: 1 / -1; }
   .guildRow .number { text-align: left; }
-  .guildRow .number::after { content: attr(data-label); display: block; margin-top: 2px; color: #aaa99c; font-size: 10px; }
-  .guildRow:target { box-shadow: none; background: #d7b8750c; }
+  .guildRow .number::after { content: attr(data-label); display: block; margin-top: 2px; color: #95a4b1; font-size: 10px; }
+  .guildRow:target { box-shadow: none; background: #6cc8ef0c; }
   .hero { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   .heroStats { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; gap: 6px 22px; padding-left: 6px; }
 }

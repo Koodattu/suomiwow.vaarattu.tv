@@ -189,7 +189,7 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
     });
 
     await t.test("level 60s are checked every two hours; an unchanged character answers 304 and keeps its data", async () => {
-      await guild(); await tracked("capped-member", { level: 60, blizzardId: 2118448, sourceUpdatedAt: new Date(Date.now() - DAY) });
+      await guild(); await tracked("capped-member", { level: 60, blizzardId: 2118448, gender: "male", sourceUpdatedAt: new Date(Date.now() - DAY) });
       await run([member("capped-member", 60)]);
       const since: (Date | null | undefined)[] = [];
       await run(roster([]), async (identity: { slug: string }, after?: Date | null) => { since.push(after); return null; });
@@ -203,6 +203,10 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       const saved = await find("capped-member");
       assert.ok(saved.statsNextCheckAt! <= new Date(), "a new save makes the profile details due");
       assert.deepEqual(saved.onlineDays, [savedAt], "a level 60's save time is when it was last online");
+      await ForeverCharacter.updateOne({ _id: checked._id }, { $set: { nextFetchAt: new Date(0) }, $unset: { gender: 1 } });
+      since.length = 0;
+      await run(roster([]), async (_identity: { slug: string }, after?: Date | null) => { since.push(after); return null; });
+      assert.deepEqual(since, [null], "a character without a known gender is read in full once, to pick its 3D model");
     });
 
     await t.test("manual refresh requests survive roster updates for level 60s and instant refresh precedes a due guild", async t => {

@@ -18,6 +18,7 @@ const characterSchema = new Schema({
   }, { _id: false }) },
   twitchChannel: String, twitchIsLive: Boolean, twitchCheckedAt: Date, twitchNextCheckAt: Date,
   name: String, level: Number, className: String, race: String, faction: String, ruleset: String, avatarUrl: String, blizzardId: Number,
+  gender: { type: String, enum: ["male", "female"] },
   sourceUpdatedAt: Date, lastLevelAt: Date, refreshRequestedAt: Date, refreshQueuedAt: Date,
   estimatedLevel60At: Date, level60NextCheckAt: Date,
   // Profile details (gear, talents, statistics, achievements). A level 60's are due when Blizzard saves the

@@ -4,10 +4,13 @@
 export const ARMORY_ORIGIN = "https://worldofwarcraft.blizzard.com";
 export type ForeverRegion = "eu" | "us";
 export interface ForeverIdentity { region: ForeverRegion; slug: string }
+export type ForeverGender = "male" | "female";
 export interface ForeverProfile extends ForeverIdentity {
   name: string; level: number; className: string; race: string; faction: string;
   /** Blizzard's character ID; the portrait and render URLs derive from it. */
   blizzardId?: number; avatarUrl?: string | null; ruleset: string;
+  /** Picks the character's 3D model; absent when Blizzard did not say. */
+  gender?: ForeverGender;
   /** When Blizzard last saved the character (the response's Last-Modified). */
   sourceUpdatedAt: Date; guild: (ForeverIdentity & { name: string }) | null;
 }
@@ -76,6 +79,12 @@ function fullName(value: Record<string, any>, expectedSlug?: string) {
   return { name: `${name} ${surname}`, slug };
 }
 const FACTIONS: Record<string, string> = { HORDE: "Horde", ALLIANCE: "Alliance" };
+const GENDERS: Record<string, ForeverGender> = { MALE: "male", FEMALE: "female" };
+/** The profile API names a gender in `type`, the public Armory page in `enum`. */
+const gender = (value: any) => {
+  const known = GENDERS[value?.type ?? value?.enum];
+  return known ? { gender: known } : {};
+};
 
 /** Blizzard files renders under the character ID modulo 256; the profile media endpoint returns these same URLs. */
 export function characterRenders(region: ForeverRegion, id: number) {
@@ -95,7 +104,7 @@ export function parseCharacterSummary(value: unknown, expected: ForeverIdentity,
   const id = blizzardId(character.id);
   return { ...expected, name, level: level(character.level),
     className: label(character.character_class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
-    ruleset: label(character.ruleset?.name), guild,
+    ruleset: label(character.ruleset?.name), guild, ...gender(character.gender),
     sourceUpdatedAt: lastModified && lastModified.getTime() <= now + 300_000 ? lastModified : new Date(now),
     ...(id ? { blizzardId: id, avatarUrl: characterRenders(expected.region, id).avatarUrl } : {}) };
 }
@@ -164,7 +173,7 @@ export function retryAfter(value: string | null, now = Date.now()): number {
 }
 
 /** Reads a text body, bounding even chunked responses before decoding. */
-async function boundedText(response: Response, maxBytes: number): Promise<string> {
+export async function boundedText(response: Response, maxBytes: number): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) throw new ArmoryError("invalid_data");
   const chunks: Uint8Array[] = []; let size = 0;
@@ -293,7 +302,7 @@ export function parseCharacterPage(html: string, expected: ForeverIdentity, now 
   const id = portrait && portrait[1] === expected.region && Number(portrait[3]) % 256 === Number(portrait[2]) ? blizzardId(Number(portrait[3])) : undefined;
   return { ...expected, name, level: level(character.level),
     className: label(character.class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
-    ruleset: label(character.ruleset?.name), guild, sourceUpdatedAt: new Date(savedAt),
+    ruleset: label(character.ruleset?.name), guild, ...gender(character.gender), sourceUpdatedAt: new Date(savedAt),
     ...(id ? { blizzardId: id, avatarUrl: characterRenders(expected.region, id).avatarUrl } : {}) };
 }
 

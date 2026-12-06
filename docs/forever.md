@@ -162,6 +162,21 @@ kind of effect (Equip, Chance on hit, Use) are set apart by a small gap. Talents
 stored in `forever_character_details`, beside the character, so leaderboard scans stay small. The render and
 portrait URLs derive from Blizzard's character ID (`render.worldofwarcraft.com/forever-eu/character/<id % 256>/<id>-…`).
 
+**3D character.** The gear tile draws the character with Wowhead's model viewer (`ForeverModelViewer.tsx`),
+the one on Wowhead's item pages, and shows the render image until the model has loaded, or for good when there
+is no WebGL or the viewer fails. The viewer build is pinned (`35ee72d`) and loads on demand with jQuery from
+cdnjs (with an integrity hash). Wowhead sends no CORS headers, so the viewer and its model files come through
+the `/modelviewer/classicplus/*` rewrite in `next.config.ts`, keeping Wowhead's 30-day cache headers. The
+mouse wheel scrolls the page, and nothing is drawn while the model is off screen. The profile's `model` gives
+Wowhead's model ID for the race and gender (`forever-appearance.ts`; both Skyborne races use 218 and 219) and
+`[inventory type, display ID]` for each worn item except jewellery and the ranged slot. Blizzard's API has no
+display IDs; Forever's game tables do. The appearance worker (`forever-appearance.ts`) reads
+`ItemModifiedAppearance`, `ItemAppearance` and `Item` from wago.tools (branch `wowf`) once a day and stores
+`displayId` and `inventoryType` on each `forever_items` row, filling rows first seen later every ten minutes.
+Gender comes from the profile summary (or the public Armory page); characters without one are read in full
+once. Limits: every character has the default face, skin and hair (customizations are not in the data we read),
+transmogs and hidden helms or cloaks are not shown, and Wowhead could block or change the files at any time.
+
 **Icons** are not part of the profile API. Each item, talent spell, specialization and profession ID is
 queued once in `forever_media` and resolved from `/data/wow/media/<kind>/<id>` in `static-forever-eu`;
 IDs without media are retried weekly. Pages join the icons when read.
@@ -466,10 +481,11 @@ is read only as the character summary fallback described below.
 | Item levels | `/data/wow/item/<id>` (`static-forever-eu`, then `static-classic1x-eu`); Wowhead's tooltip where both lack the item |
 | Icons | `/data/wow/media/<kind>/<id>` (`static-forever-eu`) |
 | Item effects Blizzard leaves out | Wowhead: `nether.wowhead.com/forever/tooltip/item/<id>` (not Blizzard) |
+| Item display IDs for the 3D character | wago.tools game tables, branch `wowf` (not Blizzard) |
 
 Profiles answer `If-Modified-Since` with 304 while the character is unsaved since our copy, so a check
 of an idle character returns no body. The first API read of each character is unconditional, to record
-its character ID. Characters below level 10 return 404. The official roster matched the website roster
+its character ID and gender. Characters below level 10 return 404. The official roster matched the website roster
 for all 1,876 members of eight sampled guilds, and the guild API's ruleset matched all 803 members whose own
 profile was read. Responses are bounded to 4 MB and 20 seconds, redirects are rejected and every identity
 is checked against the request. Guild and member identities are realmless.

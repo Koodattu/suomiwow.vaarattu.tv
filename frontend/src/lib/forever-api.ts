@@ -33,12 +33,16 @@ export interface ForeverGearItem {
 export type ForeverRecordKey = "questsCompleted" | "dungeonsEntered" | "raidsEntered" | "totalKills" | "totalDeaths" | "battlegroundsWon"
   | "duelsWon" | "epicsEquipped" | "epicsAcquired" | "mounts" | "exalted" | "flightPaths" | "fishCaught";
 export interface ForeverBossKill { boss: string; instance: string; count: number; lastKillAt: string; firstKillAt: string | null }
+/** Wowhead's character model and the worn items as [inventory type, display ID]. */
+export interface ForeverModel { modelId: number; items: [number, number][] }
 export interface ForeverProfile {
   armoryFetchedAt: string | null; statsFetchedAt: string | null;
   gear: ForeverGearItem[]; itemLevel: { average: number; unknown: number } | null;
   specs: { name: string; points: number; icon: string | null; talents: { id: number; name: string; rank: number; icon: string | null }[] }[];
   professions: { name: string; icon: string | null; skill: number; max: number; primary: boolean }[];
   honorableKills: number | null; pvpRank: number | null; renderUrl: string | null;
+  /** What the 3D viewer draws; null when the character's race or gender is unknown. */
+  model: ForeverModel | null;
   records: Partial<Record<ForeverRecordKey, number>> | null;
   achievements: { id: number; name: string; completedAt: string }[]; achievementCount: number;
   bosses: ForeverBossKill[];

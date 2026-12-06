@@ -19,6 +19,12 @@ const nextConfig: NextConfig = {
         source: "/api/ccg/media/supporter/:assetId",
         destination: `${backendUrl}/api/ccg/media/supporter/:assetId`,
       },
+      // Wowhead's model viewer and its files, for the Forever 3D character (ForeverModelViewer.tsx). Wowhead
+      // sends no CORS headers, so the browser loads them from this site; Wowhead's own cache headers pass through.
+      {
+        source: "/modelviewer/classicplus/:path*",
+        destination: "https://wow.zamimg.com/modelviewer/classicplus/:path*",
+      },
     ];
   },
   async redirects() {

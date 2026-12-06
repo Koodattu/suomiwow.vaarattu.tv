@@ -8,6 +8,7 @@ import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, typ
 import { getRankColor } from "@/lib/utils";
 import { classColor, ForeverDate, Skeleton } from "./ForeverShared";
 import { CharacterRender, RaidIcon } from "./ForeverIcons";
+import ForeverModelViewer from "./ForeverModelViewer";
 import { KillTime, RaidOpens, raidStatus, RaidPips } from "./ForeverRaidParts";
 import styles from "./profile.module.css";
 
@@ -144,9 +145,14 @@ export function ProfileGear({ profile }: { profile?: ForeverProfile }) {
   const t = useTranslations("forever.profile");
   const bySlot = new Map(profile?.gear.map(item => [item.slot, item]));
   const loading = !profile;
+  // The render image shows until the 3D character has loaded, and stays if it cannot.
+  const modelKey = profile?.model ? JSON.stringify(profile.model) : null;
+  const [modelState, setModelState] = useState<{ key: string | null; state: "ready" | "failed" }>();
+  const model = modelState?.key === modelKey ? modelState.state : "loading";
   return <div className={styles.paperdoll}>
     <div className={styles.figure} aria-hidden="true">
-      {profile?.renderUrl && <span className={styles.figureFit}><CharacterRender src={profile.renderUrl} priority /></span>}
+      {profile?.model && model !== "failed" && <ForeverModelViewer model={profile.model} onState={state => setModelState({ key: modelKey, state })} />}
+      {profile?.renderUrl && model !== "ready" && <span className={styles.figureFit}><CharacterRender src={profile.renderUrl} priority /></span>}
     </div>
     {loading || profile.gear.length ? <>
       <ul className={styles.left} aria-label={t("gear")}>{LEFT.map(slot => <GearSlot key={slot} item={bySlot.get(slot)} align="left" loading={loading} />)}</ul>

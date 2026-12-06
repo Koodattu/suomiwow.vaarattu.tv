@@ -128,7 +128,7 @@ export class ForeverRunner {
       ] };
       // Follow the scheduler's priority order. Once a lane supplies this turn,
       // candidates from lower-priority lanes would only be discarded.
-      const selectionFields = "region slug failures refreshRequestedAt refreshQueuedAt lowLevelRecheck level profileLevel profileFetchedAt sourceUpdatedAt rosterObservedAt blizzardId";
+      const selectionFields = "region slug failures refreshRequestedAt refreshQueuedAt lowLevelRecheck level profileLevel profileFetchedAt sourceUpdatedAt rosterObservedAt blizzardId gender";
       const priorityCharacter = await ForeverCharacter.findOne({ ...visible, ...profileFetchEligibility,
         status: "tracked", refreshRequestedAt: { $ne: null } }).sort({ refreshRequestedAt: 1, _id: 1 }).select(selectionFields).lean();
       const newCharacterTurns = lease.consecutiveNewCharacters ?? 0;
@@ -177,8 +177,9 @@ export class ForeverRunner {
           roster = await this.source.roster(identity);
         } else {
           // Blizzard answers 304 while the character is unsaved since our copy. The first API read is
-          // unconditional, so it records the character ID that portraits and renders derive from.
-          profile = await this.source.character(identity, character!.blizzardId && !character!.lowLevelRecheck ? character!.sourceUpdatedAt : null);
+          // unconditional, so it records the character ID that portraits and renders derive from, and the gender
+          // that picks the 3D model.
+          profile = await this.source.character(identity, character!.blizzardId && character!.gender && !character!.lowLevelRecheck ? character!.sourceUpdatedAt : null);
           if (profile && character!.lowLevelRecheck && profile.level < MIN_PROFILE_LEVEL) throw new ArmoryError("not_found", 404);
           if (profile) validateProgress({ level: character!.profileLevel ?? (character!.rosterObservedAt ? undefined : character!.level),
             sourceUpdatedAt: character!.sourceUpdatedAt }, profile);

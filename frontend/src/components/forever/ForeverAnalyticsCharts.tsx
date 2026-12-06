@@ -9,7 +9,7 @@ import styles from "./analytics.module.css";
 
 const number = new Intl.NumberFormat("fi-FI", { maximumFractionDigits: 1 });
 const percent = (count: number, total: number) => `${number.format(total ? 100 * count / total : 0)} %`;
-const axis = { fill: "#b9b4a4", fontSize: 11 };
+const axis = { fill: "#9eb0bf", fontSize: 11 };
 const factionColors = { alliance: "#5794db", horde: "#c75750", unknown: "#b5be89" };
 const date = (timestamp: number) => new Intl.DateTimeFormat("fi-FI", { timeZone: "Europe/Helsinki", day: "numeric", month: "numeric" }).format(timestamp);
 
@@ -78,15 +78,15 @@ export default function ForeverAnalyticsCharts({ data, distribution = data.level
       <div className={styles.chart}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <BarChart data={distribution} margin={{ top: 12, right: 6, left: 0, bottom: 0 }} aria-label={t("analytics.levelDistribution")}>
-            <CartesianGrid vertical={false} stroke="#afc2a625" strokeDasharray="3 4" />
-            <XAxis dataKey="level" ticks={[1, 10, 20, 30, 40, 50, 60]} interval={0} tick={axis} tickLine={false} stroke="#494f40" />
+            <CartesianGrid vertical={false} stroke="#a8c4d825" strokeDasharray="3 4" />
+            <XAxis dataKey="level" ticks={[1, 10, 20, 30, 40, 50, 60]} interval={0} tick={axis} tickLine={false} stroke="#2c4a63" />
             <YAxis domain={[0, distributionMaximum]} allowDataOverflow allowDecimals={false} width={42} tick={axis} axisLine={false} tickLine={false} />
-            <Tooltip cursor={{ fill: "#d7b87513" }} content={({ active, payload }) => {
+            <Tooltip cursor={{ fill: "#6cc8ef13" }} content={({ active, payload }) => {
               const point = payload?.[0]?.payload as ForeverAnalytics["levels"][number] | undefined;
               return active && point ? <div className={styles.tooltip} role="status"><strong>{t("levelValue", { level: point.level })}</strong><span>{t("analytics.characterCount", { count: point.count })} · {percent(point.count, distributionTotal)}</span></div> : null;
             }} />
-            <Bar dataKey="count" fill="#d7b875" isAnimationActive={false} radius={[2, 2, 0, 0]}>
-              {distribution.map(entry => <Cell key={entry.level} fill={entry.level < minimumLevel ? "#62685f" : "#d7b875"} />)}
+            <Bar dataKey="count" fill="#6cc8ef" isAnimationActive={false} radius={[2, 2, 0, 0]}>
+              {distribution.map(entry => <Cell key={entry.level} fill={entry.level < minimumLevel ? "#3a5670" : "#6cc8ef"} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -125,19 +125,19 @@ export default function ForeverAnalyticsCharts({ data, distribution = data.level
         {controls && <p className={styles.note}>{data.onlineSince
           ? t("analytics.activityRuleOnline", { since: new Intl.DateTimeFormat("fi-FI", { timeZone: "Europe/Helsinki", day: "numeric", month: "numeric", year: "numeric" }).format(Date.parse(data.onlineSince)) })
           : t("analytics.activityRule")}</p>}
-        <div className={styles.legend}><span><i style={{ background: "#d7b875" }} />{t("analytics.active")}</span><span><i style={{ background: "#849b93" }} />{t("analytics.observed")}</span></div>
+        <div className={styles.legend}><span><i style={{ background: "#6cc8ef" }} />{t("analytics.active")}</span><span><i style={{ background: "#7b92a4" }} />{t("analytics.observed")}</span></div>
         <div className={styles.chart}>
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <LineChart data={activity} margin={{ top: 10, right: 12, left: 0, bottom: 0 }} aria-label={t("analytics.activity")}>
-              <CartesianGrid vertical={false} stroke="#afc2a625" strokeDasharray="3 4" />
-              <XAxis dataKey="timestamp" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={date} tickCount={7} minTickGap={40} tick={axis} tickLine={false} stroke="#494f40" />
+              <CartesianGrid vertical={false} stroke="#a8c4d825" strokeDasharray="3 4" />
+              <XAxis dataKey="timestamp" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={date} tickCount={7} minTickGap={40} tick={axis} tickLine={false} stroke="#2c4a63" />
               <YAxis allowDecimals={false} domain={[0, "auto"]} width={42} tick={axis} axisLine={false} tickLine={false} />
               <Tooltip content={({ active, payload }) => {
                 const point = payload?.[0]?.payload as (typeof activity)[number] | undefined;
                 return active && point ? <div className={styles.tooltip} role="status"><strong>{formatForeverDate(point.at)}</strong><span>{t("analytics.active")}: {number.format(point.active)} · {percent(point.active, point.observed)}</span><span>{t("analytics.observed")}: {number.format(point.observed)}</span>{point.partial && <small>{t("analytics.partialWindow")}</small>}</div> : null;
               }} />
-              <Line dataKey="observed" type="linear" stroke="#849b93" strokeDasharray="5 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-              <Line dataKey="active" type="linear" stroke="#d7b875" strokeWidth={2.5} dot={activity.length === 1 ? { r: 4 } : false} activeDot={{ r: 5 }} isAnimationActive={false} />
+              <Line dataKey="observed" type="linear" stroke="#7b92a4" strokeDasharray="5 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+              <Line dataKey="active" type="linear" stroke="#6cc8ef" strokeWidth={2.5} dot={activity.length === 1 ? { r: 4 } : false} activeDot={{ r: 5 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>

@@ -1,6 +1,7 @@
 # Forever: ideas from armorywowforever.com
 
-Status: **deferred**. Nothing here is scheduled. This is a planning note from a review of
+Status: **partly built** (December 2026): the palette (backlog 1) and a 3D viewer prototype (backlog 3,
+see "3D character" in `docs/forever.md`). The rest is deferred. This is a planning note from a review of
 [armorywowforever.com](https://armorywowforever.com/) on 6 December 2026, an unofficial WoW Forever armory.
 It records how their instant 3D character works, what their look does well, and which features we could
 borrow. Pick items from the backlog at the end when Forever work resumes.
@@ -186,9 +187,11 @@ nothing for raids.
 
 All deferred. Rough size in brackets.
 
-1. Navy and light-blue Forever palette, gold kept for prestige [medium, CSS only].
+1. ~~Navy and light-blue Forever palette, gold kept for prestige~~ Done: navy base with a blue glow, gold for
+   the frame (borders, buttons, active nav, headings, cream text), light blue for links and charts.
 2. Profile header band: avatar, identity, big gearscore and item level [small].
-3. 3D character viewer behind a proxy, with render placeholder and fallback [large; needs the risk decision].
+3. 3D character viewer behind a proxy, with render placeholder and fallback. Prototype built; still missing
+   customizations, transmogs and hidden slots [large; needs the risk decision before release].
 4. Guild "Contact in game" with Copy /w for GM and officers [small].
 5. Class rank per region and mode on the profile [medium].
 6. Recently viewed characters on the Forever home [small].

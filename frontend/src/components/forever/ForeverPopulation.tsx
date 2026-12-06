@@ -29,7 +29,7 @@ function Breakdown({ title, entries, total }: {
               const entry = payload?.[0]?.payload as (typeof chartData)[number] | undefined;
               return active && entry ? <div className={styles.chartTooltip} role="status"><strong>{entry.label}</strong><span>{number.format(entry.count)} ({percent.format(total ? entry.count / total : 0)})</span></div> : null;
             }} />
-            <Pie data={chartData} dataKey="count" nameKey="label" outerRadius="95%" stroke="#172018" strokeWidth={1} isAnimationActive={false}
+            <Pie data={chartData} dataKey="count" nameKey="label" outerRadius="95%" stroke="#0b1e2e" strokeWidth={1} isAnimationActive={false}
               onMouseEnter={(_, index) => setActiveIndex(index)} onMouseLeave={() => setActiveIndex(null)}>
               {chartData.map((entry, index) => <Cell key={entry.name ?? "unknown"} fill={color(entry.name)} opacity={activeIndex === null || activeIndex === index ? 1 : .45} />)}
             </Pie>
