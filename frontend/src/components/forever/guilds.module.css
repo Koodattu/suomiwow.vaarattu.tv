@@ -11,7 +11,7 @@
 .directory { border-radius: 12px; background: var(--surface); }
 .directoryResults { scroll-margin-top: 80px; }
 .directoryResults:focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; }
-.columnHeadings, .guildRow { display: grid; grid-template-columns: minmax(200px, 2.4fr) minmax(90px, .9fr) 72px 72px 80px minmax(150px, 1.4fr); align-items: center; gap: 20px; padding: 8px 16px; }
+.columnHeadings, .guildRow { display: grid; grid-template-columns: minmax(200px, 2.4fr) 84px 64px 64px 72px minmax(150px, 1.4fr) 88px; align-items: center; gap: 18px; padding: 8px 16px; }
 .columnHeadings { padding-block: 9px; color: #90a3b2; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid var(--row-line); }
 .guildList { margin: 0; padding: 0; list-style: none; }
 .guildRow { min-height: 58px; border-bottom: 1px solid var(--row-line); color: #ced9e2; font-size: 13px; scroll-margin-block: 80px; transition: background .15s; }
@@ -22,9 +22,11 @@
 .guildIdentity { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .guildIdentity > span:last-child { display: grid; gap: 2px; min-width: 0; }
 .guildIdentity strong { color: #efd58d; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; transition: color .15s; }
-.guildIdentity small { color: #95a4b1; font-size: 11px; }
-.guildFaction > span { margin: 0; color: #b2c1ce; font-size: 12px; }
+.guildIdentity small { display: flex; align-items: center; gap: 5px; color: #95a4b1; font-size: 11px; }
 .guildRow .number strong { font-size: 16px; font-weight: 600; }
+.guildRow .number small { display: block; color: #95a4b1; font-size: 10px; white-space: nowrap; }
+.raidProgress small { color: #6cc8ef; font-weight: 600; }
+.founded { color: #b2c1ce; font-size: 12px; }
 .raidProgress { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #8f8a78; font-size: 12px; font-variant-numeric: tabular-nums; }
 .raidProgress > span { display: inline-flex; align-items: center; gap: 5px; }
 .raidProgress > span[data-done] { color: #f2d498; font-weight: 600; }
@@ -86,16 +88,11 @@
 .rosterHeading { margin-bottom: 8px; color: #ecd8aa; font: 400 22px Georgia, serif; }
 .scroll { overflow: auto; scrollbar-color: #80704b #0c1b27; }
 .scroll:focus-visible { outline: 2px solid #efd58d; outline-offset: -2px; }
-.table { min-width: 760px; }
+.table { min-width: 720px; }
 .table td { vertical-align: middle; }
-.table th:first-child { width: 32%; }
-.table th:is(:nth-child(2), :nth-child(3)) { width: 10%; }
-.table th:nth-child(4) { width: 30%; }
+.table th:first-child { width: 38%; }
 .numberCell { text-align: right; font-variant-numeric: tabular-nums; }
-.member { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.member .memberText small { color: #95a4b1; }
 .level { color: #ecd49b; font: 20px/1 Georgia, serif; }
-.iconLabel { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .quietCell { color: #77735f; }
 .quietText { color: #b1c1ce; }
 
@@ -104,18 +101,23 @@
   .dashboard > :first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 900px) {
-  .columnHeadings, .guildRow { grid-template-columns: minmax(180px, 2fr) 70px 70px 70px minmax(120px, 1.2fr); }
-  .columnHeadings > :nth-child(2), .guildFaction { display: none; }
+  .columnHeadings, .guildRow { grid-template-columns: minmax(160px, 2fr) 72px 56px 56px 64px minmax(110px, 1.2fr) 76px; gap: 12px; }
 }
 @media (max-width: 800px) {
   .columnHeadings { display: none; }
   .guildRow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 12px; }
   .guildIdentity, .raidProgress { grid-column: 1 / -1; }
+  /* Raids close the card, after the numbers. */
+  .raidProgress { order: 1; }
   .guildRow .number { text-align: left; }
   .guildRow .number::after { content: attr(data-label); display: block; margin-top: 2px; color: #95a4b1; font-size: 10px; }
   .guildRow:target { box-shadow: none; background: #6cc8ef0c; }
   .hero { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   .heroStats { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; gap: 6px 22px; padding-left: 6px; }
+}
+@media (max-width: 760px) {
+  .scroll { overflow: visible; }
+  .table { min-width: 0; }
 }
 @media (max-width: 640px) {
   .dashboard { grid-template-columns: 1fr; }

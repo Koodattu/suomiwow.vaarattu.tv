@@ -49,6 +49,7 @@ test("update ages advance through minutes, hours and days without rounding up", 
 test("Forever dates always use Finnish numbers and Helsinki time including daylight saving", () => {
   assert.equal(formatForeverDate("2026-11-05T15:04:00Z"), "5.11.2026 17.04");
   assert.equal(formatForeverDate("2026-11-05T15:04:00Z", true), "5.11. 17.04");
+  assert.equal(formatForeverDate("2026-11-05T23:30:00Z", "date"), "6.11.2026", "the Helsinki date, without the time");
   assert.equal(formatForeverDate("2026-07-05T21:04:00Z"), "6.7.2026 00.04");
   assert.equal(formatForeverDate("invalid"), "—");
 });

@@ -1,14 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
-import { classColor, FilterSearch, ForeverErrorMessage, ForeverPager, openRow, Portrait } from "@/components/forever/ForeverShared";
-import { SpecIcon } from "@/components/forever/ForeverIcons";
+import { CharacterIdentity, FilterSearch, ForeverErrorMessage, ForeverPager, ForeverUpdated, GuildColumn, openRow } from "@/components/forever/ForeverShared";
 import ForeverPodium from "@/components/forever/ForeverPodium";
-import { guildPath } from "@/components/forever/ForeverRaidParts";
 import { getRankColor } from "@/lib/utils";
 import { foreverCharacterPath } from "@/lib/forever-api";
 import { foreverRecordsOptions, readForeverRecordsRequest } from "@/lib/forever-queries";
@@ -73,20 +70,25 @@ export default function ForeverRecordsBoard() {
       {query.error && <div className={`${styles.errorRow} ${styles.boardError}`}><ForeverErrorMessage error={query.error} /></div>}
       {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
       {data && <div aria-busy={query.isPlaceholderData || undefined} className={styles.results}>
-        {data.rows.length ? <>
-        <div className={`${styles.row} ${styles.rowHeadings}`} aria-hidden="true">
-          <span className={styles.rank}>{t("rank")}</span><span>{t("character")}</span><span>{t("guild")}</span><span className={styles.valueHeading}>{t(`records.boards.${board}`)}</span>
-        </div>
-        <ol className={styles.rows}>{data.rows.map(row => { const profile = foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id });
-          return <li key={row.id} className={`${styles.row} ${world.linkRow}`} onClick={event => openRow(event, profile, router)}>
-          <span className={styles.rank} style={getRankColor(row.rank, data.ranked)}>{row.rank}</span>
-          <div className={styles.who}><Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />
-            <div><Link href={profile} style={{ color: classColor(row.className ?? undefined) }}>{row.name}</Link>
-              <small><SpecIcon spec={row.spec} size={14} />{[row.spec?.name, row.className].filter(Boolean).join(" ")} · {t("levelValue", { level: row.level ?? "—" })}</small></div></div>
-          <div className={styles.guildCell}>{row.guild ? <Link href={guildPath(row.guild)}>‹{row.guild.name}›</Link> : "—"}<small>{row.ruleset}</small></div>
-          <div className={styles.value}>{value(row.values[board] ?? 0)}
-            {board === "itemLevel" && row.itemLevelUnknown ? <small>{t("profile.itemLevelPartial", { count: row.itemLevelUnknown })}</small> : null}</div>
-        </li>; })}</ol></> : <p className={world.empty}>{t(filtered ? "records.noMatches" : "records.empty")}</p>}
+        {data.rows.length ? <div className={world.tableScroll} role="region" aria-label={t(`records.boards.${board}`)} tabIndex={0}>
+          <table className={`${world.table} ${world.recordsTable}`}>
+            <thead><tr>
+              <th scope="col" className={world.rankCell}>{t("rank")}</th><th scope="col" className={world.characterCell}>{t("character")}</th>
+              <th scope="col" className={world.guildCell}>{t("guild")}</th><th scope="col" className={world.numberCell}>{t("level")}</th>
+              <th scope="col" className={world.numberCell}>{t(`records.boards.${board}`)}</th><th scope="col">{t("lastSeen")}</th>
+            </tr></thead>
+            <tbody>{data.rows.map(row => { const profile = foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id });
+              return <tr key={row.id} className={world.linkRow} onClick={event => openRow(event, profile, router)}>
+                <td className={world.rankCell} style={getRankColor(row.rank, data.ranked)}>{row.rank}</td>
+                <td className={world.characterCell}><CharacterIdentity character={row} href={profile} /></td>
+                <td className={world.guildCell} data-label={t("guild")}><GuildColumn guild={row.guild} faction={row.faction} ruleset={row.ruleset} /></td>
+                <td className={world.numberCell} data-label={t("level")}>{row.level ?? "—"}</td>
+                <td className={`${world.numberCell} ${world.primaryCell}`}><span className={styles.value}>{value(row.values[board] ?? 0)}
+                  {board === "itemLevel" && row.itemLevelUnknown ? <small>{t("profile.itemLevelPartial", { count: row.itemLevelUnknown })}</small> : null}</span></td>
+                <td data-label={t("lastSeen")}><span className={world.checked}><ForeverUpdated value={row.lastSeenAt} /></span></td>
+              </tr>; })}</tbody>
+          </table>
+        </div> : <p className={world.empty}>{t(filtered ? "records.noMatches" : "records.empty")}</p>}
         {pages > 1 && <div className={world.boardFoot}><span /><ForeverPager page={data.page} pages={pages} onPage={goTo} label={t("records.pages")} /></div>}
       </div>}
     </section>

@@ -2,10 +2,12 @@
 
 import { useId, useState, type CSSProperties, type MouseEvent } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useNow, useTranslations } from "next-intl";
 import { FiChevronLeft, FiChevronRight, FiSearch } from "react-icons/fi";
 import { useAuth } from "@/context/AuthContext";
-import { foreverApi, foreverUpdateAge, formatForeverDate, ForeverApiError, ForeverWorker, isForeverStreamLive, type ForeverCharacter } from "@/lib/forever-api";
+import { foreverApi, foreverGuildPath, foreverRace, foreverUpdateAge, formatForeverDate, ForeverApiError, ForeverWorker, isForeverStreamLive, type ForeverCharacter, type ForeverSpec } from "@/lib/forever-api";
+import { SpecIcon } from "./ForeverIcons";
 import styles from "./forever.module.css";
 
 export const controlClass = styles.select;
@@ -98,7 +100,38 @@ export function Faction({ name }: { name?: string }) {
   return <span className={styles.faction}><Image src={`/custom_components/${name.toLowerCase()}_circle.png`} width={16} height={16} alt="" />{t(`factions.${name.toLowerCase()}`)}</span>;
 }
 
-export function ForeverDate({ value, compact = false }: { value?: string | null; compact?: boolean }) {
+/** A faction crest with its name for screen readers and on hover. */
+export function FactionIcon({ name }: { name?: string | null }) {
+  const t = useTranslations("forever");
+  if (name !== "Horde" && name !== "Alliance") return null;
+  const label = t(`factions.${name.toLowerCase()}`);
+  return <Image className={styles.factionIcon} src={`/custom_components/${name.toLowerCase()}_circle.png`} width={14} height={14} alt={label} title={label} />;
+}
+
+type TableCharacter = { name: string; avatarUrl?: string | null; className?: string | null; race?: string | null; spec?: ForeverSpec | null };
+/** The character column of every character table: portrait and name, then main talent tree, class and race. */
+export function CharacterIdentity({ character, href }: { character: TableCharacter; href: string | null }) {
+  const className = character.className ?? undefined;
+  const line = [[character.spec?.name, className].filter(Boolean).join(" "), character.race ? foreverRace(character.race) : ""].filter(Boolean).join(" · ");
+  const body = <>
+    <Portrait character={{ avatarUrl: character.avatarUrl ?? null, className }} />
+    <span className={styles.identityText}>
+      <span className={styles.name} style={{ color: classColor(className) }}>{character.name}</span>
+      {line && <span className={styles.raceClass}><SpecIcon spec={character.spec} size={14} />{line}</span>}
+    </span>
+  </>;
+  return href ? <Link className={styles.identity} href={href}>{body}</Link> : <span className={styles.identity}>{body}</span>;
+}
+
+/** The guild column of every character table: the guild's page, then its faction and ruleset. */
+export function GuildColumn({ guild, faction, ruleset }: { guild?: { name: string; slug: string; region?: string } | null; faction?: string | null; ruleset?: string | null }) {
+  return <>
+    {guild ? <Link className={styles.guild} href={foreverGuildPath({ region: guild.region ?? "eu", slug: guild.slug })}>‹{guild.name}›</Link> : <span className={styles.guild}>—</span>}
+    {(faction || ruleset) && <span className={styles.guildMeta}><FactionIcon name={faction} />{ruleset}</span>}
+  </>;
+}
+
+export function ForeverDate({ value, compact = false }: { value?: string | null; compact?: boolean | "date" }) {
   if (!value) return <span>—</span>;
   return <time dateTime={value} title={formatForeverDate(value)}>{formatForeverDate(value, compact)}</time>;
 }

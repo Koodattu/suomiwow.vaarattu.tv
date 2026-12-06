@@ -8,10 +8,13 @@ import { mockSnapshotStorage } from "./helpers/snapshot-cache";
 import { ForeverCharacterDetail, ForeverItem } from "../src/features/forever/forever-details.models";
 import { foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecordsCache } from "../src/features/forever/forever-records";
+import { clearForeverVisibilityCache } from "../src/features/forever/forever-visibility";
 
 const guildId = new Types.ObjectId();
-const roster = ["alpha", "beta", "gamma"].map(slug => ({ region: "eu" as const, slug, name: slug, level: 20, className: "Mage", faction: "Alliance" }));
-const guild = { _id: guildId, name: "Test Guild", region: "eu" as const, slug: "test-guild", roster, lastFetchedAt: new Date(),
+const roster = ["alpha", "beta", "gamma"].map((slug, index) => ({ region: "eu" as const, slug, name: slug, level: 20, className: "Mage", faction: "Alliance",
+  ...(index === 0 ? { rank: 0 } : {}) }));
+const foundedAt = new Date("2026-03-01T12:00:00Z");
+const guild = { _id: guildId, name: "Test Guild", region: "eu" as const, slug: "test-guild", roster, lastFetchedAt: new Date(), foundedAt,
   faction: "Alliance", ruleset: "Normal", proposedBy: "private-user", languageAssessment: { percent: 90 }, failures: 2 };
 const characters = roster.map(member => ({ ...member, _id: new Types.ObjectId(), guild: { region: "eu", slug: guild.slug },
   ruleset: "Normal", sourceUpdatedAt: new Date() }));
@@ -21,15 +24,25 @@ function setupCache(t: TestContext) {
   mockSnapshotStorage(t, { cache: ForeverLeaderboardCache, leases: ForeverLeaderboardLease });
   t.mock.method(ForeverWorker, "findById", () => query({ leaderboardRevision: 0 }));
   t.after(() => foreverGuildsCache.stop());
+  t.after(clearForeverVisibilityCache);
 }
 
 test("public directory requires approved visible guilds and returns only summaries with Blizzard's faction and ruleset", async t => {
   setupCache(t);
-  t.mock.method(ForeverGuild, "find", (filter: unknown) => {
+  t.mock.method(ForeverGuild, "find", (filter: Record<string, unknown>) => {
+    if (filter.hidden === true) return query([]); // The visibility policy.
     assert.deepEqual(filter, { status: "approved", hidden: { $ne: true } });
-    return query([guild, { ...guild, _id: new Types.ObjectId(), region: "us", roster: [], faction: undefined, ruleset: undefined }]);
+    return query([guild, { ...guild, _id: new Types.ObjectId(), region: "us", roster: [], faction: undefined, ruleset: undefined, foundedAt: undefined }]);
   });
-  t.mock.method(ForeverCharacter, "find", () => { throw new Error("Members are not needed to classify a guild"); });
+  const day = 24 * 3600_000, now = Date.now();
+  // Alpha was online yesterday. Beta reached 60 two days ago but was last saved ten days ago. Gamma's level changed
+  // two days ago, but its estimated 60 is a month old, and the estimate wins.
+  const recent = [{ region: "eu", slug: "alpha", level: 20, sourceUpdatedAt: new Date(now - day) },
+    { region: "eu", slug: "beta", level: 60, sourceUpdatedAt: new Date(now - 10 * day), lastLevelAt: new Date(now - 2 * day) },
+    { region: "eu", slug: "gamma", level: 60, sourceUpdatedAt: new Date(now - 9 * day), lastLevelAt: new Date(now - 2 * day), estimatedLevel60At: new Date(now - 30 * day) },
+    { region: "us", slug: "alpha", level: 60, sourceUpdatedAt: new Date(now), lastLevelAt: new Date(now) }]
+    .map(character => ({ ...character, source: "guild" }));
+  t.mock.method(ForeverCharacter, "find", (filter: Record<string, unknown>) => { assert.equal(filter.status, "tracked"); return query(recent); });
   const result = await publicGuilds();
   assert.equal(result.guilds.length, 2);
   assert.equal(result.guilds[0].ruleset, "Normal");
@@ -37,7 +50,11 @@ test("public directory requires approved visible guilds and returns only summari
   assert.equal(result.guilds[0].rosterCount, 3);
   assert.equal(result.guilds[1].ruleset, null, "not read from Blizzard yet");
   assert.equal(result.guilds[1].faction, null);
-  assert.deepEqual(Object.keys(result.guilds[0]).sort(), ["_id", "name", "region", "slug", "rosterCount", "lastFetchedAt", "faction", "ruleset", "level60", "crest"].sort());
+  assert.deepEqual(Object.keys(result.guilds[0]).sort(), ["_id", "name", "region", "slug", "rosterCount", "lastFetchedAt", "faction", "ruleset", "foundedAt",
+    "level60", "crest", "active7d", "new60"].sort());
+  assert.deepEqual(result.guilds[0].foundedAt, foundedAt);
+  assert.deepEqual([result.guilds[0].active7d, result.guilds[0].new60], [1, 1], "the US alpha is another guild's character");
+  assert.deepEqual([result.guilds[1].active7d, result.guilds[1].new60, result.guilds[1].foundedAt], [0, 0, null]);
 });
 
 test("empty directory does not query character profiles", async t => {
@@ -65,6 +82,9 @@ test("public roster includes untracked members without exposing admin fields", a
   assert.equal(result.roster.length, 4);
   assert.equal(result.roster[0].characterId, String(characters[0]._id));
   assert.equal(result.roster[3].characterId, null);
+  assert.deepEqual(result.roster.map(member => member.rank), [0, null, null, 0], "the untracked copy of alpha keeps its rank");
+  assert.deepEqual(result.roster.map(member => member.lastSeenAt), [...characters.map(character => character.sourceUpdatedAt), null]);
+  assert.equal(result.active7d, 3);
   assert.equal(result.ruleset, "Normal");
   assert.equal(result.armoryUrl, "https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/guild/test-guild");
   assert.equal("proposedBy" in result, false);

@@ -68,7 +68,24 @@ const accountSignalSchema = new Schema({
 }, { collection: "forever_account_signals" });
 accountSignalSchema.index({ tokens: 1 });
 
+// One class's talent trees as the talent calculator lays them out, keyed by Forever's trait tree ID and replaced
+// daily from the game tables (forever-talents.ts). `definitions` are Blizzard's talent IDs on the tree, which is how
+// a character's learned talents find it.
+const talentEntrySchema = new Schema({ definition: Number, name: String, icon: Number, maxRanks: Number }, { _id: false });
+const talentTreeSchema = new Schema({
+  _id: { type: Number, required: true },
+  definitions: { type: [Number], default: [] },
+  tabs: { type: [new Schema({
+    columns: Number, rows: Number,
+    nodes: { type: [new Schema({ col: Number, row: Number, entries: { type: [talentEntrySchema], default: [] } }, { _id: false })], default: [] },
+    // Prerequisite arrows as [from, to] indexes into `nodes`.
+    edges: { type: [[Number]], default: [] },
+  }, { _id: false })], default: [] },
+}, { collection: "forever_talent_trees" });
+talentTreeSchema.index({ definitions: 1 });
+
 export const ForeverCharacterDetail = mongoose.model("ForeverCharacterDetail", detailSchema);
 export const ForeverAccountSignal = mongoose.model("ForeverAccountSignal", accountSignalSchema);
 export const ForeverItem = mongoose.model("ForeverItem", itemSchema);
 export const ForeverMedia = mongoose.model("ForeverMedia", mediaSchema);
+export const ForeverTalentTree = mongoose.model("ForeverTalentTree", talentTreeSchema);

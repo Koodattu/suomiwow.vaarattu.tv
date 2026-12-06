@@ -8,10 +8,10 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useNow, useTranslations } from "next-intl";
 import { GuildDirectoryBackLink, GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, Skeleton, SkeletonLines } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, Skeleton, SkeletonLines } from "@/components/forever/ForeverShared";
 import { ClassIcon, GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
 import { KillFeed, KillTime, RaidOpens, RaidPips, raidStatus } from "@/components/forever/ForeverRaidParts";
-import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRace, foreverRouteIdentity } from "@/lib/forever-api";
+import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRouteIdentity } from "@/lib/forever-api";
 import { foreverGuildOptions } from "@/lib/forever-queries";
 import { filterForeverRoster, rosterSorts, type ForeverGuildDirectory, type RosterSort, type PublicForeverGuildDetail } from "@/lib/forever-guilds";
 import world from "@/components/forever/forever.module.css";
@@ -25,6 +25,8 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
   const t = useTranslations("forever"), locale = useLocale();
   const overview = guild.overview;
   const current = overview?.raids ?? [];
+  const master = guild.roster.find(member => member.rank === 0);
+  const masterPath = master?.characterId ? foreverCharacterPath({ ...master, _id: master.characterId }) : null;
   const stats = [
     { label: t("guilds.members"), value: guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—" },
     { label: t("guilds.level60"), value: overview ? overview.level60.toLocaleString(locale) : "—" },
@@ -43,7 +45,9 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
       <p className={styles.heroMeta}>
         {guild.faction && <Faction name={guild.faction} />}
         <span>{guild.ruleset || (loading ? <Skeleton width="5em" /> : t("statistics.unknown"))}</span>
-        {guild.foundedAt && <span>{t("guilds.founded")} <ForeverDate value={guild.foundedAt} compact /></span>}
+        {master && <span>{t("guilds.guildMaster")} {masterPath ? <Link href={masterPath} style={{ color: classColor(master.className ?? undefined) }}>{master.name}</Link>
+          : <span style={{ color: classColor(master.className ?? undefined) }}>{master.name}</span>}</span>}
+        {guild.foundedAt && <span>{t("guilds.founded")} <ForeverDate value={guild.foundedAt} compact="date" /></span>}
         {guild.lastFetchedAt && <span>{t("checked")} <ForeverUpdated value={guild.lastFetchedAt} /></span>}
       </p>
     </div>
@@ -109,7 +113,11 @@ function GearPanel({ overview, slug }: { overview: Overview; slug: string }) {
 
 function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
   const t = useTranslations("forever"), locale = useLocale(), router = useRouter();
-  const [search, setSearch] = useState(""), [className, setClassName] = useState(""), [sort, setSort] = useState<RosterSort>("levelDesc"), [page, setPage] = useState(1);
+  // Blizzard may send no ranks; then the rank column and sort are left out.
+  const ranked = guild.roster.some(member => member.rank !== null);
+  const sorts = ranked ? rosterSorts : rosterSorts.filter(value => value !== "rankAsc");
+  const [search, setSearch] = useState(""), [className, setClassName] = useState(""), [chosenSort, setSort] = useState<RosterSort>(), [page, setPage] = useState(1);
+  const sort: RosterSort = chosenSort ?? (ranked ? "rankAsc" : "levelDesc");
   const roster = useMemo(() => filterForeverRoster(guild.roster, search, sort, locale, className), [guild, search, sort, locale, className]);
   const classes = useMemo(() => [...new Set(guild.roster.flatMap(member => member.className ? [member.className] : []))].sort(), [guild]);
   const pageCount = Math.max(1, Math.ceil(roster.length / guildPageSize));
@@ -124,7 +132,7 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
           <option value="">{t("records.allClasses")}</option>{classes.map(name => <option key={name} value={name}>{name}</option>)}
         </select></label>
         <label>{t("guilds.sort")}<select className={world.select} value={sort} onChange={event => { setSort(event.target.value as RosterSort); setPage(1); }}>
-          {rosterSorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
+          {sorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
         </select></label>
         {(search || className) && <button className={world.clearButton} onClick={reset}>{t("clearFilters")}</button>}
         <div className={world.barEnd}>
@@ -135,26 +143,21 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
       {roster.length ? <div className={styles.scroll} tabIndex={0} role="region" aria-label={t("guilds.rosterScroll")}>
         <table className={`${world.table} ${styles.table}`}>
           <thead><tr>
-            <th scope="col">{t("character")}</th><th scope="col" className={styles.numberCell}>{t("level")}</th>
-            <th scope="col" className={styles.numberCell}>{t("profile.itemLevel")}</th><th scope="col">{t("className")}</th><th scope="col">{t("race")}</th>
+            <th scope="col" className={world.characterCell}>{t("character")}</th>{ranked && <th scope="col">{t("guilds.rank")}</th>}
+            <th scope="col" className={styles.numberCell}>{t("level")}</th><th scope="col" className={styles.numberCell}>{t("profile.itemLevel")}</th>
+            <th scope="col">{t("lastSeen")}</th>
           </tr></thead>
           <tbody>{roster.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(member => {
             const profile = member.characterId ? foreverCharacterPath({ ...member, _id: member.characterId }) : null;
             return <tr key={`${member.region}/${member.slug}`} className={profile ? world.linkRow : undefined}
               onClick={profile ? event => openRow(event, profile, router) : undefined}>
-            <td><span className={styles.member}>
-              <Portrait character={{ avatarUrl: member.avatarUrl, className: member.className ?? undefined }} />
-              <span className={styles.memberText}>
-                {profile ? <Link href={profile} style={{ color: classColor(member.className ?? undefined) }}>{member.name}</Link>
-                  : <span style={{ color: classColor(member.className ?? undefined) }}>{member.name}</span>}
-              </span>
-            </span></td>
-            <td className={styles.numberCell}><span className={styles.level}>{member.level ?? "—"}</span></td>
-            <td className={styles.numberCell}>{member.itemLevel != null ? <span className={styles.gold}>{member.itemLevel.toLocaleString(locale, { maximumFractionDigits: 1 })}</span> : <span className={styles.quietCell}>—</span>}</td>
-            <td><span className={styles.iconLabel}>
-              {member.spec ? <SpecIcon spec={member.spec} size={20} /> : <ClassIcon className={member.className} size={20} />}
-              {[member.spec?.name, member.className].filter(Boolean).join(" ") || "—"}</span></td>
-            <td className={styles.quietText}>{foreverRace(member.race ?? undefined)}</td>
+            <td className={world.characterCell}><CharacterIdentity character={member} href={profile} /></td>
+            {ranked && <td className={styles.quietText} data-label={member.rank !== null ? t("guilds.rank") : undefined}>
+              {member.rank === 0 ? t("guilds.guildMaster") : member.rank !== null ? t("guilds.rankValue", { rank: member.rank }) : "—"}</td>}
+            <td className={`${styles.numberCell} ${world.primaryCell}`}><span className={styles.level}>{member.level ?? "—"}</span></td>
+            <td className={styles.numberCell} data-label={member.itemLevel != null ? t("profile.itemLevel") : undefined}>
+              {member.itemLevel != null ? <span className={styles.gold}>{member.itemLevel.toLocaleString(locale, { maximumFractionDigits: 1 })}</span> : <span className={styles.quietCell}>—</span>}</td>
+            <td data-label={member.lastSeenAt ? t("lastSeen") : undefined}><span className={world.checked}><ForeverUpdated value={member.lastSeenAt} /></span></td>
           </tr>; })}</tbody>
         </table>
       </div> : <p className={world.empty}>{t(search || className ? "guilds.noMembers" : guild.lastFetchedAt ? "guilds.emptyRoster" : "guilds.awaitingRoster")}</p>}
@@ -176,12 +179,12 @@ export default function ForeverGuildDetail({ segment }: { segment: string }) {
     // The directory row, if loaded, fills the header while the roster and overview arrive.
     placeholderData: () => {
       const row = client.getQueryData<ForeverGuildDirectory>(["forever", "guilds"])?.guilds.find(guild => guild._id === id || (guild.region === "eu" && guild.slug === id));
-      return row && { ...row, armoryUrl: "", foundedAt: null, roster: [] };
+      return row && { ...row, armoryUrl: "", roster: [] };
     },
   });
   const loading = query.isPending || query.isPlaceholderData;
   const guild = query.data ?? (loading ? { _id: id, name: "", region: "eu", slug: id, rosterCount: 0, lastFetchedAt: null, faction: null, ruleset: null,
-    level60: 0, crest: null, armoryUrl: "", foundedAt: null, roster: [] } : undefined);
+    level60: 0, crest: null, armoryUrl: "", foundedAt: null, active7d: 0, new60: 0, roster: [] } : undefined);
   const loaded = query.isPlaceholderData ? undefined : query.data;
   const untracked = untrackedReason(query.error);
   // Old links used the guild's ID; EU guilds now live at their name.

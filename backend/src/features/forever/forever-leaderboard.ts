@@ -2,7 +2,7 @@ import { ForeverCharacter, ForeverWorker } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
 import { ForeverError } from "./forever-errors";
 import { compareForeverLevels } from "./forever-level60";
-import { foreverRenderUrls } from "./forever-records";
+import { foreverRecordIndex } from "./forever-records";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 
 export const FOREVER_PUBLIC_FIELDS = "region slug name level className race faction ruleset avatarUrl guild lastFetchedAt lastAttemptAt nextFetchAt sourceUpdatedAt lastLevelAt estimatedLevel60At errorCode twitchChannel twitchIsLive twitchCheckedAt";
@@ -87,8 +87,8 @@ export async function leaderboard(query: Query = {}) {
   const filtered = data.characters.filter(matchesFilters);
   const characters = search ? filtered.filter(character => character.name?.toLowerCase().includes(search) || character.guild?.name?.toLowerCase().includes(search)) : filtered;
   // The podium follows the filters but not the name search, as on the records boards.
-  const renders = await foreverRenderUrls();
-  const podium = filtered.slice(0, PODIUM).map(character => ({ ...character, renderUrl: renders.get(String(character._id)) ?? null }));
+  const records = await foreverRecordIndex();
+  const podium = filtered.slice(0, PODIUM).map(character => ({ ...character, renderUrl: records.get(String(character._id))?.renderUrl ?? null }));
   const factions = new Map<string | null, number>(), rulesets = new Map<string | null, number>();
   const combinations = new Map<string, { faction: string | null; ruleset: string | null; count: number }>();
   let levels = 0, atMaxLevel = 0;
@@ -104,7 +104,11 @@ export async function leaderboard(query: Query = {}) {
   }
   return {
     generatedAt: data.generatedAt,
-    characters: characters.slice((page - 1) * 50, page * 50), total: characters.length, totalRanked: data.characters.length, podium,
+    // Spec and item level come from the records snapshot, which covers level 40 and up.
+    characters: characters.slice((page - 1) * 50, page * 50).map(character => {
+      const record = records.get(String(character._id));
+      return { ...character, spec: record?.spec ?? null, itemLevel: record?.values.itemLevel ?? null };
+    }), total: characters.length, totalRanked: data.characters.length, podium,
     statistics: {
       factions: namedCounts(factions), rulesets: namedCounts(rulesets),
       combinations: [...combinations.values()].sort((a, b) => b.count - a.count || (a.faction || "").localeCompare(b.faction || "", "en") || (a.ruleset || "").localeCompare(b.ruleset || "", "en")),

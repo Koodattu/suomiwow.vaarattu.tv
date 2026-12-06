@@ -43,10 +43,19 @@ export interface ForeverProfile {
   honorableKills: number | null; pvpRank: number | null; renderUrl: string | null;
   /** What the 3D viewer draws; null when the character's race or gender is unknown. */
   model: ForeverModel | null;
+  /** The class's three talent trees with the character's ranks; null before it has learned any. */
+  talentTree: { tabs: ForeverTalentTab[] } | null;
   records: Partial<Record<ForeverRecordKey, number>> | null;
   achievements: { id: number; name: string; completedAt: string }[]; achievementCount: number;
   bosses: ForeverBossKill[];
   raids: ForeverCharacterRaid[];
+}
+export interface ForeverTalentTab {
+  /** The spec name, when Blizzard lists one spec per tree. */
+  name: string | null; points: number; columns: number; rows: number;
+  nodes: { col: number; row: number; name: string; maxRanks: number; rank: number; icon: string | null }[];
+  /** Arrows between talents, as indexes into nodes. */
+  edges: [from: number, to: number][];
 }
 export interface ForeverCharacterRaid {
   key: string; instance: string; size: number; opensAt: string | null; icon: string | null; clearedAt: string | null;
@@ -71,7 +80,7 @@ export type ForeverRecordBoard = typeof foreverRecordBoards[number];
 export interface ForeverRecordRow {
   id: string; region: string; slug: string; name: string; className: string | null; race: string | null; faction: string | null;
   ruleset: string | null; level: number | null; avatarUrl: string | null; guild: { name: string; slug: string } | null;
-  spec: ForeverSpec | null;
+  spec: ForeverSpec | null; lastSeenAt: string | null;
   values: Partial<Record<ForeverRecordBoard, number>>; itemLevelUnknown: number | null; rank: number;
 }
 export interface ForeverRecordsPage {
@@ -121,7 +130,8 @@ export function isForeverStreamLive(character: Pick<ForeverCharacter, "twitchIsL
   const checkedAt = Date.parse(character.twitchCheckedAt || "");
   return character.twitchIsLive === true && checkedAt <= now && now - checkedAt < 5 * 60_000;
 }
-export function formatForeverDate(value: string, layout: boolean | "stacked" = false): string {
+/** Helsinki time; `true` leaves out the year, "stacked" puts the time on its own line and "date" leaves out the time. */
+export function formatForeverDate(value: string, layout: boolean | "stacked" | "date" = false): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "—";
   const parts = Object.fromEntries(new Intl.DateTimeFormat("fi-FI", {
@@ -129,6 +139,7 @@ export function formatForeverDate(value: string, layout: boolean | "stacked" = f
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(date).map(({ type, value: part }) => [type, part]));
   if (layout === "stacked") return `${parts.day}.${parts.month}.\n${parts.hour}:${parts.minute}`;
+  if (layout === "date") return `${parts.day}.${parts.month}.${parts.year}`;
   return `${parts.day}.${parts.month}.${layout ? "" : parts.year} ${parts.hour}.${parts.minute}`;
 }
 export function foreverUpdateAge(value: string | null | undefined, now: number): { unit: "now" | "minutes" | "hours" | "days"; count: number } | null {
@@ -161,7 +172,8 @@ export interface ForeverStatistics {
 }
 export interface ForeverBoard {
   generatedAt?: string;
-  characters: ForeverCharacter[]; total: number; totalRanked: number; pending: number;
+  /** Spec and item level come from the records, which cover level 40 and up. */
+  characters: (ForeverCharacter & { spec?: ForeverSpec | null; itemLevel?: number | null })[]; total: number; totalRanked: number; pending: number;
   /** The first three under the current filters, unaffected by name search. */
   podium?: (ForeverCharacter & { renderUrl: string | null })[];
   statistics: ForeverStatistics;

@@ -17,6 +17,8 @@ export interface ForeverProfile extends ForeverIdentity {
 export interface ForeverMember extends ForeverIdentity {
   name: string; level: number; className: string;
   race?: string; faction?: string; blizzardId?: number;
+  /** Guild rank, 0 for the Guild Master. Blizzard sends no rank names. */
+  rank?: number;
 }
 /** A guild roster and when Blizzard last rebuilt it (the response's Last-Modified). */
 export interface ForeverRoster { members: ForeverMember[]; modifiedAt: Date | null }
@@ -120,10 +122,12 @@ export function parseRoster(value: unknown, expected: ForeverIdentity, names: Pl
     const character = record(record(entry).character);
     const identity = fullName(character, normalizeSlug(character.slug));
     const id = blizzardId(character.id);
+    // Guilds have ten ranks; anything else is left out rather than shown wrong.
+    const rank = record(entry).rank;
     members.set(identity.slug, { region: expected.region, ...identity, level: level(character.level),
       className: label(names.classes.get(character.playable_class?.id)),
       race: names.races.get(character.playable_race?.id), faction: FACTIONS[character.faction?.type],
-      ...(id ? { blizzardId: id } : {}) });
+      ...(id ? { blizzardId: id } : {}), ...(Number.isInteger(rank) && rank >= 0 && rank <= 9 ? { rank: rank as number } : {}) });
   }
   return [...members.values()];
 }

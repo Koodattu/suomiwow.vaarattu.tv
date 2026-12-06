@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ArmoryError } from "../src/features/forever/forever-armory";
-import { characterModel, itemDisplays, tableColumns } from "../src/features/forever/forever-appearance";
+import { characterModel, itemDisplays } from "../src/features/forever/forever-appearance";
+import { tableColumns } from "../src/features/forever/forever-game-tables";
 
 // Rows as wago.tools serves them for the Forever build (branch "wowf"), trimmed. Felhide Cap (18325) is display
 // 16137 on Wowhead; item 19000 has a modified look listed first that must not win over its own.

@@ -4,16 +4,19 @@
 
 The Forever hub and navigation link to `/forever/guilds`. The public directory at
 `GET /api/forever/guilds` includes every approved, non-hidden guild, including those
-waiting for their first roster, with its crest, level 60 count, average item level of ranked
-members and bosses killed in each current raid (from the record and raid snapshots). Search,
-faction/ruleset filters and sorting by size, level 60s, item level, raid progress or name
+waiting for their first roster, with its crest, founding date, level 60 count, average item level of ranked
+members and bosses killed and place in each current raid (from the record and raid snapshots). It also counts
+members seen online in the last 7 days (Blizzard saves a character only while it is online) and members who
+reached level 60 in them, dated by the level 60 estimate when there is one. Search,
+faction/ruleset filters and sorting by size, activity, level 60s, item level, raid progress, age or name
 run in the browser over the summaries; lists display 50 results per page.
 Browsing choices are kept in the URL. Returning from a roster restores the filtered
 page and focuses the guild's row. On phones, rows keep member counts visible without
 horizontal scrolling. Unfetched roster sizes sort after known sizes in either direction.
 
 `GET /api/forever/guilds/:id` applies the same visibility rules and returns the saved
-roster, including untracked members. Only publicly
+roster, including untracked members, with each member's guild rank (0 is the Guild Master; Blizzard sends no
+rank names) and when tracked members were last seen online. Only publicly
 tracked characters receive profile links. Neither endpoint exposes moderation data.
 Faction and ruleset come from Blizzard's guild API; every member shares its guild's ruleset.
 A guild not yet read from the API shows neither. The directory summary uses a server-prepared shared snapshot;
@@ -106,7 +109,9 @@ Each equipped item opens its page in Wowhead's Forever database (`wowhead.com/fo
 shows Forever's own version of reused vanilla items. Guild pages add level 60
 counts, class mix, average item level and raid progress. `/forever/characters?board=…` ranks characters. The
 leveling board and every records board show the top three under the current filters in a low strip above
-the table; leveling takes their renders from the records snapshot, so it adds no database query. Its name search keeps each character's global rank and
+the table; leveling takes their renders, specs and item levels from the records snapshot, so it adds no database query.
+Leveling, records and roster tables share one row: character with main talent tree, class and race, then guild,
+figures and last seen. On phones each row becomes a card instead of scrolling sideways. Its name search keeps each character's global rank and
 does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
 first kills and that raid's recent group kills. Verified 30 November 2026.
 
@@ -158,7 +163,7 @@ back to Blizzard's data. Clicking an item opens Wowhead in a new tab and keeps o
 comes back to the slot or focus moves to another element. Paperdoll columns form no stacking layers of their own,
 so an open tooltip is never covered by another slot. A tooltip opened by the mouse sits above and right of the
 cursor and follows it, as on Wowhead; keyboard focus and touch keep it beside the slot. Enchantments and each
-kind of effect (Equip, Chance on hit, Use) are set apart by a small gap. Talents come from the active talent group; pages show points per tree. Sections are
+kind of effect (Equip, Chance on hit, Use) are set apart by a small gap. Talents come from the active talent group (see **Talent trees** below). Sections are
 stored in `forever_character_details`, beside the character, so leaderboard scans stay small. The render and
 portrait URLs derive from Blizzard's character ID (`render.worldofwarcraft.com/forever-eu/character/<id % 256>/<id>-…`).
 
@@ -176,6 +181,18 @@ display IDs; Forever's game tables do. The appearance worker (`forever-appearanc
 Gender comes from the profile summary (or the public Armory page); characters without one are read in full
 once. Limits: every character has the default face, skin and hair (customizations are not in the data we read),
 transmogs and hidden helms or cloaks are not shown, and Wowhead could block or change the files at any time.
+
+**Talent trees.** The talents tile draws the class's three trees as small grids, with learned talents lit and
+arrows between talents; a click opens them full size in a dialog with each talent's name and rank. Forever's
+talents are one trait tree per class, and Blizzard's API names learned talents only by trait definition ID. The
+same daily pass of the appearance worker reads `TraitNode`, `TraitNodeXTraitNodeEntry`, `TraitNodeEntry`,
+`TraitDefinition`, `TraitEdge`, `SpellName` and `SpellMisc` from wago.tools (`forever-talents.ts`) and stores one
+layout per class in `forever_talent_trees`: column groups more than 1,200 units apart are separate trees, talents
+sit 600 units apart, and stray nodes off the grid are left out. A download that yields fewer than nine class trees
+is not stored. The profile's `talentTree` fills the layout with the character's ranks (a choice node shows the
+learned option), and names each tree after the Blizzard spec whose talents it holds. A tree with no points has no
+name unless Blizzard lists all three specs. Characters fall back to the per-tree list of learned talents until the
+trees are stored.
 
 **Icons** are not part of the profile API. Each item, talent spell, specialization and profession ID is
 queued once in `forever_media` and resolved from `/data/wow/media/<kind>/<id>` in `static-forever-eu`;
@@ -482,6 +499,7 @@ is read only as the character summary fallback described below.
 | Icons | `/data/wow/media/<kind>/<id>` (`static-forever-eu`) |
 | Item effects Blizzard leaves out | Wowhead: `nether.wowhead.com/forever/tooltip/item/<id>` (not Blizzard) |
 | Item display IDs for the 3D character | wago.tools game tables, branch `wowf` (not Blizzard) |
+| Talent tree layouts | wago.tools trait and spell tables, branch `wowf` (not Blizzard) |
 
 Profiles answer `If-Modified-Since` with 304 while the character is unsaved since our copy, so a check
 of an idle character returns no body. The first API read of each character is unconditional, to record

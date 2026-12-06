@@ -1,12 +1,14 @@
 import logger from "../../utils/logger";
-import { ArmoryError, boundedText, type ForeverGender } from "./forever-armory";
+import { ArmoryError, type ForeverGender } from "./forever-armory";
+import { gameTable, tableColumns } from "./forever-game-tables";
 import { ForeverItem } from "./forever-details.models";
+import { fetchTalentLayouts, storeTalentLayouts, type TalentLayout } from "./forever-talents";
 
 // Profiles draw the character in 3D with Wowhead's model viewer, which needs each item's display ID and inventory
 // type. Blizzard's API gives neither; Forever's game tables do, and wago.tools publishes them for each build
 // (branch "wowf"). The worker reads three tables once a day and stores each item's display on its ForeverItem row;
-// items first seen later are filled from the tables it holds within ten minutes.
-const TABLES = "https://wago.tools/db2";
+// items first seen later are filled from the tables it holds within ten minutes. The same daily pass stores the
+// talent trees (see forever-talents.ts).
 const TICK = 10 * 60_000;
 const DAY = 24 * 3600_000;
 // A build's tables map about 16,000 items; far fewer means a broken download, which must not be stored.
@@ -17,21 +19,6 @@ export interface ForeverModel {
   /** Wowhead's character model: one per race and gender. */
   modelId: number;
   items: [inventoryType: number, displayId: number][];
-}
-
-/** Numeric columns of a wago.tools CSV table, picked by header name. Rows with a non-integer value are skipped. */
-export function tableColumns(csv: string, columns: readonly string[]): number[][] {
-  const [header = "", ...lines] = csv.split(/\r?\n/);
-  const names = header.split(",");
-  const indexes = columns.map(column => names.indexOf(column));
-  if (indexes.some(index => index < 0)) throw new ArmoryError("invalid_data");
-  const rows: number[][] = [];
-  for (const line of lines) {
-    const cells = line.split(",");
-    const row = indexes.map(index => cells[index] ? Number(cells[index]) : Number.NaN);
-    if (row.every(Number.isSafeInteger)) rows.push(row);
-  }
-  return rows;
 }
 
 /** Item ID to display, joined from the ItemModifiedAppearance, ItemAppearance and Item tables. */
@@ -52,19 +39,8 @@ export function itemDisplays(tables: { modifiedAppearances: string; appearances:
   return result;
 }
 
-async function table(name: string): Promise<string> {
-  let response: Response;
-  try { response = await fetch(`${TABLES}/${name}/csv?branch=wowf`, { signal: AbortSignal.timeout(60_000) }); }
-  catch { throw new ArmoryError("unavailable"); }
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new ArmoryError("upstream_error", response.status);
-  }
-  return boundedText(response, 20_000_000);
-}
-
 export async function fetchItemDisplays(): Promise<Map<number, ItemDisplay>> {
-  const [modifiedAppearances, appearances, items] = await Promise.all(["ItemModifiedAppearance", "ItemAppearance", "Item"].map(table));
+  const [modifiedAppearances, appearances, items] = await Promise.all(["ItemModifiedAppearance", "ItemAppearance", "Item"].map(gameTable));
   const displays = itemDisplays({ modifiedAppearances, appearances, items });
   if (displays.size < MIN_ITEMS) throw new ArmoryError("invalid_data");
   return displays;
@@ -112,13 +88,14 @@ export function characterModel(race: string | null | undefined, gender: ForeverG
 }
 
 type Loader = () => Promise<Map<number, ItemDisplay>>;
-/** Keeps item displays current: the tables are read daily, and new item rows filled every ten minutes. */
+/** Keeps item displays and talent trees current: the tables are read daily, and new item rows filled every ten minutes. */
 export class ForeverAppearanceRunner {
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
   private displays?: Map<number, ItemDisplay>;
   private loadedAt = 0;
-  constructor(private readonly load: Loader = fetchItemDisplays) {}
+  private talentsLoadedAt = 0;
+  constructor(private readonly load: Loader = fetchItemDisplays, private readonly loadTalents: () => Promise<TalentLayout[]> = fetchTalentLayouts) {}
 
   start() {
     if (this.timer) return;
@@ -138,6 +115,14 @@ export class ForeverAppearanceRunner {
   }
 
   async tick(now = Date.now()) {
+    // Talent trees are read on their own schedule, so a failed read of either set never holds back the other;
+    // a failed talent read is retried on the next tick.
+    if (now - this.talentsLoadedAt >= DAY) {
+      try {
+        await storeTalentLayouts(await this.loadTalents());
+        this.talentsLoadedAt = now;
+      } catch (error) { logger.error("[Forever] Talent tree update failed", error); }
+    }
     const reload = !this.displays || now - this.loadedAt >= DAY;
     if (reload) {
       this.displays = await this.load();

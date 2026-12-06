@@ -61,7 +61,10 @@ test("roster members are named from the static class and race indexes; mismatche
     playable_class: { id: 2 }, playable_race: { id: 1 }, faction: { type: "ALLIANCE" } }, rank: 3 };
   const response = { guild: { name: "Test Guild", slug: "test-guild" }, members: [member, member] };
   assert.deepEqual(parseRoster(response, guild, names), [{ region: "eu", slug: "test-hero", name: "Test Hero", level: 12,
-    className: "Paladin", race: "Human", faction: "Alliance", blizzardId: 535990 }]);
+    className: "Paladin", race: "Human", faction: "Alliance", blizzardId: 535990, rank: 3 }]);
+  for (const rank of [-1, 10, 2.5, "3", null]) {
+    assert.equal("rank" in parseRoster({ ...response, members: [{ ...member, rank }] }, guild, names)[0], false, `rank ${rank} is left out`);
+  }
   assert.throws(() => parseRoster(response, { ...guild, slug: "other-guild" }, names), ArmoryError);
   assert.throws(() => parseRoster(response, guild, { ...names, classes: new Map() }), ArmoryError, "an unknown class is not stored as a guess");
   assert.throws(() => parseRoster({ ...response, members: [{ ...member, character: { ...member.character, slug: "another-hero" } }] }, guild, names), ArmoryError);

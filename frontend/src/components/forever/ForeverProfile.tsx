@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useId, useRef, useState, type CSSProperties, type Ref } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey } from "@/lib/forever-api";
+import { FiMaximize2, FiX } from "react-icons/fi";
+import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey, type ForeverTalentTab } from "@/lib/forever-api";
 import { getRankColor } from "@/lib/utils";
 import { classColor, ForeverDate, Skeleton } from "./ForeverShared";
 import { CharacterRender, RaidIcon } from "./ForeverIcons";
@@ -166,6 +167,8 @@ export function ProfileTalents({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever.profile");
   const spent = profile.specs.reduce((sum, spec) => sum + spec.points, 0);
   if (!profile.specs.length || !spent) return <p className={styles.empty}>{t("noTalents")}</p>;
+  if (profile.talentTree) return <TalentCalculator profile={profile} tabs={profile.talentTree.tabs} />;
+  // Before the game's trees are read, learned talents are listed per tree.
   const top = Math.max(...profile.specs.map(spec => spec.points));
   return <>
     <p className={styles.treeSplit} aria-label={t("talentSplit")}>{profile.specs.map(spec => spec.points).join(" / ")}</p>
@@ -175,6 +178,79 @@ export function ProfileTalents({ profile }: { profile: ForeverProfile }) {
         : <p className={styles.empty}>{t("noTreePoints")}</p>}
     </section>)}</div>
   </>;
+}
+
+/** The game's three talent trees: small on the tile, full size with ranks and names in a dialog. */
+function TalentCalculator({ profile, tabs }: { profile: ForeverProfile; tabs: ForeverTalentTab[] }) {
+  const t = useTranslations("forever.profile"), common = useTranslations("common");
+  const dialog = useRef<HTMLDialogElement>(null), title = useId();
+  const split = tabs.map(tab => tab.points).join(" / ");
+  const heading = (tab: ForeverTalentTab) => {
+    const icon = profile.specs.find(spec => spec.name === tab.name)?.icon;
+    return <>{icon && <Image src={icon} alt="" width={36} height={36} unoptimized />}{tab.name && <span>{tab.name}</span>}<b>{tab.points}</b></>;
+  };
+  return <>
+    <p className={styles.treeSplit} aria-label={t("talentSplit")}>{split}</p>
+    <button type="button" className={styles.talentPreview} aria-haspopup="dialog" aria-label={t("openTalentTrees")} onClick={() => dialog.current?.showModal()}>
+      {tabs.map((tab, index) => <span key={index} className={styles.previewTree} data-empty={tab.points === 0 || undefined}>
+        <span className={styles.talentHeading}>{heading(tab)}</span><TalentGrid tab={tab} />
+      </span>)}
+      <FiMaximize2 className={styles.previewIcon} aria-hidden="true" />
+    </button>
+    {/* A click on the backdrop lands on the dialog itself and closes it; Escape closes it natively. */}
+    <dialog ref={dialog} className={styles.talentDialog} aria-labelledby={title} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <div>
+        <header>
+          <h2 id={title}>{t("talents")}</h2><span className={styles.treeSplit}>{split}</span>
+          <button type="button" onClick={() => dialog.current?.close()} aria-label={common("close")}><FiX aria-hidden="true" /></button>
+        </header>
+        <div className={styles.talentTrees}>{tabs.map((tab, index) => <section key={index} data-empty={tab.points === 0 || undefined}>
+          <h3 className={styles.talentHeading}>{heading(tab)}</h3><TalentGrid tab={tab} full />
+        </section>)}</div>
+      </div>
+    </dialog>
+  </>;
+}
+
+type TalentPoint = ForeverTalentTab["nodes"][number];
+// Icons fill 76% of a grid cell; arrows are drawn in cell units, so they meet the icon edges at any size.
+const EDGE = 0.38, HEAD = 0.15;
+function TalentGrid({ tab, full = false }: { tab: ForeverTalentTab; full?: boolean }) {
+  const List = full ? "ul" : "span";
+  return <span className={styles.talentGrid} data-full={full || undefined} style={{ "--columns": tab.columns, "--rows": tab.rows } as CSSProperties}>
+    <svg viewBox={`0 0 ${tab.columns} ${tab.rows}`} aria-hidden="true" focusable="false">
+      {tab.edges.map(([from, to]) => <TalentArrow key={`${from}-${to}`} from={tab.nodes[from]} to={tab.nodes[to]} />)}
+    </svg>
+    <List aria-hidden={full ? undefined : true}>{tab.nodes.map(node => <TalentCell key={`${node.col}-${node.row}`} node={node} full={full} />)}</List>
+  </span>;
+}
+
+/** An arrow down to the next talent, across first when it sits in another column; lit once the first is maxed. */
+function TalentArrow({ from, to }: { from: TalentPoint; to: TalentPoint }) {
+  const x1 = from.col + .5, y1 = from.row + .5, x2 = to.col + .5, y2 = to.row + .5, across = Math.sign(x2 - x1);
+  let path: string, tip: string;
+  if (y1 === y2) {
+    const end = x2 - across * EDGE, base = end - across * HEAD;
+    path = `M${x1 + across * EDGE} ${y1}H${base}`;
+    tip = `${end},${y2} ${base},${y2 - HEAD * .8} ${base},${y2 + HEAD * .8}`;
+  } else {
+    const end = y2 - EDGE, base = end - HEAD;
+    path = `${across ? `M${x1 + across * EDGE} ${y1}H${x2}` : `M${x1} ${y1 + EDGE}`}V${base}`;
+    tip = `${x2},${end} ${x2 - HEAD * .8},${base} ${x2 + HEAD * .8},${base}`;
+  }
+  return <g data-lit={from.rank >= from.maxRanks || undefined}><path d={path} /><polygon points={tip} /></g>;
+}
+
+function TalentCell({ node, full }: { node: TalentPoint; full: boolean }) {
+  const t = useTranslations("forever.profile"), tooltip = useId();
+  const state = node.rank === 0 ? undefined : node.rank >= node.maxRanks ? "max" : "partial";
+  const style = { gridColumn: node.col + 1, gridRow: node.row + 1 };
+  const icon = node.icon ? <Image src={node.icon} alt="" width={56} height={56} unoptimized /> : <span className={styles.talentFallback} />;
+  if (!full) return <span className={styles.talentNode} style={style} data-state={state}>{icon}</span>;
+  return <li className={styles.talentNode} style={style} data-state={state} tabIndex={0} aria-describedby={tooltip}>
+    {icon}<b aria-hidden="true">{node.rank}/{node.maxRanks}</b>
+    <span role="tooltip" id={tooltip} className={styles.tooltip}><strong>{node.name}</strong><span className={styles.tooltipLevel}>{t("talentRankOf", { rank: node.rank, max: node.maxRanks })}</span></span>
+  </li>;
 }
 
 function Talent({ talent }: { talent: ForeverProfile["specs"][number]["talents"][number] }) {

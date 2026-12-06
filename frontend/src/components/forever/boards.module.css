@@ -14,23 +14,8 @@
 .tabs a[aria-current="page"] { background-color: #6cc8ef26; color: #ffe4aa; }
 .tabs a[aria-current="page"] svg { color: #f1d49a; }
 
-/* Leaderboard rows */
-.rows { min-width: 0; }
-.row { display: grid; grid-template-columns: 52px minmax(0, 2fr) minmax(0, 1.4fr) 200px; align-items: center; gap: 14px; padding: 8px 16px;
-  border-bottom: 1px solid var(--row-line); transition: background .15s; }
-.row:not(.rowHeadings):hover { background: var(--row-hover); }
-/* Column headings share the leaderboard tables' look. */
-.rowHeadings { padding-block: 9px; color: #90a3b2; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; }
-.valueHeading { text-align: right; }
+/* Ranks and record values */
 .rank { color: #90a3b2; font-variant-numeric: tabular-nums; text-align: right; }
-.who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.who a { font-weight: 600; overflow-wrap: anywhere; }
-.who a:hover { filter: brightness(1.25); }
-.who small { display: flex; align-items: center; gap: 5px; color: #90a3b2; font-size: 11px; margin-top: 2px; }
-.guildCell { min-width: 0; color: #abbecd; font-size: 13px; overflow-wrap: anywhere; }
-.guildCell a { color: #ecd5a1; font-weight: 600; transition: color .15s; }
-.guildCell a:hover { color: #e6f6fd; }
-.guildCell small { display: block; color: #90a3b2; font-size: 11px; }
 .value { color: #f2d498; font: 400 20px/1.2 Georgia, serif; font-variant-numeric: tabular-nums; text-align: right; }
 .value small { display: block; color: #90a3b2; font: 11px Arial, sans-serif; }
 
@@ -126,16 +111,14 @@
   .raidFeed { padding: 4px 14px 14px; }
   .bossList li { grid-template-columns: 22px minmax(0, 1fr); }
   .bossList li > :last-child { grid-column: 2; justify-content: flex-start; text-align: left; }
-  .row { grid-template-columns: 34px minmax(0, 1fr) minmax(64px, auto); gap: 10px; padding: 9px 10px; }
-  .guildCell, .rowHeadings > :nth-child(3) { display: none; }
   .value { font-size: 18px; }
   .kill { grid-template-columns: 1fr; }
   .participants { grid-column: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .tabs a, .tabs a svg, .row, .raidTabs a, .guildName, .guildCell a, .who a, .participants a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tabs a, .tabs a svg, .raidTabs a, .guildName, .participants a { transition: none; } }
 
 .results[aria-busy] { opacity: .7; transition: opacity .15s; }
 @media (prefers-reduced-motion: reduce) { .results[aria-busy] { transition: none; } }
 .tabDivider { flex: 0 0 1px; margin: 10px 3px; background: #ffffff1a; }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.tabs a:hover, .tabs a:hover svg, .row:hover, .guildCell a:hover, .guildName:hover, .raidTabs a:hover { transition-duration: 0s; }
+.tabs a:hover, .tabs a:hover svg, .guildName:hover, .raidTabs a:hover { transition-duration: 0s; }

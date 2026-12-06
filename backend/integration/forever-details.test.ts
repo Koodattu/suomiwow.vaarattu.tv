@@ -6,14 +6,14 @@ import { ArmoryError, type ForeverProfile, type ForeverProfileSection } from "..
 import { ForeverWowheadRunner } from "../src/features/forever/forever-wowhead";
 import { ForeverAppearanceRunner } from "../src/features/forever/forever-appearance";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
-import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "../src/features/forever/forever-details.models";
+import { ForeverCharacterDetail, ForeverItem, ForeverMedia, ForeverTalentTree } from "../src/features/forever/forever-details.models";
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
 import { ForeverBlizzardRunner } from "../src/features/forever/forever-blizzard.worker";
 import { buildForeverRaids, foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecords, foreverRecordsCache, itemLevels } from "../src/features/forever/forever-records";
 import { publicGuildDetail } from "../src/features/forever/forever-guilds";
 import { characterDetail } from "../src/features/forever/forever.service";
-import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderboard";
+import { foreverLeaderboardCache, leaderboard } from "../src/features/forever/forever-leaderboard";
 
 const uri = process.env.FOREVER_TEST_MONGODB_URI;
 
@@ -217,15 +217,30 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   // Hood 66 + staff 63 twice over 17 slots, with the hidden robe left out of the average.
   assert.deepEqual(records.rows.map(row => [row.slug, row.values.itemLevel, row.itemLevelUnknown]), [["varuste-sankari", Math.round((66 + 63 * 2) / 16 * 10) / 10, 1]]);
   assert.equal((await foreverRecords({ board: "achievements" })).total, 5);
+  assert.equal(records.rows[0].lastSeenAt, profile.sourceUpdatedAt.toISOString(), "last seen is Blizzard's latest save");
+  // Leveling rows take spec and item level from the records.
+  const [leveler] = (await leaderboard({ search: "varuste" })).characters;
+  assert.deepEqual([leveler.slug, leveler.spec?.name, leveler.itemLevel], ["varuste-sankari", "Fire", records.rows[0].values.itemLevel]);
 
   // Item displays from the game tables reach item rows; the 3D model draws the hood and the staff, not the unknown robe.
+  // The same pass stores talent trees, replacing any tree the tables no longer have.
+  await ForeverTalentTree.create({ _id: 1, definitions: [5], tabs: [] });
+  const tab = (definition: number, name: string) => ({ columns: 4, rows: 2, edges: [[0, 1]] as [number, number][], nodes: [
+    { col: 1, row: 0, entries: [{ definition, name, icon: 135818, maxRanks: 5 }] }, { col: 1, row: 1, entries: [{ definition: definition + 100, name: `${name} II`, icon: 0, maxRanks: 1 }] }] });
   const appearance = new ForeverAppearanceRunner(async () => new Map([[100, { displayId: 16137, inventoryType: 1 }],
-    [200, { displayId: 31613, inventoryType: 17 }], [999, { displayId: 1, inventoryType: 1 }]]));
+    [200, { displayId: 31613, inventoryType: 17 }], [999, { displayId: 1, inventoryType: 1 }]]),
+    async () => [{ _id: 2, definitions: [5, 6, 7, 105, 106, 107], tabs: [tab(6, "Arcane Focus"), tab(5, "Ignite"), tab(7, "Frostbite")] }]);
   await appearance.tick();
+  assert.deepEqual((await ForeverTalentTree.find().lean()).map(tree => tree._id), [2]);
   assert.deepEqual((await ForeverItem.find({ displayId: { $exists: true } }).sort({ _id: 1 }).lean()).map(row => [row._id, row.displayId, row.inventoryType]),
     [[100, 16137, 1], [200, 31613, 17]], "only items already known are written");
   const detail = await characterDetail("varuste-sankari");
   assert.deepEqual(detail.profile?.model, { modelId: 1, items: [[1, 16137], [17, 31613]] });
+  // The learned Ignite fills the middle tree, which takes its spec's name; the empty trees stay unnamed.
+  assert.deepEqual(detail.profile?.talentTree?.tabs.map(tree => [tree.name, tree.points]), [[null, 0], ["Fire", 5], [null, 0]]);
+  assert.deepEqual(detail.profile?.talentTree?.tabs[1].nodes, [
+    { col: 1, row: 0, name: "Ignite", maxRanks: 5, rank: 5, icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/135818.jpg" },
+    { col: 1, row: 1, name: "Ignite II", maxRanks: 1, rank: 0, icon: null }]);
   assert.deepEqual(detail.profile?.gear.map(item => [item.name, item.itemLevel]), [["Known Hood", 66], ["Hidden Robe", null], ["Known Staff", 63]], "in paperdoll order");
   assert.equal(detail.profile?.itemLevel?.unknown, 1);
   assert.deepEqual(detail.profile?.gear.map(item => item.tooltip.effects), [[], [], [staffEquip]], "tooltips gain the effects Blizzard left out");

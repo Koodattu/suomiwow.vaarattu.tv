@@ -1,23 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
-import { foreverCharacterPath, foreverRace, formatForeverDate } from "@/lib/forever-api";
+import { useFormatter, useTranslations } from "next-intl";
+import { foreverCharacterPath, formatForeverDate } from "@/lib/forever-api";
 import { emptyForeverFilters as emptyFilters, foreverLevelingOptions } from "@/lib/forever-leveling-query";
 import { getRankColor } from "@/lib/utils";
 import { ForeverBoardSummary } from "@/components/forever/ForeverPopulation";
 import ForeverPodium from "@/components/forever/ForeverPodium";
-import { classColor, Faction, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, openRow, Portrait, StreamerLink } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, GuildColumn, openRow, StreamerLink } from "@/components/forever/ForeverShared";
 import styles from "@/components/forever/forever.module.css";
 
 // Same order as the records filters.
 const filterFields = ["className", "race", "guild", "ruleset", "faction"] as const;
 /** The leveling leaderboard section; rows open the character profile. */
 export default function ForeverLeveling() {
-  const t = useTranslations("forever");
+  const t = useTranslations("forever"), format = useFormatter();
   const [filters, setFilters] = useState(emptyFilters), [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const queryClient = useQueryClient(), router = useRouter();
@@ -36,7 +35,7 @@ export default function ForeverLeveling() {
     if (page > 1) void queryClient.prefetchQuery(foreverLevelingOptions(queryFilters, page - 1));
   }, [data, board.isPlaceholderData, search, filters.search, page, queryClient, queryFilters]);
   const showStreams = data?.characters.some((character) => character.twitchChannel) ?? false;
-  const columnCount = showStreams ? 11 : 10;
+  const columnCount = showStreams ? 8 : 7;
   return <div className={styles.levelingShell}>
     {data?.podium && <ForeverPodium label={t("records.podium")} entries={data.podium.map(character => {
       const finishAt = character.level === 60 ? character.estimatedLevel60At ?? character.lastLevelAt : undefined;
@@ -71,10 +70,10 @@ export default function ForeverLeveling() {
         <table className={styles.table}>
           <thead><tr>
             <th scope="col" className={styles.rankCell}>{t("rank")}</th>
-            <th scope="col" className={styles.characterCell}>{t("character")}</th><th scope="col" className={styles.levelCell}>{t("level")}</th>
+            <th scope="col" className={styles.characterCell}>{t("character")}</th><th scope="col" className={styles.guildCell}>{t("guild")}</th>
+            <th scope="col" className={styles.levelCell}>{t("level")}</th>
             <th scope="col" className={styles.finishCell}><span className="sr-only">{t("finishTime")}</span></th>
-            <th scope="col">{t("race")}</th><th scope="col">{t("className")}</th><th scope="col">{t("guild")}</th>
-            <th scope="col">{t("faction")}</th><th scope="col">{t("ruleset")}</th><th scope="col">{t("checked")}</th>
+            <th scope="col" className={styles.numberCell}>{t("profile.itemLevel")}</th><th scope="col">{t("lastSeen")}</th>
             {showStreams && <th scope="col">{t("stream")}</th>}
           </tr></thead>
           <tbody>{board.isPending ? Array.from({ length: 6 }, (_, i) => <tr key={i} aria-hidden="true"><td colSpan={columnCount} className={styles.loading} /></tr>) : data?.characters.map((character) => {
@@ -84,21 +83,16 @@ export default function ForeverLeveling() {
             // The whole row opens the profile; the name is the real link for keyboards and new tabs.
             return <tr key={character._id} className={styles.linkRow} onClick={(event) => openRow(event, profile, router)}>
             <td className={styles.rankCell} style={character.rank ? getRankColor(character.rank, data.totalRanked) : undefined}>{character.rank ?? "—"}</td>
-            <td className={styles.characterCell}>
-              <Link className={styles.identity} href={profile}>
-                <Portrait character={character} /><span className={styles.name} style={{ color: classColor(character.className) }}>{character.name}</span>
-              </Link>
-            </td>
-            <td className={styles.levelCell}><span className={styles.level}>{character.level}</span></td>
-            <td className={styles.finishCell}>
+            <td className={styles.characterCell}><CharacterIdentity character={{ ...character, name: character.name || character.slug }} href={profile} /></td>
+            <td className={styles.guildCell} data-label={t("guild")}><GuildColumn guild={character.guild} faction={character.faction} ruleset={character.ruleset} /></td>
+            <td className={`${styles.levelCell} ${styles.primaryCell}`}><span className={styles.level}>{character.level}</span></td>
+            <td className={styles.finishCell} data-label={finishAt ? t("finishTime") : undefined}>
               {finishAt && <time dateTime={finishAt} title={source}><span className="sr-only">{source} </span>{formatForeverDate(finishAt, "stacked")}</time>}
             </td>
-            <td className={styles.attribute}>{foreverRace(character.race)}</td>
-            <td className={styles.attribute} style={{ color: classColor(character.className) }}>{character.className || "—"}</td>
-            <td><span className={styles.guild}>{character.guild?.name ? `‹${character.guild.name}›` : "—"}</span></td>
-            <td><Faction name={character.faction} /></td><td className={styles.attribute}>{character.ruleset || "—"}</td>
-            <td><span className={styles.checked}><ForeverUpdated value={character.lastFetchedAt} /></span>{character.errorCode && <span className={styles.retry}>{t("retrying")}</span>}</td>
-            {showStreams && <td className={styles.streamCell}><StreamerLink character={character} /></td>}
+            <td className={styles.numberCell} data-label={character.itemLevel != null ? t("profile.itemLevel") : undefined}>
+              {character.itemLevel != null ? <span className={styles.itemLevel}>{format.number(character.itemLevel, { maximumFractionDigits: 1 })}</span> : <span className={styles.quiet}>—</span>}</td>
+            <td data-label={t("lastSeen")}><span className={styles.checked}><ForeverUpdated value={character.sourceUpdatedAt} /></span>{character.errorCode && <span className={styles.retry}>{t("retrying")}</span>}</td>
+            {showStreams && <td className={styles.streamCell} data-label={character.twitchChannel ? t("stream") : undefined}><StreamerLink character={character} /></td>}
           </tr>;
           })}</tbody>
         </table>

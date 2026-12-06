@@ -45,11 +45,11 @@
 .button:hover:not(:disabled) { border-color: #c4a367; background: #163d5d; color: #ffe3a0; }
 .button:disabled { opacity: .45; cursor: default; }
 .quietButton { background: #0f1c27; border-color: #254a68; color: #b1c1ce; }
-.table { min-width: 1050px; width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.table { min-width: 900px; width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 .table th { height: 34px; padding: 9px 16px; color: #90a3b2; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid var(--row-line); white-space: nowrap; }
 .table td { padding: 8px 16px; border-bottom: 1px solid var(--row-line); }
 .table tbody tr:is(:hover, :focus-within) { background: var(--row-hover); }
-.characterCell { width: 22%; min-width: 210px; }
+.characterCell { width: 24%; min-width: 230px; }
 .identity { display: flex; align-items: center; gap: 12px; min-width: 0; text-decoration: none; }
 .identity:hover .name { filter: brightness(1.25); }
 .identityText { min-width: 0; }
@@ -66,12 +66,15 @@
 .twitchEditor p { margin-top: 5px; color: #90a3b2; font-size: 10px; }
 .optionalTwitch { margin-top: 10px; }
 .name { display: block; font-size: 14px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
-.raceClass { display: block; margin-top: 3px; color: #a3b0bb; font-size: 11px; line-height: 1.35; }
+.raceClass { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: #a3b0bb; font-size: 11px; line-height: 1.35; }
 .portrait { position: relative; display: block; flex-shrink: 0; width: 42px; height: 42px; border: 1px solid var(--class-color, #9e8d65); border-radius: 3px; background: #152430; box-shadow: 0 0 0 2px #0005, inset 0 0 5px #000; }
 .portrait > img { width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
 .classBadge { position: absolute; bottom: -3px; right: -4px; width: 17px; height: 17px; border: 1px solid #95adc1; border-radius: 3px; overflow: hidden; background: #0e1a23; }
 .classBadge img { width: 100%; height: 100%; object-fit: cover; }
 .guild { color: #8fcbe6; font-size: 12px; overflow-wrap: anywhere; }
+a.guild:hover { color: #e6f6fd; }
+.guildMeta { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: #90a3b2; font-size: 11px; white-space: nowrap; }
+.factionIcon { width: 14px; height: 14px; object-fit: contain; }
 .mode { color: #bac9d5; font-size: 11px; }
 .faction { display: flex; align-items: center; gap: 5px; color: #95a4b1; font-size: 10px; margin-top: 4px; }
 .faction img { width: 15px; height: 15px; object-fit: contain; }
@@ -377,3 +380,31 @@
 .skeletonLines { display: grid; gap: 14px; padding: 4px 0; }
 @keyframes forever-skeleton { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* Character tables (leveling, records, guild rosters) share one row: character, guild, figures, last seen. */
+.table .guildCell { min-width: 150px; }
+.numberCell { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.itemLevel { color: #f2d498; font-size: 14px; font-weight: 600; }
+.quiet { color: #77735f; }
+.recordsTable { min-width: 820px; }
+/* On phones each row is a card: rank, character and the main figure on top, the labelled rest below. */
+@media (max-width: 760px) {
+  .tableScroll { overflow: visible; }
+  .table { display: block; min-width: 0; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .table tbody { display: block; }
+  .table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px; border-bottom: 1px solid var(--row-line); }
+  .table tbody tr::before { content: ""; order: 3; flex-basis: 100%; height: 0; }
+  .table td { display: block; padding: 0; border: 0; text-align: left; }
+  .table .rankCell { order: 0; width: auto; min-width: 22px; }
+  .table .characterCell { order: 1; flex: 1 1 0; width: auto; min-width: 0; max-width: none; position: static; background: none; }
+  .table .primaryCell { order: 2; text-align: right; }
+  .table td:not(.rankCell, .characterCell, .primaryCell) { order: 4; }
+  .table td:not(.rankCell, .characterCell, .primaryCell, .loading):not([data-label]) { display: none; }
+  .table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: #90a3b2; font: 600 9px/1.2 Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+  .table .guildCell { min-width: 0; }
+  .table .finishCell { width: auto; padding: 0; text-align: left; }
+  .table .finishCell time { white-space: normal; }
+  .table .streamCell { min-width: 0; }
+  .table .loading { flex: 1; }
+}

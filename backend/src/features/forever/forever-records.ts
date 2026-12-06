@@ -25,6 +25,8 @@ export interface ForeverRecordRow {
   spec: { name: string; icon: string | null } | null;
   /** Full-body Armory render; sent only for the podium. */
   renderUrl: string | null;
+  /** When Blizzard last saved the character, which it does only while the character is online. */
+  lastSeenAt: string | null;
   values: Partial<Record<RecordBoard, number>>; itemLevelUnknown: number | null;
 }
 
@@ -53,7 +55,7 @@ export function mainSpec(specs: SpecPoints[] | undefined): ForeverRecordRow["spe
 export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] }> {
   const visibility = await foreverVisibility();
   const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", level: { $gte: RECORDS_MIN_LEVEL } })
-    .select("region slug name className race faction ruleset level avatarUrl guild source independentlyTracked").lean()).filter(visibility.includes);
+    .select("region slug name className race faction ruleset level avatarUrl guild sourceUpdatedAt source independentlyTracked").lean()).filter(visibility.includes);
   const capped = new Set(characters.flatMap(character => character.level === 60 ? [String(character._id)] : []));
   const details = await ForeverCharacterDetail.find({ _id: { $in: characters.map(character => character._id) } })
     .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.specs.id armory.specs.name armory.specs.points armory.specs.icon armory.renderUrl armory.honorableKills blizzard.records blizzard.achievementCount").lean();
@@ -82,7 +84,7 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
       ruleset: character.ruleset ?? null, level: character.level ?? null, avatarUrl: character.avatarUrl ?? null,
       guild: character.guild?.name ? { name: character.guild.name, slug: character.guild.slug } : null,
       spec: mainSpec(((detail.armory?.specs ?? []) as SpecPoints[]).map(spec => ({ ...spec, icon: spec.icon ?? icons.get(specIconKey(spec) ?? "") ?? null }))),
-      renderUrl: detail.armory?.renderUrl ?? null,
+      renderUrl: detail.armory?.renderUrl ?? null, lastSeenAt: character.sourceUpdatedAt?.toISOString() ?? null,
       values, itemLevelUnknown: itemLevel?.unknown ?? null,
     }];
   });
@@ -90,7 +92,7 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
 }
 
 // Gear and statistics change when a character is next read; rebuild every five minutes.
-export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v3", buildForeverRecords, undefined, 5 * 60_000);
+export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v4", buildForeverRecords, undefined, 5 * 60_000);
 
 const filterValue = (value: unknown) => {
   if (value === undefined || value === "") return null;
@@ -145,15 +147,15 @@ export async function foreverRecords(query: { board?: unknown; className?: unkno
   };
 }
 
-// Render URLs by character, for podiums on other boards; indexed once per snapshot.
-const renderIndexes = new WeakMap<ForeverRecordRow[], Map<string, string>>();
-/** Full-body render URLs of level 40+ characters, from the records snapshot. */
-export async function foreverRenderUrls(): Promise<Map<string, string>> {
+// Record rows by character, for renders, specs and item levels on other boards; indexed once per snapshot.
+const rowIndexes = new WeakMap<ForeverRecordRow[], Map<string, ForeverRecordRow>>();
+/** Level 40+ characters' record rows by character ID, from the records snapshot. */
+export async function foreverRecordIndex(): Promise<Map<string, ForeverRecordRow>> {
   const { rows } = await foreverRecordsCache.get();
-  let index = renderIndexes.get(rows);
+  let index = rowIndexes.get(rows);
   if (!index) {
-    index = new Map(rows.flatMap(row => row.renderUrl ? [[row.id, row.renderUrl] as const] : []));
-    renderIndexes.set(rows, index);
+    index = new Map(rows.map(row => [row.id, row]));
+    rowIndexes.set(rows, index);
   }
   return index;
 }

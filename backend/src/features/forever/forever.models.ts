@@ -6,7 +6,7 @@ const polling = {
   nextFetchAt: { type: Date, default: Date.now }, lastAttemptAt: Date, lastFetchedAt: Date,
   failures: { type: Number, default: 0 }, errorCode: String,
 };
-const member = new Schema({ ...identity, name: String, level: Number, className: String, race: String, faction: String, blizzardId: Number }, { _id: false });
+const member = new Schema({ ...identity, name: String, level: Number, className: String, race: String, faction: String, blizzardId: Number, rank: Number }, { _id: false });
 const characterSchema = new Schema({
   ...identity, ...polling,
   status: { type: String, enum: ["pending", "tracked", "paused", "rejected"], default: "pending", required: true },

@@ -87,3 +87,20 @@ test("roster filters by class and sorts by item level with ungeared members last
   assert.deepEqual(Array.from(filterForeverRoster(roster, "", "itemLevelDesc", "en"), member => member.slug), ["p", "m", "l"]);
   assert.deepEqual(Array.from(filterForeverRoster(roster, "", "levelDesc", "en", "Mage"), member => member.slug), ["m", "l"]);
 });
+
+test("guilds sort by weekly activity and founding date, with unknown founding dates last", () => {
+  const data = [
+    { _id: "a", name: "A", active7d: 4, foundedAt: "2026-05-01T00:00:00Z" },
+    { _id: "b", name: "B", active7d: 9, foundedAt: null },
+    { _id: "c", name: "C", active7d: 4, foundedAt: "2026-02-10T00:00:00Z" },
+    { _id: "d", name: "D", active7d: 0, foundedAt: null },
+  ].map(guild => ({ ...guild, rosterCount: 10, lastFetchedAt: "2026-11-16T10:00:00Z" }));
+  assert.deepEqual(ids(filterForeverGuilds(data, emptyGuildFilters, "activeDesc", "en")), ["b", "a", "c", "d"]);
+  assert.deepEqual(ids(filterForeverGuilds(data, emptyGuildFilters, "foundedAsc", "en")), ["c", "a", "b", "d"]);
+});
+
+test("the roster sorts by guild rank, Guild Master first, with unranked members last and ties by level", () => {
+  const roster = [{ name: "Officer", slug: "o", level: 40, rank: 1 }, { name: "Nobody", slug: "n", level: 60, rank: null },
+    { name: "Master", slug: "m", level: 30, rank: 0 }, { name: "Veteran", slug: "v", level: 60, rank: 1 }];
+  assert.deepEqual(Array.from(filterForeverRoster(roster, "", "rankAsc", "en"), member => member.name), ["Master", "Veteran", "Officer", "Nobody"]);
+});

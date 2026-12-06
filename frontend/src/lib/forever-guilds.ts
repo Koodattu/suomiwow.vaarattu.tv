@@ -2,13 +2,17 @@ import type { GuildCrest } from "@/types";
 import type { ForeverKillEvent, ForeverRecordRow, ForeverSpec } from "./forever-api";
 export interface PublicForeverGuild {
   _id: string; name: string; region: string; slug: string; rosterCount: number;
-  lastFetchedAt: string | null; faction: string | null; ruleset: string | null;
+  lastFetchedAt: string | null; faction: string | null; ruleset: string | null; foundedAt: string | null;
   level60: number; crest: GuildCrest | null;
+  /** Members seen online in the last 7 days, and members who reached level 60 in them. */
+  active7d: number; new60: number;
 }
 export interface ForeverDirectoryGuild extends PublicForeverGuild {
   averageItemLevel: number | null;
   /** Bosses killed in each current raid, in the order of `ForeverGuildDirectory.raids`. */
   progress: number[];
+  /** The guild's place in each current raid, or null without a kill there. */
+  placings: (number | null)[];
 }
 export interface ForeverGuildDirectory {
   raids: { key: string; instance: string; icon: string | null; bossCount: number }[];
@@ -18,9 +22,11 @@ export interface ForeverRosterMember {
   region: string; slug: string; name: string; level: number | null; className: string | null;
   race: string | null; faction: string | null; characterId: string | null;
   avatarUrl: string | null; spec: ForeverSpec | null; itemLevel: number | null;
+  /** Guild rank, 0 for the Guild Master; null when Blizzard sends none. */
+  rank: number | null; lastSeenAt: string | null;
 }
 export interface PublicForeverGuildDetail extends PublicForeverGuild {
-  armoryUrl: string; foundedAt: string | null; roster: ForeverRosterMember[];
+  armoryUrl: string; roster: ForeverRosterMember[];
   overview?: {
     level60: number; classes60: { name: string; count: number }[];
     averageItemLevel: number | null; gearedMembers: number; topGeared: ForeverRecordRow[];
@@ -29,9 +35,9 @@ export interface PublicForeverGuildDetail extends PublicForeverGuild {
     recentKills: ForeverKillEvent[];
   };
 }
-export const guildSorts = ["sizeDesc", "sizeAsc", "level60Desc", "itemLevelDesc", "progressDesc", "nameAsc", "nameDesc"] as const;
+export const guildSorts = ["sizeDesc", "sizeAsc", "activeDesc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;
 export type GuildSort = typeof guildSorts[number];
-export const rosterSorts = ["levelDesc", "levelAsc", "itemLevelDesc", "nameAsc", "nameDesc"] as const;
+export const rosterSorts = ["rankAsc", "levelDesc", "levelAsc", "itemLevelDesc", "nameAsc", "nameDesc"] as const;
 export type RosterSort = typeof rosterSorts[number];
 export const emptyGuildFilters = { search: "", faction: "", ruleset: "" };
 
@@ -56,6 +62,8 @@ type SortableGuild = PublicForeverGuild & Partial<Pick<ForeverDirectoryGuild, "a
 const totalProgress = (guild: SortableGuild) => (guild.progress ?? []).reduce((sum, killed) => sum + killed, 0);
 /** Descending by a number, with unknown values after every known one. */
 const descending = (a: number | null | undefined, b: number | null | undefined) => (b ?? -1) - (a ?? -1);
+/** Founding time; unknown dates sort after every known one. */
+const foundedTime = (guild: SortableGuild) => guild.foundedAt ? Date.parse(guild.foundedAt) : Number.POSITIVE_INFINITY;
 
 export function filterForeverGuilds<T extends SortableGuild>(guilds: T[], filters: typeof emptyGuildFilters, sort: GuildSort, locale: string): T[] {
   const search = filters.search.trim().normalize("NFC").toLocaleLowerCase(locale);
@@ -67,6 +75,8 @@ export function filterForeverGuilds<T extends SortableGuild>(guilds: T[], filter
       if (sort === "nameAsc") return byName(a, b);
       if (sort === "nameDesc") return -byName(a, b);
       if (sort === "level60Desc") return descending(a.level60, b.level60) || byName(a, b);
+      if (sort === "activeDesc") return descending(a.active7d, b.active7d) || byName(a, b);
+      if (sort === "foundedAsc") return foundedTime(a) - foundedTime(b) || byName(a, b);
       if (sort === "itemLevelDesc") return descending(a.averageItemLevel, b.averageItemLevel) || byName(a, b);
       if (sort === "progressDesc") return totalProgress(b) - totalProgress(a) || descending(a.averageItemLevel, b.averageItemLevel) || byName(a, b);
       // An unfetched roster is unknown, not a zero-member guild.
@@ -77,7 +87,7 @@ export function filterForeverGuilds<T extends SortableGuild>(guilds: T[], filter
     });
 }
 
-export function filterForeverRoster<T extends Pick<ForeverRosterMember, "name" | "slug" | "level"> & Partial<Pick<ForeverRosterMember, "className" | "itemLevel">>>(
+export function filterForeverRoster<T extends Pick<ForeverRosterMember, "name" | "slug" | "level"> & Partial<Pick<ForeverRosterMember, "className" | "itemLevel" | "rank">>>(
   roster: T[], search: string, sort: RosterSort, locale: string, className = ""): T[] {
   const term = search.trim().normalize("NFC").toLocaleLowerCase(locale);
   const byName = (a: T, b: T) => a.name.localeCompare(b.name, locale) || a.slug.localeCompare(b.slug);
@@ -85,6 +95,8 @@ export function filterForeverRoster<T extends Pick<ForeverRosterMember, "name" |
     if (sort === "nameAsc") return byName(a, b);
     if (sort === "nameDesc") return -byName(a, b);
     if (sort === "itemLevelDesc") return descending(a.itemLevel, b.itemLevel) || descending(a.level, b.level) || byName(a, b);
+    // Guild Master first; a member without a known rank after every ranked one.
+    if (sort === "rankAsc" && a.rank !== b.rank) return (a.rank ?? 99) - (b.rank ?? 99);
     if (a.level === null || b.level === null) return a.level === b.level ? byName(a, b) : a.level === null ? 1 : -1;
     return (sort === "levelAsc" ? a.level - b.level : b.level - a.level) || byName(a, b);
   });

@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { Faction, FilterSearch, ForeverErrorMessage, ForeverPager } from "@/components/forever/ForeverShared";
+import { FactionIcon, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
 import { foreverGuildPath } from "@/lib/forever-api";
 import { emptyGuildFilters, filterForeverGuilds, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type GuildSort } from "@/lib/forever-guilds";
@@ -69,23 +69,27 @@ function GuildDirectory() {
     {query.data && <div className={styles.directoryResults} ref={results} tabIndex={-1}>
       {guilds.length ? <>
         <div className={styles.columnHeadings} aria-hidden="true">
-          <span>{t("guild")}</span><span>{t("faction")}</span><span className={styles.number}>{t("guilds.members")}</span>
-          <span className={styles.number}>{t("guilds.level60Short")}</span><span className={styles.number}>{t("guilds.itemLevelShort")}</span><span>{t("guilds.raidsShort")}</span>
+          <span>{t("guild")}</span><span className={styles.number}>{t("guilds.members")}</span>
+          <span className={styles.number}>{t("guilds.activeShort")}</span><span className={styles.number}>{t("guilds.new60Short")}</span>
+          <span className={styles.number}>{t("guilds.itemLevelShort")}</span><span>{t("guilds.raidsShort")}</span><span className={styles.number}>{t("guilds.founded")}</span>
         </div>
         <ul className={styles.guildList}>
           {guilds.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(guild => <li key={guild._id}>
             <Link id={guildAnchor(guild)} className={styles.guildRow} href={`${foreverGuildPath(guild)}${directoryQuery}`}>
               <span className={styles.guildIdentity}>
                 <GuildBadge crest={guild.crest} faction={guild.faction} size={36} />
-                <span><strong>{guild.name}</strong><small>{guild.lastFetchedAt ? guild.ruleset || t("statistics.unknown") : t("guilds.awaitingRosterShort")}</small></span>
+                <span><strong>{guild.name}</strong><small><FactionIcon name={guild.faction} />{guild.lastFetchedAt ? guild.ruleset || t("statistics.unknown") : t("guilds.awaitingRosterShort")}</small></span>
               </span>
-              <span className={styles.guildFaction}><span className="sr-only">{t("faction")}: </span>{guild.faction ? <Faction name={guild.faction} /> : "—"}</span>
-              <span className={styles.number} data-label={t("guilds.members")}><strong>{guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—"}</strong></span>
-              <span className={styles.number} data-label={t("guilds.level60Short")}><strong>{guild.lastFetchedAt ? guild.level60.toLocaleString(locale) : "—"}</strong></span>
+              <span className={styles.number} data-label={t("guilds.members")}><strong>{guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—"}</strong>
+                {guild.lastFetchedAt && <small>{t("guilds.level60Count", { count: guild.level60 })}</small>}</span>
+              <span className={styles.number} data-label={t("guilds.activeShort")} title={t("guilds.activeHint")}><strong>{guild.lastFetchedAt ? guild.active7d.toLocaleString(locale) : "—"}</strong></span>
+              <span className={styles.number} data-label={t("guilds.new60Short")} title={t("guilds.new60Hint")}><strong>{guild.lastFetchedAt ? guild.new60.toLocaleString(locale) : "—"}</strong></span>
               <span className={styles.number} data-label={t("guilds.itemLevelShort")}><strong className={styles.gold}>{guild.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—"}</strong></span>
               <span className={styles.raidProgress}>{raids.map((raid, index) => <span key={raid.key} title={raid.instance} data-done={guild.progress[index] > 0 || undefined}>
                 <RaidIcon icon={raid.icon} size={18} /><span className="sr-only">{raid.instance} </span>{t("raids.bosses", { killed: guild.progress[index] ?? 0, total: raid.bossCount })}
+                {guild.placings[index] && <small>{t("guilds.placing", { place: guild.placings[index] })}</small>}
               </span>)}</span>
+              <span className={`${styles.number} ${styles.founded}`} data-label={t("guilds.founded")}>{guild.foundedAt ? <ForeverDate value={guild.foundedAt} compact="date" /> : "—"}</span>
             </Link>
           </li>)}
         </ul>

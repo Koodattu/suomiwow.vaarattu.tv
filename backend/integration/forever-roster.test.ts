@@ -63,13 +63,15 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       const failed = await tracked("failed-member", { failures: 3, nextFetchAt: new Date(Date.now() + DAY), errorCode: "upstream_error" });
       await tracked("paused-member", { status: "paused" });
       await tracked("rejected-member", { status: "rejected" });
-      const members = [member("first-member", 21), { ...member("second-member", 22), blizzardId: 535990 }, member("failed-member", 23),
+      const members = [{ ...member("first-member", 21), rank: 0 }, { ...member("second-member", 22), blizzardId: 535990 }, member("failed-member", 23),
         member("new-member", 24), member("paused-member", 25), member("rejected-member", 25), member("capped-member", 60)];
       await run(members, async () => { throw new Error("roster should precede backlog"); });
       const a = await ForeverCharacter.findById(old._id).lean(), b = await ForeverCharacter.findById(second._id).lean();
       assert.equal(a?.level, 21); assert.equal(b?.level, 22);
       assert.equal(a?.nextFetchAt, null, "a roster supplies everything below 60");
       assert.equal(b?.blizzardId, 535990);
+      const stored = (await ForeverGuild.findOne(guildIdentity).lean())!.roster;
+      assert.deepEqual(stored.slice(0, 2).map(entry => entry.rank), [0, undefined], "guild ranks are stored with the roster");
       assert.equal(b?.avatarUrl, "https://render.worldofwarcraft.com/forever-eu/character/182/535990-avatar.jpg", "portraits derive from the roster's character ID");
       assert.equal(b?.sourceUpdatedAt?.getTime(), second.sourceUpdatedAt?.getTime(), "roster must not invent source timestamps");
       assert.equal(b?.history[1]?.source, "roster"); assert.equal(b?.history[1]?.sourceUpdatedAt, undefined);

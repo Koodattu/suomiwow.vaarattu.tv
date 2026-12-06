@@ -191,6 +191,54 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .tree li img, .talentFallback { display: block; width: 40px; height: 40px; border: 1px solid #1eff0099; border-radius: 5px; background: #070e13; box-shadow: 0 0 0 1px #000; }
 .tree li b { position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 0 3px; border: 1px solid #000; border-radius: 3px; background: #070e13; color: #1eff00; font: 700 11px/14px Arial, sans-serif; text-align: center; }
 .tree li .tooltip { top: auto; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 160px; }
+/* The game's talent grid: small on the tile, a click away from full size in a dialog. */
+.talentPreview { position: relative; display: flex; flex-wrap: wrap; justify-content: space-around; gap: 18px 24px; width: 100%; padding: 14px 36px 14px 14px;
+  border: 1px solid transparent; border-radius: 10px; background: var(--tile-inner); color: inherit; cursor: zoom-in; transition: border-color .15s; }
+.talentPreview:hover { border-color: #efd58d55; }
+.talentPreview:focus-visible { outline: 2px solid #efd58d; outline-offset: 2px; }
+.previewIcon { position: absolute; top: 12px; right: 12px; color: #a3b6c6; }
+.talentPreview:hover .previewIcon { color: #efd58d; }
+.previewTree { display: grid; justify-items: center; gap: 8px; }
+.previewTree[data-empty], .talentTrees section[data-empty] { opacity: .6; }
+.talentHeading { display: flex; align-items: center; gap: 8px; color: #ead8ac; font: 400 15px Georgia, serif; }
+.talentHeading img { width: 22px; height: 22px; border-radius: 4px; }
+.talentHeading b { color: #f2d498; font-size: 18px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.talentGrid { --cell: 28px; position: relative; display: block; width: calc(var(--columns) * var(--cell)); }
+.talentGrid[data-full] { --cell: 56px; }
+.talentGrid > ul, .talentGrid > span { position: relative; display: grid; grid-template-columns: repeat(var(--columns), var(--cell)); grid-template-rows: repeat(var(--rows), var(--cell)); }
+.talentGrid svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.talentGrid g { fill: #46545e; stroke: #46545e; }
+.talentGrid g[data-lit] { fill: #e5b53b; stroke: #e5b53b; }
+.talentGrid path { fill: none; stroke-width: .07; }
+.talentGrid polygon { stroke: none; }
+.talentNode { position: relative; display: grid; place-items: center; outline: none; }
+.talentNode img, .talentNode .talentFallback { display: block; width: 76%; height: 76%; border: 1px solid #46545e; border-radius: 12%; background: #070e13;
+  box-shadow: 0 0 0 1px #000; filter: grayscale(1) brightness(.6); }
+.talentGrid:not([data-full]) .talentNode:not([data-state]) img { opacity: .5; }
+.talentNode[data-state] img, .talentNode[data-state] .talentFallback { border-color: #1eff00; filter: none; }
+.talentNode[data-state="max"] img, .talentNode[data-state="max"] .talentFallback { border-color: #ffd100; }
+.talentNode:focus-visible img, .talentNode:focus-visible .talentFallback { outline: 2px solid #efd58d; outline-offset: 2px; }
+.talentNode b { position: absolute; right: 0; bottom: 1px; padding: 0 3px; border: 1px solid #000; border-radius: 3px; background: #070e13; color: #9aa7b0;
+  font: 700 11px/14px Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.talentNode[data-state] b { color: #1eff00; }
+.talentNode[data-state="max"] b { color: #ffd100; }
+.talentNode .tooltip { top: auto; bottom: calc(100% - 4px); left: 50%; transform: translateX(-50%); min-width: 170px; }
+.talentNode:hover .tooltip, .talentNode:focus-visible .tooltip { display: grid; }
+.talentDialog { width: max-content; margin: auto; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 0; overflow: auto; border: 1px solid #ffffff1a;
+  border-radius: 14px; background: #0b1319; color: inherit; box-shadow: 0 24px 60px #000b; }
+.talentDialog::backdrop { background: #02060acc; }
+.talentDialog > div { padding: 16px 22px 26px; }
+.talentDialog header { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+.talentDialog h2 { color: #ead8ac; font: 400 22px Georgia, serif; }
+.talentDialog header .treeSplit { margin: 0; font-size: 18px; }
+.talentDialog header button { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; border-radius: 8px; color: #a3b6c6; font-size: 20px; }
+.talentDialog header button:hover { background: #ffffff12; color: #fff; }
+.talentDialog header button:focus-visible { outline: 2px solid #efd58d; outline-offset: 2px; }
+.talentTrees { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px 40px; }
+.talentTrees section { display: grid; justify-items: center; gap: 12px; }
+.talentTrees .talentHeading { font-size: 17px; }
+.talentTrees .talentHeading img { width: 30px; height: 30px; }
+.talentTrees .talentHeading b { font-size: 22px; }
 
 /* Professions */
 .professionGroups { display: grid; gap: 16px; }
@@ -257,7 +305,11 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
   .quickStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
   .quickStats dd { font-size: 20px; }
   .tile { padding: 14px; }
+  /* The three small trees stay side by side; the dialog names them. */
+  .talentPreview { justify-content: space-between; gap: 12px 8px; padding: 12px 30px 12px 10px; }
+  .talentPreview .talentGrid { --cell: 21px; }
+  .previewTree .talentHeading span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .rail a, .rail a svg, .guild, .links a, .altsTrigger, .altsTrigger > svg, .altsPanel a, .slotLink, .ranks a, .rankText > span, .raidCard h4 a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .talentPreview, .rail a, .rail a svg, .guild, .links a, .altsTrigger, .altsTrigger > svg, .altsPanel a, .slotLink, .ranks a, .rankText > span, .raidCard h4 a { transition: none; } }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
 .rail a:hover, .guild:hover, .links a:hover, a.slotLink:hover, .ranks a:hover, .ranks a:hover .rankText > span, .raidCard h4 a:hover { transition-duration: 0s; }
