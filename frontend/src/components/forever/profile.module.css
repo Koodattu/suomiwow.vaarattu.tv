@@ -62,10 +62,14 @@
 .paperdoll { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 4px 22px 22px; }
 .figure { position: relative; z-index: 0; grid-row: 1; grid-column: 1 / -1; min-height: 520px; pointer-events: none; }
 .figureFit { position: absolute; inset: 6px 0 -4px; }
-/* The 3D character stands between the slot columns and turns when dragged. */
-.model { position: absolute; top: 0; bottom: 0; left: 50%; width: min(560px, 100%); transform: translateX(-50%); pointer-events: auto; cursor: grab; }
+/* The 3D character turns when dragged. It spans the whole figure, behind the slot columns, so weapons and turns
+   have room: the camera fits the character by height, so the extra width does not shrink it. */
+.model { position: absolute; inset: 0; pointer-events: auto; cursor: grab; }
+.model:not([data-ready]) { visibility: hidden; pointer-events: none; }
 .model:active { cursor: grabbing; }
 .model canvas { display: block; }
+/* The viewer's own download bar never shows: the render image stands in while files load. */
+.model > div { display: none !important; }
 /* Columns stay out of their own stacking layers, so any open tooltip (z-index 40) sits above every slot. */
 /* Item names stay on one line: a column grows past its track over the render instead of wrapping. */
 .left, .right { position: relative; grid-row: 1; display: grid; align-content: start; width: max-content; min-width: min(300px, 100%); }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ForeverModel } from "@/lib/forever-api";
 import styles from "./profile.module.css";
 
@@ -14,7 +14,10 @@ const JQUERY_INTEGRITY = "sha512-v2CJ7UaYy4JwqLDIrZUI/4hqeoQieOmAZNXBeQyjo21dadn
 // A model that has not loaded by then is given up, and the render image stays.
 const LOAD_TIMEOUT = 45_000;
 
-interface ZamRenderer { draw: (...args: unknown[]) => void; actors?: { isLoaded?: () => boolean }[] }
+interface ZamRenderer {
+  draw: (...args: unknown[]) => void; actors?: { isLoaded?: () => boolean }[];
+  downloads?: Record<string, { total: number; loaded: number }>;
+}
 interface ZamViewer { renderer?: ZamRenderer; destroy?: () => void }
 declare global {
   interface Window {
@@ -54,11 +57,13 @@ function webglAvailable() {
 }
 
 /**
- * The character in 3D, drawn into the paperdoll figure. Reports `ready` once the character has loaded, so the
- * render image can give way, and `failed` when there is no WebGL or the viewer cannot load.
+ * The character in 3D, drawn into the paperdoll figure. It stays invisible until the character and its files
+ * have loaded, then reports `ready` so it replaces the render image in one step; `failed` when there is no WebGL
+ * or the viewer cannot load.
  */
 export default function ForeverModelViewer({ model, onState }: { model: ForeverModel; onState: (state: "ready" | "failed") => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
   const report = useRef(onState);
   useEffect(() => { report.current = onState; });
   const key = JSON.stringify(model);
@@ -91,14 +96,17 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
       }
       container.querySelector("canvas")?.addEventListener("webglcontextlost", fail);
       const started = Date.now();
+      const loaded = (renderer?: ZamRenderer) => !!renderer?.actors?.[0]?.isLoaded?.()
+        && Object.values(renderer.downloads ?? {}).every(file => file.loaded >= file.total);
       poll = window.setInterval(() => {
-        if (viewer?.renderer?.actors?.[0]?.isLoaded?.()) { window.clearInterval(poll); report.current("ready"); }
+        if (loaded(viewer?.renderer)) { window.clearInterval(poll); setReady(true); report.current("ready"); }
         else if (Date.now() - started > LOAD_TIMEOUT) { window.clearInterval(poll); fail(); }
       }, 200);
     }, fail);
 
     return () => {
       cancelled = true;
+      setReady(false);
       window.clearInterval(poll);
       observer.disconnect();
       container.removeEventListener("wheel", keepScroll, { capture: true });
@@ -110,5 +118,5 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
     };
   }, [key]);
 
-  return <div ref={ref} className={styles.model} />;
+  return <div ref={ref} className={styles.model} data-ready={ready || undefined} />;
 }
