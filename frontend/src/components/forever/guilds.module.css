@@ -11,7 +11,7 @@
 .directory { border-radius: 12px; background: var(--surface); }
 .directoryResults { scroll-margin-top: 80px; }
 .directoryResults:focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; }
-.columnHeadings, .guildRow { display: grid; grid-template-columns: minmax(200px, 2.4fr) 84px 64px 64px 72px minmax(150px, 1.4fr) 88px; align-items: center; gap: 18px; padding: 8px 16px; }
+.columnHeadings, .guildRow { display: grid; grid-template-columns: minmax(200px, 2.2fr) minmax(110px, 1fr) 84px 64px 64px 72px minmax(110px, 1fr) minmax(150px, 1.4fr) 88px; align-items: center; gap: 18px; padding: 8px 16px; }
 .columnHeadings { padding-block: 9px; color: #90a3b2; font: 600 10px/1.2 Arial, sans-serif; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid var(--row-line); }
 .guildList { margin: 0; padding: 0; list-style: none; }
 .guildRow { min-height: 58px; border-bottom: 1px solid var(--row-line); color: #ced9e2; font-size: 13px; scroll-margin-block: 80px; transition: background .15s; }
@@ -27,6 +27,10 @@
 .guildRow .number small { display: block; color: #95a4b1; font-size: 10px; white-space: nowrap; }
 .raidProgress small { color: #6cc8ef; font-weight: 600; }
 .founded { color: #b2c1ce; font-size: 12px; }
+.master { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+/* Level 60 members per class, each class's share of the bar in its colour. */
+.classMix { display: flex; gap: 1px; height: 8px; border-radius: 2px; overflow: hidden; background: #ffffff10; }
+.classMix > span { min-width: 2px; }
 .raidProgress { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #8f8a78; font-size: 12px; font-variant-numeric: tabular-nums; }
 .raidProgress > span { display: inline-flex; align-items: center; gap: 5px; }
 .raidProgress > span[data-done] { color: #f2d498; font-weight: 600; }
@@ -88,9 +92,9 @@
 .rosterHeading { margin-bottom: 8px; color: #ecd8aa; font: 400 22px Georgia, serif; }
 .scroll { overflow: auto; scrollbar-color: #80704b #0c1b27; }
 .scroll:focus-visible { outline: 2px solid #efd58d; outline-offset: -2px; }
-.table { min-width: 720px; }
+.table { min-width: 1120px; }
 .table td { vertical-align: middle; }
-.table th:first-child { width: 38%; }
+.table th:first-child { width: 24%; }
 .numberCell { text-align: right; font-variant-numeric: tabular-nums; }
 .level { color: #ecd49b; font: 20px/1 Georgia, serif; }
 .quietCell { color: #77735f; }
@@ -100,13 +104,18 @@
   .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard > :first-child { grid-column: 1 / -1; }
 }
+/* The Guild Master leaves first; the guild's own page names them. */
+@media (max-width: 1240px) {
+  .columnHeadings, .guildRow { grid-template-columns: minmax(180px, 2.2fr) 84px 64px 64px 72px minmax(90px, 1fr) minmax(150px, 1.4fr) 88px; }
+  .master { display: none; }
+}
 @media (max-width: 900px) {
-  .columnHeadings, .guildRow { grid-template-columns: minmax(160px, 2fr) 72px 56px 56px 64px minmax(110px, 1.2fr) 76px; gap: 12px; }
+  .columnHeadings, .guildRow { grid-template-columns: minmax(160px, 2fr) 72px 56px 56px 64px minmax(70px, 1fr) minmax(110px, 1.2fr) 76px; gap: 12px; }
 }
 @media (max-width: 800px) {
   .columnHeadings { display: none; }
   .guildRow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 12px; }
-  .guildIdentity, .raidProgress { grid-column: 1 / -1; }
+  .guildIdentity, .raidProgress, .classMix { grid-column: 1 / -1; }
   /* Raids close the card, after the numbers. */
   .raidProgress { order: 1; }
   .guildRow .number { text-align: left; }

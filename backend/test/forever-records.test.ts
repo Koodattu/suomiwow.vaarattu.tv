@@ -4,7 +4,7 @@ import { foreverCharacterRanks, foreverRecords, foreverRecordsCache, type Foreve
 
 const row = (id: string, name: string, itemLevel: number, guild: string | null = "kilta"): ForeverRecordRow => ({
   id, region: "eu", slug: id, name, className: "Mage", race: "Human", faction: "Alliance", ruleset: "Normal", level: 60, avatarUrl: null,
-  guild: guild ? { name: guild, slug: guild } : null, spec: null, renderUrl: `https://render.worldofwarcraft.com/forever-eu/character/${id}-main-raw.png`,
+  guild: guild ? { name: guild, slug: guild } : null, spec: null, talents: null, professions: [], renderUrl: `https://render.worldofwarcraft.com/forever-eu/character/${id}-main-raw.png`,
   lastSeenAt: null,
   values: { itemLevel, achievements: 100 - itemLevel }, itemLevelUnknown: 0,
 });

@@ -386,7 +386,17 @@ a.guild:hover { color: #e6f6fd; }
 .numberCell { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .itemLevel { color: #f2d498; font-size: 14px; font-weight: 600; }
 .quiet { color: #77735f; }
-.recordsTable { min-width: 820px; }
+.recordsTable { min-width: 1180px; }
+.levelingTable { min-width: 1080px; }
+.talentSplit { color: #8d9aa5; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.talentSplit [data-deepest] { color: #f1e5c9; font-weight: 650; }
+.professions { display: flex; flex-wrap: wrap; gap: 4px 10px; color: #c8d3dc; font-size: 12px; font-variant-numeric: tabular-nums; }
+.professions > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.professions img { width: 20px; height: 20px; border: 1px solid #3a4b58; border-radius: 3px; }
+.professions [data-maxed] { color: #f2d498; }
+/* Secondary figures beside the main one; headed by their leaderboard icon. */
+.statCell { color: #c8d3dc; }
+.table th.statCell svg { display: block; width: 16px; height: 16px; margin-left: auto; color: #90a3b2; }
 /* On phones each row is a card: rank, character and the main figure on top, the labelled rest below. */
 @media (max-width: 760px) {
   .tableScroll { overflow: visible; }

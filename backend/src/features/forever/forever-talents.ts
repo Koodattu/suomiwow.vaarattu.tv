@@ -108,10 +108,19 @@ export async function storeTalentLayouts(layouts: readonly TalentLayout[]) {
 }
 
 type LearnedSpec = { name: string; talents: { id?: number; rank: number }[] };
+type Ranks = ReadonlyMap<number, number>;
+const learnedRanks = (specs: readonly Pick<LearnedSpec, "talents">[]): Ranks =>
+  new Map(specs.flatMap(spec => spec.talents.flatMap(talent => talent.id ? [[talent.id, talent.rank] as const] : [])));
+/** The entry a node shows (the learned choice, else its first) and its rank, never past the maximum. */
+function learnedEntry<T extends Pick<TalentEntry, "definition" | "maxRanks">>(entries: readonly T[], ranks: Ranks) {
+  const shown = entries.find(item => ranks.has(item.definition)) ?? entries[0];
+  return { shown, rank: Math.min(shown.maxRanks, ranks.get(shown.definition) ?? 0) };
+}
+
 /** A character's talent trees with its learned ranks. A tree takes the name of the Blizzard spec whose talents it holds;
  * a tree without learned talents is named only when Blizzard lists one spec per tree, in tree order. */
 export function publicTalentTree(layout: Pick<TalentLayout, "tabs">, specs: readonly LearnedSpec[], region = "eu") {
-  const ranks = new Map(specs.flatMap(spec => spec.talents.flatMap(talent => talent.id ? [[talent.id, talent.rank] as const] : [])));
+  const ranks = learnedRanks(specs);
   const specName = (tab: TalentTab, index: number) => {
     const definitions = new Set(tab.nodes.flatMap(node => node.entries.map(item => item.definition)));
     const owner = specs.find(spec => spec.talents.some(talent => talent.id && definitions.has(talent.id)));
@@ -119,8 +128,8 @@ export function publicTalentTree(layout: Pick<TalentLayout, "tabs">, specs: read
   };
   return { tabs: layout.tabs.map((tab, index) => {
     const nodes = tab.nodes.map(node => {
-      const shown = node.entries.find(item => ranks.has(item.definition)) ?? node.entries[0];
-      return { col: node.col, row: node.row, name: shown.name, maxRanks: shown.maxRanks, rank: Math.min(shown.maxRanks, ranks.get(shown.definition) ?? 0),
+      const { shown, rank } = learnedEntry(node.entries, ranks);
+      return { col: node.col, row: node.row, name: shown.name, maxRanks: shown.maxRanks, rank,
         icon: shown.icon ? `https://render.worldofwarcraft.com/forever-${region}/icons/56/${shown.icon}.jpg` : null };
     });
     return { name: specName(tab, index), points: nodes.reduce((sum, node) => sum + node.rank, 0),
@@ -135,4 +144,21 @@ export async function characterTalentTree(specs: readonly LearnedSpec[], region:
   if (!first) return null;
   const layout = await ForeverTalentTree.findOne({ definitions: first.id }).select("tabs").lean<Pick<TalentLayout, "tabs"> | null>();
   return layout ? publicTalentTree(layout, specs, region) : null;
+}
+
+type SplitLayout = { definitions: number[]; tabs: { nodes: { entries: Pick<TalentEntry, "definition" | "maxRanks">[] }[] }[] };
+/** Every stored class tree by each talent it holds, to work out many characters' splits with one read. */
+export async function talentLayoutsByDefinition(): Promise<Map<number, SplitLayout>> {
+  const layouts = await ForeverTalentTree.find().select("definitions tabs.nodes.entries.definition tabs.nodes.entries.maxRanks").lean<SplitLayout[]>();
+  return new Map(layouts.flatMap(layout => layout.definitions.map(definition => [definition, layout] as const)));
+}
+
+/** Points spent in each of the class's trees, in tree order, as the game's "31/20/0"; null before any talent is learned
+ * or before the class's trees are read. Blizzard lists only the specs with points, so their order cannot stand in. */
+export function talentSplit(specs: readonly Pick<LearnedSpec, "talents">[], layouts: ReadonlyMap<number, SplitLayout>): number[] | null {
+  const first = specs.flatMap(spec => spec.talents).find(talent => talent.id);
+  const layout = first?.id ? layouts.get(first.id) : undefined;
+  if (!layout) return null;
+  const ranks = learnedRanks(specs);
+  return layout.tabs.map(tab => tab.nodes.reduce((sum, node) => sum + learnedEntry(node.entries, ranks).rank, 0));
 }

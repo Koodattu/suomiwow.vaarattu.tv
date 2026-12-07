@@ -6,16 +6,26 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { FactionIcon, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager } from "@/components/forever/ForeverShared";
+import { classColor, FactionIcon, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
 import { foreverGuildPath } from "@/lib/forever-api";
-import { emptyGuildFilters, filterForeverGuilds, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type GuildSort } from "@/lib/forever-guilds";
+import { emptyGuildFilters, filterForeverGuilds, type ForeverDirectoryGuild, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type GuildSort } from "@/lib/forever-guilds";
 import { foreverGuildDirectoryOptions } from "@/lib/forever-queries";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/guilds.module.css";
 
 /** The row anchor matches the identity in the guild's URL, so the roster's back link can return to it. */
 const guildAnchor = (guild: { region: string; slug: string; _id: string }) => `guild-${guild.region === "eu" ? guild.slug : guild._id}`;
+
+/** Each class's share of the guild's level 60s, named in full on hover and for screen readers. */
+function ClassMix({ classes }: { classes: ForeverDirectoryGuild["classes60"] }) {
+  const locale = useLocale();
+  if (!classes.length) return <span className={styles.founded}>—</span>;
+  const label = new Intl.ListFormat(locale, { style: "short", type: "unit" }).format(classes.map(entry => `${entry.name} ${entry.count}`));
+  return <span className={styles.classMix} role="img" aria-label={label} title={label}>
+    {classes.map(entry => <span key={entry.name} style={{ flexGrow: entry.count, background: classColor(entry.name) }} />)}
+  </span>;
+}
 
 function GuildDirectory() {
   const t = useTranslations("forever"), locale = useLocale(), params = useSearchParams();
@@ -69,9 +79,9 @@ function GuildDirectory() {
     {query.data && <div className={styles.directoryResults} ref={results} tabIndex={-1}>
       {guilds.length ? <>
         <div className={styles.columnHeadings} aria-hidden="true">
-          <span>{t("guild")}</span><span className={styles.number}>{t("guilds.members")}</span>
+          <span>{t("guild")}</span><span className={styles.master}>{t("guilds.guildMaster")}</span><span className={styles.number}>{t("guilds.members")}</span>
           <span className={styles.number}>{t("guilds.activeShort")}</span><span className={styles.number}>{t("guilds.new60Short")}</span>
-          <span className={styles.number}>{t("guilds.itemLevelShort")}</span><span>{t("guilds.raidsShort")}</span><span className={styles.number}>{t("guilds.founded")}</span>
+          <span className={styles.number}>{t("guilds.itemLevelShort")}</span><span>{t("guilds.classes60")}</span><span>{t("guilds.raidsShort")}</span><span className={styles.number}>{t("guilds.founded")}</span>
         </div>
         <ul className={styles.guildList}>
           {guilds.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(guild => <li key={guild._id}>
@@ -80,11 +90,13 @@ function GuildDirectory() {
                 <GuildBadge crest={guild.crest} faction={guild.faction} size={36} />
                 <span><strong>{guild.name}</strong><small><FactionIcon name={guild.faction} />{guild.lastFetchedAt ? guild.ruleset || t("statistics.unknown") : t("guilds.awaitingRosterShort")}</small></span>
               </span>
+              <span className={styles.master} style={{ color: classColor(guild.guildMaster?.className ?? undefined) }}>{guild.guildMaster?.name ?? "—"}</span>
               <span className={styles.number} data-label={t("guilds.members")}><strong>{guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—"}</strong>
                 {guild.lastFetchedAt && <small>{t("guilds.level60Count", { count: guild.level60 })}</small>}</span>
               <span className={styles.number} data-label={t("guilds.activeShort")} title={t("guilds.activeHint")}><strong>{guild.lastFetchedAt ? guild.active7d.toLocaleString(locale) : "—"}</strong></span>
               <span className={styles.number} data-label={t("guilds.new60Short")} title={t("guilds.new60Hint")}><strong>{guild.lastFetchedAt ? guild.new60.toLocaleString(locale) : "—"}</strong></span>
               <span className={styles.number} data-label={t("guilds.itemLevelShort")}><strong className={styles.gold}>{guild.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—"}</strong></span>
+              <ClassMix classes={guild.classes60} />
               <span className={styles.raidProgress}>{raids.map((raid, index) => <span key={raid.key} title={raid.instance} data-done={guild.progress[index] > 0 || undefined}>
                 <RaidIcon icon={raid.icon} size={18} /><span className="sr-only">{raid.instance} </span>{t("raids.bosses", { killed: guild.progress[index] ?? 0, total: raid.bossCount })}
                 {guild.placings[index] && <small>{t("guilds.placing", { place: guild.placings[index] })}</small>}

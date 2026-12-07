@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { textColumns } from "../src/features/forever/forever-game-tables";
-import { publicTalentTree, talentLayouts } from "../src/features/forever/forever-talents";
+import { publicTalentTree, talentLayouts, talentSplit } from "../src/features/forever/forever-talents";
 
 // A trimmed class tree in the shape of Forever's trait tables (wago.tools, branch "wowf"): three column groups 4000
 // units apart, talents 600 apart, one node 10 units off its row, and stray nodes far off the grid.
@@ -61,4 +61,14 @@ test("a character's ranks fill its tree; a learned choice shows and ranks never 
   assert.deepEqual(publicTalentTree(layout, specs.slice(0, 2)).tabs.map(tab => tab.name), ["One", null, null],
     "a tree is named by the spec whose talents it holds; empty trees need one spec per tree");
   assert.deepEqual(publicTalentTree(layout, [specs[2], specs[0]]).tabs.map(tab => tab.name), ["One", null, "Three"], "spec order does not matter");
+});
+
+test("a talent split counts each tree's points in tree order, even when Blizzard lists only the specs with points", () => {
+  const [layout] = talentLayouts(tables);
+  const layouts = new Map(layout.definitions.map(definition => [definition, layout]));
+  const fire = { talents: [{ id: 201, rank: 3 }, { id: 290, rank: 9 }] }, third = { talents: [{ id: 208, rank: 1 }] };
+  assert.deepEqual(talentSplit([fire, third], layouts), [5, 0, 1], "the learned choice counts, capped at its two ranks");
+  assert.deepEqual(talentSplit([third, fire], layouts), [5, 0, 1], "spec order does not matter");
+  assert.equal(talentSplit([{ talents: [] }], layouts), null, "nothing learned yet");
+  assert.equal(talentSplit([{ talents: [{ id: 999, rank: 1 }] }], layouts), null, "the class's trees are not read yet");
 });

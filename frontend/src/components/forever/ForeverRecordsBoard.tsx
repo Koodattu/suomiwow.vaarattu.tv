@@ -4,13 +4,17 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
-import { CharacterIdentity, FilterSearch, ForeverErrorMessage, ForeverPager, ForeverUpdated, GuildColumn, openRow } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, FilterSearch, ForeverErrorMessage, ForeverPager, ForeverUpdated, GuildColumn, openRow, ProfessionSkills, TalentSplit } from "@/components/forever/ForeverShared";
+import { recordBoardIcons } from "@/components/forever/ForeverIcons";
 import ForeverPodium from "@/components/forever/ForeverPodium";
 import { getRankColor } from "@/lib/utils";
-import { foreverCharacterPath } from "@/lib/forever-api";
+import { foreverCharacterPath, type ForeverRecordBoard } from "@/lib/forever-api";
 import { foreverRecordsOptions, readForeverRecordsRequest } from "@/lib/forever-queries";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/boards.module.css";
+
+// The figures shown beside the ranked one, when it is not one of them.
+const statBoards: ForeverRecordBoard[] = ["itemLevel", "achievements", "questsCompleted", "mounts", "exalted", "honorableKills"];
 
 /** The records URL with some parameters changed; empty values and page 1 are left out. */
 export function recordsHref(pathname: string, current: string, values: Record<string, string | number>) {
@@ -44,7 +48,9 @@ export default function ForeverRecordsBoard() {
   const data = query.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const goTo = (next: number) => router.replace(href({ page: next }), { scroll: false });
-  const value = (amount: number) => board === "itemLevel" ? format.number(amount, { maximumFractionDigits: 1 }) : format.number(amount);
+  const figure = (key: ForeverRecordBoard, amount: number) => key === "itemLevel" ? format.number(amount, { maximumFractionDigits: 1 }) : format.number(amount);
+  const value = (amount: number) => figure(board, amount);
+  const stats = statBoards.filter(key => key !== board);
   const filtered = Object.values(filters).some(Boolean) || !!search;
   return <>
     {data && <ForeverPodium label={t("records.podium")} entries={data.podium.map(row => ({ id: row.id, rank: row.rank, name: row.name, className: row.className,
@@ -75,7 +81,11 @@ export default function ForeverRecordsBoard() {
             <thead><tr>
               <th scope="col" className={world.rankCell}>{t("rank")}</th><th scope="col" className={world.characterCell}>{t("character")}</th>
               <th scope="col" className={world.guildCell}>{t("guild")}</th><th scope="col" className={world.numberCell}>{t("level")}</th>
-              <th scope="col" className={world.numberCell}>{t(`records.boards.${board}`)}</th><th scope="col">{t("lastSeen")}</th>
+              <th scope="col" className={world.numberCell}>{t(`records.boards.${board}`)}</th>
+              <th scope="col">{t("profile.talents")}</th><th scope="col">{t("profile.professions")}</th>
+              {stats.map(key => { const Icon = recordBoardIcons[key]; return <th key={key} scope="col" className={`${world.numberCell} ${world.statCell}`} title={t(`records.boards.${key}`)}>
+                <Icon aria-hidden="true" /><span className="sr-only">{t(`records.boards.${key}`)}</span></th>; })}
+              <th scope="col">{t("lastSeen")}</th>
             </tr></thead>
             <tbody>{data.rows.map(row => { const profile = foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id });
               return <tr key={row.id} className={world.linkRow} onClick={event => openRow(event, profile, router)}>
@@ -85,6 +95,11 @@ export default function ForeverRecordsBoard() {
                 <td className={world.numberCell} data-label={t("level")}>{row.level ?? "—"}</td>
                 <td className={`${world.numberCell} ${world.primaryCell}`}><span className={styles.value}>{value(row.values[board] ?? 0)}
                   {board === "itemLevel" && row.itemLevelUnknown ? <small>{t("profile.itemLevelPartial", { count: row.itemLevelUnknown })}</small> : null}</span></td>
+                <td data-label={row.talents ? t("profile.talents") : undefined}><TalentSplit talents={row.talents} /></td>
+                <td data-label={row.professions.length ? t("profile.professions") : undefined}><ProfessionSkills professions={row.professions} /></td>
+                {/* Phone cards leave these out: the profile lists them all. */}
+                {stats.map(key => <td key={key} className={`${world.numberCell} ${world.statCell}`}>
+                  {row.values[key] !== undefined ? figure(key, row.values[key]) : <span className={world.quiet}>—</span>}</td>)}
                 <td data-label={t("lastSeen")}><span className={world.checked}><ForeverUpdated value={row.lastSeenAt} /></span></td>
               </tr>; })}</tbody>
           </table>

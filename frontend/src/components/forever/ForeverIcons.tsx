@@ -1,11 +1,19 @@
 "use client";
 
 import Image from "next/image";
+import type { IconType } from "react-icons";
+import { GiBreastplate, GiCrossedSwords, GiFlagObjective, GiGems, GiHorseHead, GiLaurelsTrophy, GiRibbonMedal, GiScrollUnfurled, GiShakingHands, GiSkullCrossedBones } from "react-icons/gi";
 import GuildCrest from "@/components/GuildCrest";
 import AlphaFittedCharacterRender from "@/components/ccg/AlphaFittedCharacterRender";
 import type { GuildCrest as GuildCrestData } from "@/types";
-import type { ForeverSpec } from "@/lib/forever-api";
+import type { ForeverRecordBoard, ForeverSpec } from "@/lib/forever-api";
 import styles from "./icons.module.css";
+
+/** Each records leaderboard's icon, used on its tab and wherever its figure heads a column. */
+export const recordBoardIcons: Record<ForeverRecordBoard, IconType> = {
+  itemLevel: GiBreastplate, epicsEquipped: GiGems, achievements: GiLaurelsTrophy, questsCompleted: GiScrollUnfurled, mounts: GiHorseHead, exalted: GiShakingHands,
+  battlegroundsWon: GiFlagObjective, honorableKills: GiRibbonMedal, duelsWon: GiCrossedSwords, totalKills: GiSkullCrossedBones,
+};
 
 const CLASSES = new Set(["Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]);
 

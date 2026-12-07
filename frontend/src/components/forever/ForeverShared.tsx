@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useState, type CSSProperties, type MouseEvent } from "react";
+import { Fragment, useId, useState, type CSSProperties, type MouseEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useNow, useTranslations } from "next-intl";
 import { FiChevronLeft, FiChevronRight, FiSearch } from "react-icons/fi";
 import { useAuth } from "@/context/AuthContext";
-import { foreverApi, foreverGuildPath, foreverRace, foreverUpdateAge, formatForeverDate, ForeverApiError, ForeverWorker, isForeverStreamLive, type ForeverCharacter, type ForeverSpec } from "@/lib/forever-api";
+import { foreverApi, foreverGuildPath, foreverRace, foreverUpdateAge, formatForeverDate, ForeverApiError, ForeverWorker, isForeverStreamLive, type ForeverBuild, type ForeverCharacter, type ForeverSpec } from "@/lib/forever-api";
 import { SpecIcon } from "./ForeverIcons";
 import styles from "./forever.module.css";
 
@@ -129,6 +129,24 @@ export function GuildColumn({ guild, faction, ruleset }: { guild?: { name: strin
     {guild ? <Link className={styles.guild} href={foreverGuildPath({ region: guild.region ?? "eu", slug: guild.slug })}>‹{guild.name}›</Link> : <span className={styles.guild}>—</span>}
     {(faction || ruleset) && <span className={styles.guildMeta}><FactionIcon name={faction} />{ruleset}</span>}
   </>;
+}
+
+/** Talent points per tree as the game writes them, such as 31/20/0, with the deepest tree brightest. */
+export function TalentSplit({ talents }: { talents: ForeverBuild["talents"] | undefined }) {
+  if (!talents) return <span className={styles.quiet}>—</span>;
+  const deepest = Math.max(...talents);
+  return <span className={styles.talentSplit}>{talents.map((points, index) => <Fragment key={index}>{index > 0 && "/"}
+    <span data-deepest={points > 0 && points === deepest || undefined}>{points}</span></Fragment>)}</span>;
+}
+
+/** Primary professions as icon and skill, named on hover and for screen readers; a maxed skill shows in gold. */
+export function ProfessionSkills({ professions }: { professions: ForeverBuild["professions"] | undefined }) {
+  if (!professions?.length) return <span className={styles.quiet}>—</span>;
+  return <span className={styles.professions}>{professions.map(profession =>
+    <span key={profession.name} title={`${profession.name} ${profession.skill}/${profession.max}`} data-maxed={profession.skill >= profession.max || undefined}>
+      {profession.icon && <Image src={profession.icon} width={20} height={20} alt="" unoptimized />}
+      <span className={profession.icon ? "sr-only" : undefined}>{profession.name} </span>{profession.skill}
+    </span>)}</span>;
 }
 
 export function ForeverDate({ value, compact = false }: { value?: string | null; compact?: boolean | "date" }) {

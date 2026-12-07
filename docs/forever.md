@@ -5,14 +5,15 @@
 The Forever hub and navigation link to `/forever/guilds`. The public directory at
 `GET /api/forever/guilds` includes every approved, non-hidden guild, including those
 waiting for their first roster, with its crest, founding date, level 60 count, average item level of ranked
-members and bosses killed and place in each current raid (from the record and raid snapshots). It also counts
+members and bosses killed and place in each current raid (from the record and raid snapshots), its Guild Master
+(the roster's rank 0) and its level 60s per class, drawn as one bar in class colours. It also counts
 members seen online in the last 7 days (Blizzard saves a character only while it is online) and members who
 reached level 60 in them, dated by the level 60 estimate when there is one. Search,
 faction/ruleset filters and sorting by size, activity, level 60s, item level, raid progress, age or name
 run in the browser over the summaries; lists display 50 results per page.
 Browsing choices are kept in the URL. Returning from a roster restores the filtered
 page and focuses the guild's row. On phones, rows keep member counts visible without
-horizontal scrolling. Unfetched roster sizes sort after known sizes in either direction.
+horizontal scrolling. Below 1,240px the Guild Master column is left out. Unfetched roster sizes sort after known sizes in either direction.
 
 `GET /api/forever/guilds/:id` applies the same visibility rules and returns the saved
 roster, including untracked members, with each member's guild rank (0 is the Guild Master; Blizzard sends no
@@ -24,7 +25,8 @@ individual rosters still read the saved data directly. Neither adds external Arm
 
 EU guild pages live at `/forever/guilds/<slug>`. Older links with the guild's ID still load and
 the page replaces the address with the slug. Rosters show each tracked member's portrait, main
-talent tree (the tree with the most points) and item level, and can be filtered by class.
+talent tree (the tree with the most points), item level, talent split, professions, achievements, honorable kills,
+epics equipped (from the records snapshot, so from level 40) and when it reached level 60, and can be filtered by class.
 
 **Guild data** comes from the profile API (`/data/wow/guild/<slug>?namespace=profile-forever-eu`;
 Forever guilds have no realm): name, faction, ruleset, crest and founding time. The profile worker reads
@@ -111,7 +113,10 @@ counts, class mix, average item level and raid progress. `/forever/characters?bo
 leveling board and every records board show the top three under the current filters in a low strip above
 the table; leveling takes their renders, specs and item levels from the records snapshot, so it adds no database query.
 Leveling, records and roster tables share one row: character with main talent tree, class and race, then guild,
-figures and last seen. On phones each row becomes a card instead of scrolling sideways. Its name search keeps each character's global rank and
+figures, talent split and primary professions with their skill (gold when maxed), and last seen. Each records board
+also shows item level, achievements, quests, mounts, exalted reputations and honorable kills beside its own figure,
+headed by their board icons. On phones each row becomes a card instead of scrolling sideways; the extra record
+figures are left out there. Its name search keeps each character's global rank and
 does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
 first kills and that raid's recent group kills. Verified 30 November 2026.
 
@@ -194,7 +199,9 @@ sit 600 units apart, and stray nodes off the grid are left out. A download that 
 is not stored. The profile's `talentTree` fills the layout with the character's ranks (a choice node shows the
 learned option), and names each tree after the Blizzard spec whose talents it holds. A tree with no points has no
 name unless Blizzard lists all three specs. Characters fall back to the per-tree list of learned talents until the
-trees are stored.
+trees are stored. Table rows show the talent split (such as 31/20/0) worked out against the same layouts
+(`talentSplit`), because Blizzard lists only the specs with points and their order cannot stand in for tree order;
+before the class's trees are stored the split is left empty.
 
 **Icons** are not part of the profile API. Each item, talent spell, specialization and profession ID is
 queued once in `forever_media` and resolved from `/data/wow/media/<kind>/<id>` in `static-forever-eu`;

@@ -104,10 +104,11 @@ export async function leaderboard(query: Query = {}) {
   }
   return {
     generatedAt: data.generatedAt,
-    // Spec and item level come from the records snapshot, which covers level 40 and up.
+    // Spec, talents, professions and item level come from the records snapshot, which covers level 40 and up.
     characters: characters.slice((page - 1) * 50, page * 50).map(character => {
       const record = records.get(String(character._id));
-      return { ...character, spec: record?.spec ?? null, itemLevel: record?.values.itemLevel ?? null };
+      return { ...character, spec: record?.spec ?? null, talents: record?.talents ?? null, professions: record?.professions ?? [],
+        itemLevel: record?.values.itemLevel ?? null };
     }), total: characters.length, totalRanked: data.characters.length, podium,
     statistics: {
       factions: namedCounts(factions), rulesets: namedCounts(rulesets),

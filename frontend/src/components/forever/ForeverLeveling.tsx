@@ -9,7 +9,7 @@ import { emptyForeverFilters as emptyFilters, foreverLevelingOptions } from "@/l
 import { getRankColor } from "@/lib/utils";
 import { ForeverBoardSummary } from "@/components/forever/ForeverPopulation";
 import ForeverPodium from "@/components/forever/ForeverPodium";
-import { CharacterIdentity, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, GuildColumn, openRow, StreamerLink } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, GuildColumn, openRow, ProfessionSkills, StreamerLink, TalentSplit } from "@/components/forever/ForeverShared";
 import styles from "@/components/forever/forever.module.css";
 
 // Same order as the records filters.
@@ -35,7 +35,7 @@ export default function ForeverLeveling() {
     if (page > 1) void queryClient.prefetchQuery(foreverLevelingOptions(queryFilters, page - 1));
   }, [data, board.isPlaceholderData, search, filters.search, page, queryClient, queryFilters]);
   const showStreams = data?.characters.some((character) => character.twitchChannel) ?? false;
-  const columnCount = showStreams ? 8 : 7;
+  const columnCount = showStreams ? 10 : 9;
   return <div className={styles.levelingShell}>
     {data?.podium && <ForeverPodium label={t("records.podium")} entries={data.podium.map(character => {
       const finishAt = character.level === 60 ? character.estimatedLevel60At ?? character.lastLevelAt : undefined;
@@ -67,13 +67,14 @@ export default function ForeverLeveling() {
       </div>
       {board.error && <ForeverErrorMessage error={board.error} />}
       <div className={styles.tableScroll} role="region" aria-label={t("tableScroll")} tabIndex={0}>
-        <table className={styles.table}>
+        <table className={`${styles.table} ${styles.levelingTable}`}>
           <thead><tr>
             <th scope="col" className={styles.rankCell}>{t("rank")}</th>
             <th scope="col" className={styles.characterCell}>{t("character")}</th><th scope="col" className={styles.guildCell}>{t("guild")}</th>
             <th scope="col" className={styles.levelCell}>{t("level")}</th>
             <th scope="col" className={styles.finishCell}><span className="sr-only">{t("finishTime")}</span></th>
-            <th scope="col" className={styles.numberCell}>{t("profile.itemLevel")}</th><th scope="col">{t("lastSeen")}</th>
+            <th scope="col" className={styles.numberCell}>{t("profile.itemLevel")}</th>
+            <th scope="col">{t("profile.talents")}</th><th scope="col">{t("profile.professions")}</th><th scope="col">{t("lastSeen")}</th>
             {showStreams && <th scope="col">{t("stream")}</th>}
           </tr></thead>
           <tbody>{board.isPending ? Array.from({ length: 6 }, (_, i) => <tr key={i} aria-hidden="true"><td colSpan={columnCount} className={styles.loading} /></tr>) : data?.characters.map((character) => {
@@ -91,6 +92,8 @@ export default function ForeverLeveling() {
             </td>
             <td className={styles.numberCell} data-label={character.itemLevel != null ? t("profile.itemLevel") : undefined}>
               {character.itemLevel != null ? <span className={styles.itemLevel}>{format.number(character.itemLevel, { maximumFractionDigits: 1 })}</span> : <span className={styles.quiet}>—</span>}</td>
+            <td data-label={character.talents ? t("profile.talents") : undefined}><TalentSplit talents={character.talents} /></td>
+            <td data-label={character.professions?.length ? t("profile.professions") : undefined}><ProfessionSkills professions={character.professions} /></td>
             <td data-label={t("lastSeen")}><span className={styles.checked}><ForeverUpdated value={character.sourceUpdatedAt} /></span>{character.errorCode && <span className={styles.retry}>{t("retrying")}</span>}</td>
             {showStreams && <td className={styles.streamCell} data-label={character.twitchChannel ? t("stream") : undefined}><StreamerLink character={character} /></td>}
           </tr>;

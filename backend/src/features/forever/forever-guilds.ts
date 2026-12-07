@@ -34,6 +34,13 @@ function weeklyActivity(guild: Guild, characters: ReadonlyMap<string, Activity>,
   return { active7d, new60 };
 }
 
+/** How many level 60 members play each class, most first. */
+function classes60(guild: Guild) {
+  const counts = new Map<string, number>();
+  for (const member of guild.roster) if (member.level === 60 && member.className) counts.set(member.className, (counts.get(member.className) ?? 0) + 1);
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
 /** Faction and ruleset come from Blizzard's guild API. */
 function summary(guild: Guild, characters: ReadonlyMap<string, Activity>) {
   return {
@@ -45,7 +52,7 @@ function summary(guild: Guild, characters: ReadonlyMap<string, Activity>) {
   };
 }
 
-export const foreverGuildsCache = new ForeverSnapshotCache("forever:guilds:v2", async () => {
+export const foreverGuildsCache = new ForeverSnapshotCache("forever:guilds:v3", async () => {
   const guilds = await ForeverGuild.find(publicGuildFilter).select(guildFields).lean<Guild[]>();
   if (!guilds.length) return { guilds: [] };
   const since = new Date(Date.now() - WEEK);
@@ -57,7 +64,11 @@ export const foreverGuildsCache = new ForeverSnapshotCache("forever:guilds:v2", 
       .select(`${activityFields} guild source independentlyTracked`).lean(),
   ]);
   const characters = new Map(recent.filter(visibility.includes).map(character => [`${character.region}:${character.slug}`, character as Activity]));
-  return { guilds: guilds.map(guild => summary(guild, characters)) };
+  return { guilds: guilds.map(guild => {
+    const master = guild.roster.find(member => member.rank === 0);
+    return { ...summary(guild, characters), classes60: classes60(guild),
+      guildMaster: master ? { name: master.name || master.slug, className: master.className ?? null } : null };
+  }) };
 });
 
 export function publicGuilds() {
@@ -104,25 +115,30 @@ export async function publicGuildDetail(id: Types.ObjectId | string) {
   const visibility = await foreverVisibility(members);
   const characters = members.filter(visibility.includes).map(({ source: _source, independentlyTracked: _independent, ...member }) => member);
   const tracked = new Map(characters.map(character => [character.slug, character]));
-  const classes = new Map<string, number>();
-  for (const member of guild.roster) if (member.level === 60 && member.className) classes.set(member.className, (classes.get(member.className) ?? 0) + 1);
   const [records, raids, { rows }] = await Promise.all([foreverGuildRecords(guild.slug), foreverGuildRaids(guild.slug), foreverRecordsCache.get()]);
   const recordBySlug: Map<string, (typeof rows)[number]> = guild.region === "eu" ? new Map(rows.filter(row => row.guild?.slug === guild.slug).map(row => [row.slug, row])) : new Map();
   return {
     ...summary(guild, new Map(characters.map(character => [`${character.region}:${character.slug}`, character]))), armoryUrl: armoryUrl(guild, "guild"),
     overview: {
       level60: guild.roster.filter(member => member.level === 60).length,
-      classes60: [...classes].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      classes60: classes60(guild),
       ...records, raids: raids.raids, recentKills: raids.recent,
     },
-    roster: guild.roster.map(member => ({
-      region: member.region, slug: member.slug, name: member.name || member.slug,
-      level: member.level ?? null, className: member.className ?? null, race: member.race ?? null,
-      faction: member.faction ?? null, rank: member.rank ?? null,
-      lastSeenAt: tracked.get(member.slug)?.sourceUpdatedAt ?? null,
-      characterId: tracked.has(member.slug) ? String(tracked.get(member.slug)!._id) : null,
-      avatarUrl: tracked.get(member.slug)?.avatarUrl ?? null,
-      spec: recordBySlug.get(member.slug)?.spec ?? null, itemLevel: recordBySlug.get(member.slug)?.values.itemLevel ?? null,
-    })),
+    roster: guild.roster.map(member => {
+      const character = tracked.get(member.slug), record = recordBySlug.get(member.slug);
+      return {
+        region: member.region, slug: member.slug, name: member.name || member.slug,
+        level: member.level ?? null, className: member.className ?? null, race: member.race ?? null,
+        faction: member.faction ?? null, rank: member.rank ?? null,
+        lastSeenAt: character?.sourceUpdatedAt ?? null,
+        characterId: character ? String(character._id) : null,
+        avatarUrl: character?.avatarUrl ?? null,
+        level60At: character?.level === 60 ? character.estimatedLevel60At ?? character.lastLevelAt ?? null : null,
+        // Records cover level 40 and up.
+        spec: record?.spec ?? null, talents: record?.talents ?? null, professions: record?.professions ?? [],
+        itemLevel: record?.values.itemLevel ?? null, achievements: record?.values.achievements ?? null,
+        honorableKills: record?.values.honorableKills ?? null, epicsEquipped: record?.values.epicsEquipped ?? null,
+      };
+    }),
   };
 }

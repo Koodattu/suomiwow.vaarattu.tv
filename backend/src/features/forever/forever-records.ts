@@ -1,9 +1,10 @@
-import { averageItemLevel, type ForeverRecords } from "./forever-details";
+import { averageItemLevel, type ForeverProfession, type ForeverRecords } from "./forever-details";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 import { ForeverError } from "./forever-errors";
 import { ForeverCharacter } from "./forever.models";
 import { DETAIL_TIERS } from "./forever-policy";
 import { foreverVisibility } from "./forever-visibility";
+import { talentLayoutsByDefinition, talentSplit } from "./forever-talents";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 
 export const RECORD_BOARDS = ["itemLevel", "epicsEquipped", "achievements", "questsCompleted", "mounts", "exalted",
@@ -23,6 +24,10 @@ export interface ForeverRecordRow {
   guild: { name: string; slug: string } | null;
   /** The talent tree with the most points spent, as Forever has no active specialization. */
   spec: { name: string; icon: string | null } | null;
+  /** Points in each talent tree, in tree order; null before the class's trees are known. */
+  talents: number[] | null;
+  /** Primary professions with their skill. */
+  professions: { name: string; skill: number; max: number; icon: string | null }[];
   /** Full-body Armory render; sent only for the podium. */
   renderUrl: string | null;
   /** When Blizzard last saved the character, which it does only while the character is online. */
@@ -45,7 +50,7 @@ export async function mediaIcons(keys: readonly string[]): Promise<Map<string, s
   return new Map(rows.map(row => [row._id, row.icon as string]));
 }
 
-type SpecPoints = { id?: number; name?: string; points?: number; icon?: string | null };
+type SpecPoints = { id?: number; name?: string; points?: number; icon?: string | null; talents?: { id?: number; rank: number }[] };
 export const specIconKey = (spec: SpecPoints) => spec.id ? `playable-specialization:${spec.id}` : null;
 export function mainSpec(specs: SpecPoints[] | undefined): ForeverRecordRow["spec"] {
   const best = (specs ?? []).reduce<SpecPoints | null>((top, spec) => (spec.points ?? 0) > (top?.points ?? 0) ? spec : top, null);
@@ -58,16 +63,21 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
     .select("region slug name className race faction ruleset level avatarUrl guild sourceUpdatedAt source independentlyTracked").lean()).filter(visibility.includes);
   const capped = new Set(characters.flatMap(character => character.level === 60 ? [String(character._id)] : []));
   const details = await ForeverCharacterDetail.find({ _id: { $in: characters.map(character => character._id) } })
-    .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.specs.id armory.specs.name armory.specs.points armory.specs.icon armory.renderUrl armory.honorableKills blizzard.records blizzard.achievementCount").lean();
-  const [levels, icons] = await Promise.all([
+    .select("armory.gear.id armory.gear.slot armory.gear.inventoryType armory.specs.id armory.specs.name armory.specs.points armory.specs.icon "
+      + "armory.specs.talents.id armory.specs.talents.rank armory.professions armory.renderUrl armory.honorableKills blizzard.records blizzard.achievementCount").lean();
+  const primaries = (detail: (typeof details)[number]) => ((detail.armory?.professions ?? []) as ForeverProfession[]).filter(profession => profession.primary);
+  const [levels, icons, layouts] = await Promise.all([
     itemLevels(details.flatMap(detail => capped.has(String(detail._id)) ? (detail.armory?.gear ?? []).map(item => (item as { id: number }).id) : [])),
-    mediaIcons(details.flatMap(detail => ((detail.armory?.specs ?? []) as SpecPoints[]).flatMap(spec => specIconKey(spec) ?? []))),
+    mediaIcons(details.flatMap(detail => [...((detail.armory?.specs ?? []) as SpecPoints[]).flatMap(spec => specIconKey(spec) ?? []),
+      ...primaries(detail).flatMap(profession => profession.id ? [`profession:${profession.id}`] : [])])),
+    talentLayoutsByDefinition(),
   ]);
   const byId = new Map(details.map(detail => [String(detail._id), detail]));
   const rows = characters.flatMap(character => {
     const detail = byId.get(String(character._id));
     if (!detail) return [];
     const records = (detail.blizzard?.records ?? {}) as ForeverRecords;
+    const specs = (detail.armory?.specs ?? []) as SpecPoints[];
     const gear = (detail.armory?.gear ?? []) as { id: number; slot: string; inventoryType?: string | null }[];
     const itemLevel = character.level === 60 ? averageItemLevel(gear, levels) : null;
     const values: ForeverRecordRow["values"] = {};
@@ -83,7 +93,10 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
       className: character.className ?? null, race: character.race ?? null, faction: character.faction ?? null,
       ruleset: character.ruleset ?? null, level: character.level ?? null, avatarUrl: character.avatarUrl ?? null,
       guild: character.guild?.name ? { name: character.guild.name, slug: character.guild.slug } : null,
-      spec: mainSpec(((detail.armory?.specs ?? []) as SpecPoints[]).map(spec => ({ ...spec, icon: spec.icon ?? icons.get(specIconKey(spec) ?? "") ?? null }))),
+      spec: mainSpec(specs.map(spec => ({ ...spec, icon: spec.icon ?? icons.get(specIconKey(spec) ?? "") ?? null }))),
+      talents: talentSplit(specs.map(spec => ({ talents: spec.talents ?? [] })), layouts),
+      professions: primaries(detail).map(profession => ({ name: profession.name, skill: profession.skill, max: profession.max,
+        icon: profession.icon ?? (profession.id ? icons.get(`profession:${profession.id}`) : undefined) ?? null })),
       renderUrl: detail.armory?.renderUrl ?? null, lastSeenAt: character.sourceUpdatedAt?.toISOString() ?? null,
       values, itemLevelUnknown: itemLevel?.unknown ?? null,
     }];
@@ -92,7 +105,7 @@ export async function buildForeverRecords(): Promise<{ rows: ForeverRecordRow[] 
 }
 
 // Gear and statistics change when a character is next read; rebuild every five minutes.
-export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v4", buildForeverRecords, undefined, 5 * 60_000);
+export const foreverRecordsCache = new ForeverSnapshotCache("forever:records:v5", buildForeverRecords, undefined, 5 * 60_000);
 
 const filterValue = (value: unknown) => {
   if (value === undefined || value === "") return null;

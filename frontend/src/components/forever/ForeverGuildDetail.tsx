@@ -8,8 +8,8 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useNow, useTranslations } from "next-intl";
 import { GuildDirectoryBackLink, GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { CharacterIdentity, classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, Skeleton, SkeletonLines } from "@/components/forever/ForeverShared";
-import { ClassIcon, GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
+import { CharacterIdentity, classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, ProfessionSkills, Skeleton, SkeletonLines, TalentSplit } from "@/components/forever/ForeverShared";
+import { ClassIcon, GuildBadge, RaidIcon, recordBoardIcons, SpecIcon } from "@/components/forever/ForeverIcons";
 import { KillFeed, KillTime, RaidOpens, RaidPips, raidStatus } from "@/components/forever/ForeverRaidParts";
 import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRouteIdentity } from "@/lib/forever-api";
 import { foreverGuildOptions } from "@/lib/forever-queries";
@@ -19,6 +19,8 @@ import styles from "@/components/forever/guilds.module.css";
 import boards from "@/components/forever/boards.module.css";
 
 type Overview = NonNullable<PublicForeverGuildDetail["overview"]>;
+// Record figures each member row shows, headed by their leaderboard icon.
+const rosterStats = ["achievements", "honorableKills", "epicsEquipped"] as const;
 
 /** One compact bar: back, crest, name and facts, key numbers, Armory. While loading, unknown values are placeholders. */
 function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail; backId: string; loading: boolean }) {
@@ -145,7 +147,10 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
           <thead><tr>
             <th scope="col" className={world.characterCell}>{t("character")}</th>{ranked && <th scope="col">{t("guilds.rank")}</th>}
             <th scope="col" className={styles.numberCell}>{t("level")}</th><th scope="col" className={styles.numberCell}>{t("profile.itemLevel")}</th>
-            <th scope="col">{t("lastSeen")}</th>
+            <th scope="col">{t("profile.talents")}</th><th scope="col">{t("profile.professions")}</th>
+            {rosterStats.map(key => { const Icon = recordBoardIcons[key]; return <th key={key} scope="col" className={`${styles.numberCell} ${world.statCell}`} title={t(`records.boards.${key}`)}>
+              <Icon aria-hidden="true" /><span className="sr-only">{t(`records.boards.${key}`)}</span></th>; })}
+            <th scope="col">{t("profile.level60Rank")}</th><th scope="col">{t("lastSeen")}</th>
           </tr></thead>
           <tbody>{roster.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(member => {
             const profile = member.characterId ? foreverCharacterPath({ ...member, _id: member.characterId }) : null;
@@ -157,6 +162,13 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
             <td className={`${styles.numberCell} ${world.primaryCell}`}><span className={styles.level}>{member.level ?? "—"}</span></td>
             <td className={styles.numberCell} data-label={member.itemLevel != null ? t("profile.itemLevel") : undefined}>
               {member.itemLevel != null ? <span className={styles.gold}>{member.itemLevel.toLocaleString(locale, { maximumFractionDigits: 1 })}</span> : <span className={styles.quietCell}>—</span>}</td>
+            <td data-label={member.talents ? t("profile.talents") : undefined}><TalentSplit talents={member.talents} /></td>
+            <td data-label={member.professions.length ? t("profile.professions") : undefined}><ProfessionSkills professions={member.professions} /></td>
+            {/* Phone cards leave these out: the profile lists them. */}
+            {rosterStats.map(key => <td key={key} className={`${styles.numberCell} ${world.statCell}`}>
+              {member[key] !== null ? member[key].toLocaleString(locale) : <span className={styles.quietCell}>—</span>}</td>)}
+            <td data-label={member.level60At ? t("profile.level60Rank") : undefined}>
+              {member.level60At ? <span className={world.checked}><ForeverDate value={member.level60At} compact="date" /></span> : <span className={styles.quietCell}>—</span>}</td>
             <td data-label={member.lastSeenAt ? t("lastSeen") : undefined}><span className={world.checked}><ForeverUpdated value={member.lastSeenAt} /></span></td>
           </tr>; })}</tbody>
         </table>

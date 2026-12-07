@@ -5,7 +5,7 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/f
 import { foreverGuildsCache, publicGuilds, publicGuildDetail } from "../src/features/forever/forever-guilds";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "../src/features/forever/forever-leaderboard.models";
 import { mockSnapshotStorage } from "./helpers/snapshot-cache";
-import { ForeverCharacterDetail, ForeverItem } from "../src/features/forever/forever-details.models";
+import { ForeverCharacterDetail, ForeverItem, ForeverTalentTree } from "../src/features/forever/forever-details.models";
 import { foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecordsCache } from "../src/features/forever/forever-records";
 import { clearForeverVisibilityCache } from "../src/features/forever/forever-visibility";
@@ -32,7 +32,10 @@ test("public directory requires approved visible guilds and returns only summari
   t.mock.method(ForeverGuild, "find", (filter: Record<string, unknown>) => {
     if (filter.hidden === true) return query([]); // The visibility policy.
     assert.deepEqual(filter, { status: "approved", hidden: { $ne: true } });
-    return query([guild, { ...guild, _id: new Types.ObjectId(), region: "us", roster: [], faction: undefined, ruleset: undefined, foundedAt: undefined }]);
+    // The US guild has no Guild Master in its roster; its level 59 does not count among the classes at 60.
+    const level60s = [["Priest", 60], ["Warrior", 60], ["Priest", 60], ["Mage", 59]].map(([className, level], index) =>
+      ({ region: "us" as const, slug: `member-${index}`, name: `Member ${index}`, className, level, rank: 3 }));
+    return query([guild, { ...guild, _id: new Types.ObjectId(), region: "us", roster: level60s, faction: undefined, ruleset: undefined, foundedAt: undefined }]);
   });
   const day = 24 * 3600_000, now = Date.now();
   // Alpha was online yesterday. Beta reached 60 two days ago but was last saved ten days ago. Gamma's level changed
@@ -48,10 +51,12 @@ test("public directory requires approved visible guilds and returns only summari
   assert.equal(result.guilds[0].ruleset, "Normal");
   assert.equal(result.guilds[0].faction, "Alliance");
   assert.equal(result.guilds[0].rosterCount, 3);
+  assert.deepEqual([result.guilds[0].guildMaster, result.guilds[0].classes60], [{ name: "alpha", className: "Mage" }, []]);
+  assert.deepEqual([result.guilds[1].guildMaster, result.guilds[1].classes60], [null, [{ name: "Priest", count: 2 }, { name: "Warrior", count: 1 }]]);
   assert.equal(result.guilds[1].ruleset, null, "not read from Blizzard yet");
   assert.equal(result.guilds[1].faction, null);
   assert.deepEqual(Object.keys(result.guilds[0]).sort(), ["_id", "name", "region", "slug", "rosterCount", "lastFetchedAt", "faction", "ruleset", "foundedAt",
-    "level60", "crest", "active7d", "new60"].sort());
+    "level60", "crest", "active7d", "new60", "classes60", "guildMaster"].sort());
   assert.deepEqual(result.guilds[0].foundedAt, foundedAt);
   assert.deepEqual([result.guilds[0].active7d, result.guilds[0].new60], [1, 1], "the US alpha is another guild's character");
   assert.deepEqual([result.guilds[1].active7d, result.guilds[1].new60, result.guilds[1].foundedAt], [0, 0, null]);
@@ -66,9 +71,11 @@ test("empty directory does not query character profiles", async t => {
 
 test("public roster includes untracked members without exposing admin fields", async t => {
   setupCache(t);
+  const level60At = new Date("2026-04-01T18:00:00Z");
   t.after(() => Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop()]));
   t.mock.method(ForeverCharacterDetail, "find", () => query([]));
   t.mock.method(ForeverItem, "find", () => query([]));
+  t.mock.method(ForeverTalentTree, "find", () => query([]));
   t.mock.method(ForeverGuild, "findOne", (filter: unknown) => {
     assert.deepEqual(filter, { status: "approved", hidden: { $ne: true }, _id: guildId });
     return query({ ...guild, roster: [...roster, { ...roster[0], slug: "untracked" }] });
@@ -76,7 +83,7 @@ test("public roster includes untracked members without exposing admin fields", a
   t.mock.method(ForeverGuild, "find", () => query([])); // Existing character visibility policy.
   t.mock.method(ForeverCharacter, "find", (filter: Record<string, unknown>) => {
     assert.equal(filter.status, "tracked"); assert.equal(filter.region, "eu");
-    return query(characters);
+    return query(characters.map(character => character.slug === "beta" ? { ...character, level: 60, estimatedLevel60At: level60At, lastLevelAt: new Date() } : character));
   });
   const result = await publicGuildDetail(guildId);
   assert.equal(result.roster.length, 4);
@@ -84,6 +91,8 @@ test("public roster includes untracked members without exposing admin fields", a
   assert.equal(result.roster[3].characterId, null);
   assert.deepEqual(result.roster.map(member => member.rank), [0, null, null, 0], "the untracked copy of alpha keeps its rank");
   assert.deepEqual(result.roster.map(member => member.lastSeenAt), [...characters.map(character => character.sourceUpdatedAt), null]);
+  assert.deepEqual(result.roster.map(member => member.level60At), [null, level60At, null, null], "the estimate of when a tracked member reached 60 wins");
+  assert.deepEqual([result.roster[0].talents, result.roster[0].professions, result.roster[0].achievements], [null, [], null], "records cover level 40 and up");
   assert.equal(result.active7d, 3);
   assert.equal(result.ruleset, "Normal");
   assert.equal(result.armoryUrl, "https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/guild/test-guild");

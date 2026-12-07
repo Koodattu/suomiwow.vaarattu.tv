@@ -1,5 +1,5 @@
 import type { GuildCrest } from "@/types";
-import type { ForeverKillEvent, ForeverRecordRow, ForeverSpec } from "./forever-api";
+import type { ForeverBuild, ForeverKillEvent, ForeverRecordRow, ForeverSpec } from "./forever-api";
 export interface PublicForeverGuild {
   _id: string; name: string; region: string; slug: string; rosterCount: number;
   lastFetchedAt: string | null; faction: string | null; ruleset: string | null; foundedAt: string | null;
@@ -9,6 +9,9 @@ export interface PublicForeverGuild {
 }
 export interface ForeverDirectoryGuild extends PublicForeverGuild {
   averageItemLevel: number | null;
+  /** Level 60 members per class, most first. */
+  classes60: { name: string; count: number }[];
+  guildMaster: { name: string; className: string | null } | null;
   /** Bosses killed in each current raid, in the order of `ForeverGuildDirectory.raids`. */
   progress: number[];
   /** The guild's place in each current raid, or null without a kill there. */
@@ -18,10 +21,13 @@ export interface ForeverGuildDirectory {
   raids: { key: string; instance: string; icon: string | null; bossCount: number }[];
   guilds: ForeverDirectoryGuild[];
 }
-export interface ForeverRosterMember {
+export interface ForeverRosterMember extends ForeverBuild {
   region: string; slug: string; name: string; level: number | null; className: string | null;
   race: string | null; faction: string | null; characterId: string | null;
   avatarUrl: string | null; spec: ForeverSpec | null; itemLevel: number | null;
+  /** From the records, which cover level 40 and up. */
+  achievements: number | null; honorableKills: number | null; epicsEquipped: number | null;
+  level60At: string | null;
   /** Guild rank, 0 for the Guild Master; null when Blizzard sends none. */
   rank: number | null; lastSeenAt: string | null;
 }

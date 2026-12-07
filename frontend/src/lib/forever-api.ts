@@ -77,12 +77,14 @@ export interface ForeverRaidProgress {
 export interface ForeverRaids { raids: ForeverRaidProgress[]; recent: ForeverKillEvent[]; groupKills: number; trackedCharacters: number }
 export const foreverRecordBoards = ["itemLevel", "epicsEquipped", "achievements", "questsCompleted", "mounts", "exalted", "battlegroundsWon", "honorableKills", "duelsWon", "totalKills"] as const;
 export type ForeverRecordBoard = typeof foreverRecordBoards[number];
-export interface ForeverRecordRow {
+export type ForeverRecordRow = {
   id: string; region: string; slug: string; name: string; className: string | null; race: string | null; faction: string | null;
   ruleset: string | null; level: number | null; avatarUrl: string | null; guild: { name: string; slug: string } | null;
   spec: ForeverSpec | null; lastSeenAt: string | null;
   values: Partial<Record<ForeverRecordBoard, number>>; itemLevelUnknown: number | null; rank: number;
-}
+} & ForeverBuild;
+/** Talent points per tree in tree order (null before the class's trees are known) and primary professions; from level 40. */
+export interface ForeverBuild { talents: number[] | null; professions: { name: string; skill: number; max: number; icon: string | null }[] }
 export interface ForeverRecordsPage {
   board: ForeverRecordBoard; total: number; ranked: number; page: number; pageSize: number; rows: ForeverRecordRow[];
   /** The top three under the current filters, unaffected by name search. */
@@ -172,8 +174,8 @@ export interface ForeverStatistics {
 }
 export interface ForeverBoard {
   generatedAt?: string;
-  /** Spec and item level come from the records, which cover level 40 and up. */
-  characters: (ForeverCharacter & { spec?: ForeverSpec | null; itemLevel?: number | null })[]; total: number; totalRanked: number; pending: number;
+  /** Spec, talents, professions and item level come from the records, which cover level 40 and up. */
+  characters: (ForeverCharacter & ForeverBuild & { spec?: ForeverSpec | null; itemLevel?: number | null })[]; total: number; totalRanked: number; pending: number;
   /** The first three under the current filters, unaffected by name search. */
   podium?: (ForeverCharacter & { renderUrl: string | null })[];
   statistics: ForeverStatistics;

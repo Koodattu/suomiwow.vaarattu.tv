@@ -214,13 +214,15 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.deepEqual((await foreverRecords({ board: "questsCompleted" })).rows.map(row => [row.slug, row.values.questsCompleted]),
     [["nousija-45", 900], ["varuste-sankari", 900]]);
   assert.deepEqual(records.rows[0].spec, { name: "Fire", icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/playable-specialization-63.jpg" });
+  assert.deepEqual(records.rows[0].professions, [{ name: "Tailoring", skill: 300, max: 300, icon: null }]);
+  assert.equal(records.rows[0].talents, null, "the split waits for the class's talent trees");
   // Hood 66 + staff 63 twice over 17 slots, with the hidden robe left out of the average.
   assert.deepEqual(records.rows.map(row => [row.slug, row.values.itemLevel, row.itemLevelUnknown]), [["varuste-sankari", Math.round((66 + 63 * 2) / 16 * 10) / 10, 1]]);
   assert.equal((await foreverRecords({ board: "achievements" })).total, 5);
   assert.equal(records.rows[0].lastSeenAt, profile.sourceUpdatedAt.toISOString(), "last seen is Blizzard's latest save");
-  // Leveling rows take spec and item level from the records.
+  // Leveling rows take spec, professions and item level from the records.
   const [leveler] = (await leaderboard({ search: "varuste" })).characters;
-  assert.deepEqual([leveler.slug, leveler.spec?.name, leveler.itemLevel], ["varuste-sankari", "Fire", records.rows[0].values.itemLevel]);
+  assert.deepEqual([leveler.slug, leveler.spec?.name, leveler.itemLevel, leveler.professions], ["varuste-sankari", "Fire", records.rows[0].values.itemLevel, records.rows[0].professions]);
 
   // Item displays from the game tables reach item rows; the 3D model draws the hood and the staff, not the unknown robe.
   // The same pass stores talent trees, replacing any tree the tables no longer have.
