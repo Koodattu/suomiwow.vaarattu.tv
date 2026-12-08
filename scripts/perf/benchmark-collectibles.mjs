@@ -50,12 +50,11 @@ try {
   if (options.mbps || options.latency) await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: options.latency, downloadThroughput: options.mbps ? options.mbps * 1e6 / 8 : -1, uploadThroughput: -1 });
   // Deliberately leave one optional sound pending: it must not hold entry hostage.
   let pendingSound = null;
-  let stalledTextures = 0, missingStudio = 0;
+  let stalledTextures = 0;
   if (options.checkStartup) {
-    await cdp.send("Fetch.enable", { patterns: ["*/figurines/audio/tap-a.mp3*", "*/figurines/world/clouds.jpg", "*/figurines/world/floor-cobble.png", "*/figurines/world/studio-*.bin.gz"].map(urlPattern => ({ urlPattern })) });
+    await cdp.send("Fetch.enable", { patterns: ["*/figurines/audio/tap-a.mp3*", "*/figurines/world/clouds.jpg", "*/figurines/world/floor-cobble.png"].map(urlPattern => ({ urlPattern })) });
     cdp.on("Fetch.requestPaused", (event) => {
       if (event.request.url.includes("/audio/")) pendingSound = event.requestId;
-      else if (event.request.url.includes("/studio-")) { missingStudio++; void cdp.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "Failed" }); }
       else stalledTextures++; // Neither success nor failure: exercise the actual image deadline.
     });
   }
@@ -85,7 +84,7 @@ try {
     return result.value;
   };
   for (let run = 0; run < options.runs; run++) {
-    stalledTextures = 0; missingStudio = 0;
+    stalledTextures = 0;
     if (run === 0) await cdp.send("Network.clearBrowserCache");
     const failures = [];
     cdp.handlers.set("Network.responseReceived", [(event) => { if (event.response.status >= 400) failures.push({ url: event.response.url, status: event.response.status }); }]);
@@ -99,8 +98,6 @@ try {
     if (options.checkStartup) {
       assert.ok(pendingSound, "The slow-audio check must actually intercept a sound");
       assert.equal(stalledTextures, 2, "The world must also load when cloud and cobblestone requests never settle");
-      // Development Strict Mode can start and cancel the first scene before creating the live one.
-      assert.ok(missingStudio >= 1, "The reflection fallback must actually be exercised");
       assert.equal(await evaluate("window.__collectiblesBench.modelsAtEntry.length"), 1, "Only the first figure should be required before entry");
       assert.equal(await evaluate("window.__collectiblesBench.progress.at(-1).value"), "100%");
       await cdp.send("Fetch.continueRequest", { requestId: pendingSound }); pendingSound = null;

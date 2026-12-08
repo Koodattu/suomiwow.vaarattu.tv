@@ -9,7 +9,7 @@ import { boxTextureCache } from "@/lib/figurine-box-assets";
 import { unreleasedBoxDesign } from "@/lib/figurine-packaging";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
-import { loadFigurineEnvironment } from "@/lib/figurine-environment";
+import { createFigurineEnvironment } from "@/lib/figurine-environment";
 import { resolveModelResource } from "@/lib/figurine-lab";
 import { CHARGE_CUES, CHARGE_SECONDS, ENTRANCE_CUES, HITSTOP_SECONDS, LAND_AT, REVEAL_CUES, cuesBetween, figurineCharge, figurineEntrance, figurineReveal, type FigurineCue } from "@/lib/figurine-reveal";
 import { playFigurineCue, startFigurineLoop, unlockFigurineAudio } from "@/lib/figurine-audio";
@@ -253,7 +253,7 @@ export default function FigurineStage({ files, boxMode, open, charging = false, 
     // The box rests just on the pedestal top; its idle float only ever lifts it.
     const width = 2.05, depth = 1.8, height = 2.75, bottom = PEDESTAL_TOP + 0.003;
     // Neutral studio reflections for the foil and holographic seal only, so figure lighting is unchanged.
-    const studio = loadFigurineEnvironment(renderer), environment = studio.texture;
+    const studio = createFigurineEnvironment(renderer), environment = studio.texture;
     const sharedTextures = new Set([environment]);
     const boxTextures = boxTextureCache(ktx2Loader, sharedTextures);
     const pedestal = buildPedestal(scene, { envMap: environment, title: labels.boxTitle, series: labels.series ?? "Series 001", count: lineupRef.current.length || 16 });
@@ -593,7 +593,7 @@ export default function FigurineStage({ files, boxMode, open, charging = false, 
       if (entry.warming) return;
       const current = () => !disposed && [...packagings.values()].includes(entry);
       entry.warming = (async () => {
-        await Promise.all([entry.parts.ready, studio.ready]);
+        await entry.parts.ready;
         if (!await uploadTextures(entry.group, current)) return;
         if (!await warmFigurineScene(renderer, scene, camera, compileTarget, current, entry.group)) return;
         entry.ready = true;
@@ -655,7 +655,6 @@ export default function FigurineStage({ files, boxMode, open, charging = false, 
           const idle = entry.animations.find((clip) => /stand|idle/i.test(clip.name));
           if (idle) { mixer = new THREE.AnimationMixer(model); mixer.clipAction(idle).play(); }
           if (!entry.warmed.has(finish)) {
-            await studio.ready; if (!valid()) return;
             if (!await uploadTextures(model, valid)) return;
             await nextFrame(); if (!valid()) return;
             if (!await warmFigurineScene(renderer, scene, camera, compileTarget, valid, modelRoot)) return;
@@ -723,7 +722,7 @@ export default function FigurineStage({ files, boxMode, open, charging = false, 
     if (machinesRef.current) setMachines(machinesRef.current);
     if (immersive && scenery) void (async () => {
       callbacks.current.onProgress?.(0.1);
-      await scenery.ready; await Promise.all([studio.ready, ...propsReady, shop?.ready, ...secretPrints.map((prints) => prints.ready), ...[...packagings.values()].map(({ parts }) => parts.ready)]);
+      await scenery.ready; await Promise.all([...propsReady, shop?.ready, ...secretPrints.map((prints) => prints.ready), ...[...packagings.values()].map(({ parts }) => parts.ready)]);
       if (disposed) return;
       callbacks.current.onProgress?.(0.6);
       // Keep the loading UI responsive; the ordinary render loop must not upload

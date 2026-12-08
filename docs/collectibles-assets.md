@@ -105,25 +105,13 @@ portraits/silhouettes/box artwork only when their source appearance or design ch
 
 ## Studio reflections and loading
 
-The fixed `RoomEnvironment` PMREM is baked once and stored as gzip-compressed,
-lossless half-float RGBA data. It is **already convolved**: load it as a
-`CubeUVReflectionMapping` DataTexture, without running PMREM over it again.
-Its manifest records the Three.js revision. Missing, stale or timed-out bakes fall
-back to the original runtime calculation. The painted world sky stays dynamic.
-
-To rebake after a Three.js upgrade, from `frontend`:
-
-```powershell
-node scripts/figurine-benchmark-server.mjs ../.codex-runtime/studio-bake 3222
-# Open http://localhost:3222/bench/bake-figurine-environment.html in Chrome.
-# Pass the resulting report filename to:
-node scripts/bake-figurine-environment.mjs ../.codex-runtime/studio-bake/browser-<timestamp>.json
-node --test test/figurine-environment.test.mjs test/figurine-ktx.test.mjs
-```
-
-Create the work directory first; preserve the previous bake when replacing it.
-The current 1,194,775-byte bake reproduced the original pixels and rendered metallic
-spheres identically on the benchmark GPU.
+The fixed `RoomEnvironment` PMREM is generated at startup, with no download. Up to
+r186 it was baked into a 1.2 MB file, because convolving the old atlas cost
+about 115 ms on a first visit. From r187, PMREMs are 256 px cube render targets:
+on the benchmark machine, filtering one takes 22–46 ms once the browser has
+cached the shaders, and about 265 ms on a browser's very first visit, when it
+compiles the shaders. The world's sky PMREM uses the same shaders. Nothing needs
+rebaking after a Three.js upgrade. The painted world sky stays dynamic.
 
 Figure downloads now follow use: current sealed draw, saved display figures, and
 one next draw prefetched while opening. Selecting another series or inspecting a
