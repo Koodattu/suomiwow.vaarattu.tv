@@ -3741,6 +3741,22 @@ export interface RateLimitResponse {
   config: RateLimitConfig;
 }
 
+export type RateLimitHistoryRange = "6h" | "24h" | "7d" | "30d";
+
+export interface RateLimitHistoryPoint {
+  at: string;
+  pointsUsed: number;
+  pointsMax: number;
+  requestsRemaining: number | null;
+  requestsLimit: number | null;
+}
+
+export interface RateLimitHistory {
+  range: RateLimitHistoryRange;
+  binMinutes: number;
+  buckets: { bucket: string; samples: RateLimitHistoryPoint[] }[];
+}
+
 export interface WarcraftLogsUserAuthStatus {
   enabled: boolean;
   connected: boolean;

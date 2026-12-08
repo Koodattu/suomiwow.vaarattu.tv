@@ -26,6 +26,7 @@ import { CLASSES } from "../config/classes";
 import pickemService, { PickemRewardConfigurationError } from "../services/pickem.service";
 import cacheService from "../services/cache.service";
 import rateLimitService from "../services/rate-limit.service";
+import { getRateLimitHistory, isRateLimitHistoryRange } from "../services/rate-limit-history.service";
 import backgroundGuildProcessor from "../services/background-guild-processor.service";
 import GuildProcessingQueue, { ProcessingStatus } from "../models/GuildProcessingQueue";
 import GuildLogSource from "../models/GuildLogSource";
@@ -2682,6 +2683,20 @@ router.get("/rate-limit", async (req: Request, res: Response) => {
   } catch (error) {
     logger.error("Error fetching rate limit status:", error);
     res.status(500).json({ error: "Failed to fetch rate limit status" });
+  }
+});
+
+// Points and request-cap usage over time, for the admin chart
+router.get("/rate-limit/history", async (req: Request, res: Response) => {
+  const range = req.query.range ?? "24h";
+  if (!isRateLimitHistoryRange(range)) {
+    return res.status(400).json({ error: "range must be one of 6h, 24h, 7d, 30d" });
+  }
+  try {
+    res.json(await getRateLimitHistory(range));
+  } catch (error) {
+    logger.error("Error fetching rate limit history:", error);
+    res.status(500).json({ error: "Failed to fetch rate limit history" });
   }
 });
 

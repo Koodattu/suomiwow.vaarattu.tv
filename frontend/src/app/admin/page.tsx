@@ -17,6 +17,7 @@ import AiUsagePanel from "@/components/admin/AiUsagePanel";
 import TwitchChatAuditPanel from "@/components/admin/TwitchChatAuditPanel";
 import MechanicCollectionPanel from "@/components/admin/MechanicCollectionPanel";
 import { api } from "@/lib/api";
+import WclRateLimitHistory from "@/components/admin/WclRateLimitHistory";
 import { getUmaImageLabel, UMA_IMAGES } from "@/lib/uma-images";
 import {
   triggerCalculateAllStatistics,
@@ -5933,6 +5934,7 @@ function AdminPageContent() {
                       })}
                     </div>
                   )}
+                  <WclRateLimitHistory />
                   <div className="text-sm text-gray-500">
                     <span className="mr-4">Reserve: {rateLimitConfig.liveOperationsReserve}%</span>
                     <span className="mr-4">Warning: {rateLimitConfig.warningThreshold}%</span>

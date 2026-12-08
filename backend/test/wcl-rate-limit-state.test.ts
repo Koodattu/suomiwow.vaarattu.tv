@@ -3,6 +3,7 @@ import test from "node:test";
 import RateLimitState from "../src/models/RateLimitState";
 import { RateLimitService, resolveWclRateLimitBucket } from "../src/services/rate-limit.service";
 import { parseRetryAfterMs } from "../src/services/warcraftlogs.service";
+import { parseRequestCap } from "../src/services/rate-limit-history.service";
 
 test("WCL endpoints share a bucket only when they use the same OAuth client", () => {
   const sharedEnvironment = { WCL_CLIENT_ID: "public-client" };
@@ -12,6 +13,16 @@ test("WCL endpoints share a bucket only when they use the same OAuth client", ()
   assert.equal(resolveWclRateLimitBucket("user", sharedEnvironment).persistentKey, "warcraftlogs:shared");
   assert.equal(resolveWclRateLimitBucket("client", distinctEnvironment).persistentKey, "warcraftlogs:client");
   assert.equal(resolveWclRateLimitBucket("user", distinctEnvironment).persistentKey, "warcraftlogs:user");
+});
+
+test("the request cap is read only when WCL sends both numbers", () => {
+  const headers = (values: Record<string, string>) => ({ get: (name: string) => values[name] ?? null });
+
+  assert.deepEqual(parseRequestCap(headers({ "x-ratelimit-limit": "800", "x-ratelimit-remaining": "796" })), { limit: 800, remaining: 796 });
+  assert.deepEqual(parseRequestCap(headers({ "x-ratelimit-limit": "800", "x-ratelimit-remaining": "0" })), { limit: 800, remaining: 0 });
+  assert.equal(parseRequestCap(headers({ "x-ratelimit-limit": "800" })), null);
+  assert.equal(parseRequestCap(headers({ "x-ratelimit-limit": "800", "x-ratelimit-remaining": "" })), null);
+  assert.equal(parseRequestCap(headers({ "x-ratelimit-limit": "lots", "x-ratelimit-remaining": "796" })), null);
 });
 
 test("Retry-After supports both seconds and HTTP dates", () => {

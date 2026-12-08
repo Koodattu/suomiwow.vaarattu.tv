@@ -2,6 +2,7 @@ import fetch from "node-fetch";
 import { addMechanicDamage, emptyDamageTotals, DamageTotals, MechanicActor, MechanicDamageEvent, MechanicFight, MechanicCollectionPaused } from "../utils/avoidable-damage";
 import logger from "../utils/logger";
 import rateLimitService, { WCLRateLimitData, WCLRateLimitEndpoint } from "./rate-limit.service";
+import { parseRequestCap, recordRateLimitSample } from "./rate-limit-history.service";
 import wclUserAuthService from "./warcraftlogs-user-auth.service";
 import { resolveSpecByBlizzardSpecId, slugifySpecName } from "../utils/spec";
 
@@ -160,6 +161,14 @@ class WarcraftLogsService {
     }
   }
 
+  /** Records the bucket's state after a response for the admin usage chart, without delaying the caller. */
+  private sampleRateLimit(endpoint: WCLRateLimitEndpoint, response: { headers: { get(name: string): string | null } }): void {
+    const status = rateLimitService.getStatus(endpoint);
+    void recordRateLimitSample(rateLimitService.getBucketIdentity(endpoint).persistentKey, {
+      pointsUsed: status.pointsUsed, pointsMax: status.pointsMax, requestCap: parseRequestCap(response.headers),
+    });
+  }
+
   private formatError(error: unknown): string {
     if (error instanceof Error) {
       return error.message || error.name;
@@ -305,6 +314,7 @@ class WarcraftLogsService {
       const waitTime = parseRetryAfterMs(retryAfter);
       const bucket = rateLimitService.getBucketIdentity(endpoint);
       await rateLimitService.recordRateLimited(endpoint, waitTime);
+      this.sampleRateLimit(endpoint, response);
       logger.warn(
         `[RateLimit] WCL HTTP 429 endpoint=${endpoint} bucket=${bucket.bucketId} retryAfter=${Math.ceil(waitTime / 1000)}s; pausing this credential bucket before retry`,
       );
@@ -339,6 +349,7 @@ class WarcraftLogsService {
     } else if (tracking.estimatedPoints) {
       await rateLimitService.recordEstimatedUsage(tracking.estimatedPoints, endpoint);
     }
+    this.sampleRateLimit(endpoint, response);
 
     if (result.errors) {
       throw new Error(`WCL GraphQL error: ${JSON.stringify(result.errors)}`);
@@ -391,6 +402,7 @@ class WarcraftLogsService {
         const waitTime = parseRetryAfterMs(response.headers.get("Retry-After"));
         const bucket = rateLimitService.getBucketIdentity(endpoint);
         await rateLimitService.recordRateLimited(endpoint, waitTime);
+        this.sampleRateLimit(endpoint, response);
         logger.warn(
           `[RateLimit] WCL probe received HTTP 429 endpoint=${endpoint} bucket=${bucket.bucketId} retryAfter=${Math.ceil(waitTime / 1000)}s`,
         );
@@ -410,6 +422,7 @@ class WarcraftLogsService {
       // A standalone rateLimitData resolver reports before its own one-point
       // charge, so account for that charge when persisting the observation.
       await this.updateRateLimitFromResponse(result.data.rateLimitData, endpoint, 1);
+      this.sampleRateLimit(endpoint, response);
     } catch (error) {
       logger.warn(`[RateLimit] WCL probe failed; retaining conservative local estimate: ${this.formatError(error)}`);
     }

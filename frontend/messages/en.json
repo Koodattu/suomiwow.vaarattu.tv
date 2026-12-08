@@ -3597,7 +3597,23 @@
       "observedAt": "Observed at {time}",
       "estimatedAt": "Estimated at {time}",
       "lastObservedAt": "last observed {time}",
-      "rateLimitedAt": "WCL 429 at {time}"
+      "rateLimitedAt": "WCL 429 at {time}",
+      "historyTitle": "Usage history",
+      "historyRange": "Period",
+      "range": {
+        "6h": "6 h",
+        "24h": "24 h",
+        "7d": "7 d",
+        "30d": "30 d"
+      },
+      "pointsUsed": "Points used",
+      "hourlyLimit": "Hourly limit",
+      "requestsRemaining": "Requests remaining",
+      "requestCap": "Request cap",
+      "peakPoints": "Peak {used} of {max} points",
+      "lowestRequests": "Lowest {remaining} of {limit} requests left",
+      "noReadings": "No readings in this period yet",
+      "historyFailed": "Couldn’t load usage history. Try again in a moment."
     },
     "users": {
       "total": "Total Users",

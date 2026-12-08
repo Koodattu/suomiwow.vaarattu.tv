@@ -3597,7 +3597,23 @@
       "observedAt": "Havaittu klo {time}",
       "estimatedAt": "Arvioitu klo {time}",
       "lastObservedAt": "viimeksi havaittu klo {time}",
-      "rateLimitedAt": "WCL 429 klo {time}"
+      "rateLimitedAt": "WCL 429 klo {time}",
+      "historyTitle": "Käyttöhistoria",
+      "historyRange": "Ajanjakso",
+      "range": {
+        "6h": "6 t",
+        "24h": "24 t",
+        "7d": "7 pv",
+        "30d": "30 pv"
+      },
+      "pointsUsed": "Käytetyt pisteet",
+      "hourlyLimit": "Tuntiraja",
+      "requestsRemaining": "Pyyntöjä jäljellä",
+      "requestCap": "Pyyntökatto",
+      "peakPoints": "Huippu {used} / {max} pistettä",
+      "lowestRequests": "Pienimmillään {remaining} / {limit} pyyntöä jäljellä",
+      "noReadings": "Tältä ajalta ei ole vielä lukemia",
+      "historyFailed": "Käyttöhistorian lataus epäonnistui. Yritä hetken päästä uudelleen."
     },
     "users": {
       "total": "Käyttäjiä yhteensä",

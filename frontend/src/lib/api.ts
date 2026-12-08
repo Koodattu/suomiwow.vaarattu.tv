@@ -95,6 +95,8 @@ import {
   CharacterAccountResponse,
   CharacterRaidReportsResponse,
   RateLimitResponse,
+  RateLimitHistory,
+  RateLimitHistoryRange,
   WarcraftLogsUserAuthStatus,
   WarcraftLogsUserReportProbeResponse,
   TwitchChatBotStatus,
@@ -2354,6 +2356,12 @@ export const api = {
       credentials: "include",
     });
     if (!response.ok) throw new Error("Failed to fetch rate limit status");
+    return response.json();
+  },
+
+  async getAdminRateLimitHistory(range: RateLimitHistoryRange, signal?: AbortSignal): Promise<RateLimitHistory> {
+    const response = await fetch(`${API_URL}/api/admin/rate-limit/history?range=${range}`, { credentials: "include", cache: "no-store", signal });
+    if (!response.ok) throw new Error("Failed to fetch rate limit history");
     return response.json();
   },
 
