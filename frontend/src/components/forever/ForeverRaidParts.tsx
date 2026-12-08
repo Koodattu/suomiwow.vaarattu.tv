@@ -2,17 +2,14 @@
 
 import Link from "next/link";
 import { useNow, useTranslations } from "next-intl";
-import { foreverCharacterPath, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverKillEvent, type ForeverRaidProgress } from "@/lib/forever-api";
+import { foreverCharacterPath, foreverDaysUntil, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverKillEvent, type ForeverRaidProgress } from "@/lib/forever-api";
 import { classColor, ForeverDate } from "./ForeverShared";
 import { GuildBadge } from "./ForeverIcons";
 import styles from "./boards.module.css";
 
 const SHOWN = 12;
-const DAY = 86_400_000;
 export const guildPath = (guild: { slug: string }) => foreverGuildPath({ region: "eu", slug: guild.slug });
-/** Raids open at the EU reset morning; the catalog keeps only the date. */
-export const raidOpensAt = (opensAt: string) => Date.parse(`${opensAt}T09:00:00Z`);
-export const raidOpenDate = (opensAt: string) => formatForeverDate(`${opensAt}T09:00:00Z`).split(" ")[0];
+export const raidOpensAt = (opensAt: string) => Date.parse(opensAt);
 
 /** One pip per boss, filled in Blizzard's listing order for the bosses killed. */
 export function RaidPips({ killed, total, compact = false }: { killed: boolean[] | number; total: number; compact?: boolean }) {
@@ -49,11 +46,11 @@ export function raidStatus(raid: Pick<ForeverRaidProgress, "opensAt">, now: numb
   return raid.opensAt && raidOpensAt(raid.opensAt) > now ? "upcoming" : "open";
 }
 
-/** "Opens in 9 days", counted to the opening morning. */
+/** "Opens in 9 days", counted in calendar days to the opening day. */
 export function RaidOpens({ opensAt }: { opensAt: string }) {
   const t = useTranslations("forever.raids"), now = useNow({ updateInterval: 60_000 });
-  const days = Math.ceil((raidOpensAt(opensAt) - now.getTime()) / DAY);
-  return <span className={styles.status} title={t("opens", { date: raidOpenDate(opensAt) })}>
+  const days = foreverDaysUntil(opensAt, now.getTime());
+  return <span className={styles.status} title={t("opens", { date: formatForeverDate(opensAt) })}>
     {days <= 0 ? t("opensToday") : t("opensIn", { count: days })}
   </span>;
 }

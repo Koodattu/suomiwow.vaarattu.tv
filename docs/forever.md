@@ -246,9 +246,9 @@ three of its tracked members, and half the tracked group, were there. Only catal
 dungeon boss statistics are kept but not shown.
 
 **Raids** are listed in `forever-raid-catalog.ts`, from Blizzard's static achievement data. Barrow Deeps
-(10 players, 8 bosses), Hyjal Summit (20 players, 13 bosses) and Onyxia's Lair (40 players) open on 9 December
-2026, per community guides. Each raid's "Conqueror" achievement names one criterion per encounter. The
-catalog keeps Blizzard's listing order, which is not a guaranteed kill order. Hyjal Summit's route can vary.
+(10 players, 8 bosses), Hyjal Summit (20 players, 13 bosses) and Onyxia's Lair (40 players) open worldwide at
+3pm Pacific on 9 December 2026 (01:00 on 10 December in Finland), per community guides. Each raid's
+"Conqueror" achievement names one criterion per encounter. The catalog keeps Blizzard's listing order, which is not a guaranteed kill order. Hyjal Summit's route can vary.
 Both achievement versions per raid map to the same bosses. Vanilla raids appear only once someone has a kill.
 Instances outside the catalog are not raids: a new Forever raid needs a catalog entry. Each entry also
 carries its "Conqueror" achievement icon from Blizzard's achievement media.

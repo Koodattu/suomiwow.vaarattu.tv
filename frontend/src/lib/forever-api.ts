@@ -156,6 +156,14 @@ export function formatForeverDate(value: string, layout: boolean | "stacked" | "
   if (layout === "date") return `${parts.day}.${parts.month}.${parts.year}`;
   return `${parts.day}.${parts.month}.${layout ? "" : parts.year} ${parts.hour}.${parts.minute}`;
 }
+/** Calendar days from now to a moment, in Finnish time: 0 is today, 1 is tomorrow. */
+export function foreverDaysUntil(value: string, now: number): number {
+  const day = (date: string) => {
+    const [d, m, y] = formatForeverDate(date, "date").split(".").map(Number);
+    return Date.UTC(y, m - 1, d) / 86_400_000;
+  };
+  return day(value) - day(new Date(now).toISOString());
+}
 export function foreverUpdateAge(value: string | null | undefined, now: number): { unit: "now" | "minutes" | "hours" | "days"; count: number } | null {
   const timestamp = Date.parse(value || "");
   if (!Number.isFinite(timestamp)) return null;
