@@ -4,12 +4,13 @@ import { type KeyboardEvent, use, useCallback, useEffect, useMemo, useRef, useSt
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 import { characterScoringBosses } from "@/lib/raid-encounters";
 import { buildCharacterPerformance, getPerformanceMetrics, type PerformanceMetric } from "@/lib/character-performance";
 import { Boss, CharacterProfileChoice, CharacterProfileLookupResponse, CharacterProfileResponse, CharacterRaidReportsResponse, RaidInfo } from "@/types";
-import { useRaids } from "@/lib/queries";
+import { queryKeys, useRaids } from "@/lib/queries";
 import { buildRaidOrderIndex, compareRaidIdsByListOrder } from "@/lib/raid-priority";
 import { formatRealmName, formatSpecName, formatTime, getClassInfoById, getGuildProfileUrl, getParseColor, getSpecIconUrl } from "@/lib/utils";
 import IconImage from "@/components/IconImage";
@@ -828,7 +829,6 @@ export default function CharacterProfilePage({ params }: PageProps) {
   const [lookup, setLookup] = useState<CharacterProfileLookupResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [bossesByRaid, setBossesByRaid] = useState<Map<number, Boss[]>>(new Map());
   const [selectedTimelineReports, setSelectedTimelineReports] = useState<SelectedTimelineReports | null>(null);
   const [timelineReports, setTimelineReports] = useState<CharacterRaidReportsResponse | null>(null);
   const [timelineReportsLoading, setTimelineReportsLoading] = useState(false);
@@ -875,42 +875,22 @@ export default function CharacterProfilePage({ params }: PageProps) {
     };
   }, [realm, name, router, selectedClassId]);
 
-  useEffect(() => {
-    if (!profile?.rankings.length && !profile?.mechanics?.length) {
-      setBossesByRaid(new Map());
-      return;
-    }
-
-    let cancelled = false;
-    const rankedRaidIds = Array.from(new Set([...(profile.rankings ?? []).map((row) => row.zoneId), ...(profile.mechanics ?? []).map((row) => row.zoneId)]));
-    if (!rankedRaidIds.length) return;
-    setBossesByRaid(new Map());
-
-    async function loadBosses() {
-      const entries = await Promise.all(
-        rankedRaidIds.map(async (zoneId) => {
-          try {
-            return [zoneId, characterScoringBosses(await api.getBosses(zoneId, true))] as const;
-          } catch {
-            return [zoneId, [] as Boss[]] as const;
-          }
-        }),
-      );
-
-      if (cancelled) return;
-      setBossesByRaid((current) => {
-        const next = new Map(current);
-        entries.forEach(([zoneId, bosses]) => next.set(zoneId, bosses));
-        return next;
-      });
-    }
-
-    loadBosses();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [profile]);
+  const rankedRaidIds = useMemo(
+    () => Array.from(new Set([...(profile?.rankings ?? []).map((row) => row.zoneId), ...(profile?.mechanics ?? []).map((row) => row.zoneId)])),
+    [profile],
+  );
+  const combineBossQueries = useCallback(
+    (results: UseQueryResult<Boss[]>[]) => new Map(rankedRaidIds.map((zoneId, index) => [zoneId, characterScoringBosses(results[index]?.data ?? [])])),
+    [rankedRaidIds],
+  );
+  const bossesByRaid = useQueries({
+    queries: rankedRaidIds.map((zoneId) => ({
+      queryKey: [...queryKeys.raids.bosses(zoneId), "with-lairs"],
+      queryFn: () => api.getBosses(zoneId, true),
+      staleTime: 10 * 60 * 1000,
+    })),
+    combine: combineBossQueries,
+  });
 
   const handleCloseTimelineReports = useCallback(() => {
     timelineReportsRequestId.current += 1;

@@ -107,7 +107,7 @@ export default function RaidBossProgressionComparison({ raids, enabled }: RaidBo
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
 
   const raidInfoById = useMemo(() => new Map(raids.map((raid) => [raid.id, raid])), [raids]);
-  const comparisonRaids = data?.raids ?? [];
+  const comparisonRaids = useMemo(() => data?.raids ?? [], [data]);
 
   const defaultVisibleRaidIds = useMemo(() => {
     const currentRaidIds = comparisonRaids.filter((raid) => raidInfoById.get(raid.raidId)?.isCurrent).map((raid) => raid.raidId);

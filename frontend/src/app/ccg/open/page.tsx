@@ -4,10 +4,10 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import type { CcgBaseFinish, CcgSession, CcgFinish, CcgOpening, CcgSet } from "@/types";
+import type { CcgBaseFinish, CcgSession, CcgOpening, CcgSet } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 import { api, ApiError } from "@/lib/api";
 import { updateCcgSessionAfterOpening, updateCcgSetsAfterOpening } from "@/lib/ccg-opening-cache";
@@ -25,6 +25,8 @@ import { CCG_CARD_SLIDE_SOUNDS, getCcgQualityRevealSoundFile, hasCcgQualityRevea
 import { applyPackPointerMotion, resetPackMotion } from "@/lib/ccg-pack-motion";
 import { getMultiFanLayout } from "@/lib/ccg-pack-fan";
 import { queryKeys, useCcgOpening, useCcgOpeningBatch, useCcgSession, useCcgSets, usePickemCcgOpportunity } from "@/lib/queries";
+import { useHydrated } from "@/lib/use-hydrated";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import IconImage from "@/components/IconImage";
 import CcgShell from "@/components/ccg/CcgShell";
 import PackBalance from "@/components/ccg/PackBalance";
@@ -64,6 +66,32 @@ const dealOffsets = [
 ];
 const ALL_RAIDS = "all";
 const CUSTOM_SET_IDS_STORAGE_KEY = "ccg-pack-set-selection";
+const PACK_SELECTOR_MOBILE_QUERY = "(max-width: 760px)";
+const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
+
+/** The opened pack that the address asks to show again, and whether its link points at nothing usable. */
+function readRecoveryRequest(params: Pick<URLSearchParams, "get">) {
+  const batch = params.get("batch");
+  const opening = params.get("opening");
+  const batchId = batch && OBJECT_ID_PATTERN.test(batch) ? batch : "";
+  const openingId = !batchId && opening && OBJECT_ID_PATTERN.test(opening) ? opening : "";
+  return {
+    batchId,
+    openingId,
+    revealedId: openingId && params.get("revealed") === "true" ? openingId : null,
+    invalid: !batchId && !openingId && Boolean(opening || batch),
+  };
+}
+
+function readStoredCustomSetIds(): string[] | null {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(CUSTOM_SET_IDS_STORAGE_KEY) ?? "null");
+    return Array.isArray(stored) && stored.length > 0 && stored.every((id) => typeof id === "string" && OBJECT_ID_PATTERN.test(id)) ? stored : null;
+  } catch {
+    // Keep the default selection when saved preferences cannot be read.
+    return null;
+  }
+}
 const MOBILE_REVEAL_BREAKPOINT = "(max-width: 760px)";
 const DESKTOP_REVEAL_BREAKPOINT = "(min-width: 1251px)";
 const MOBILE_SUMMARY_DELAY_MS = 300;
@@ -155,15 +183,26 @@ export default function CcgOpenPage() {
   const queryClient = useQueryClient();
   const sessionQuery = useCcgSession(!authLoading);
   const setsQuery = useCcgSets(!authLoading);
-  const [selectedSetId, setSelectedSetId] = useState(ALL_RAIDS);
-  const [customSetIds, setCustomSetIds] = useState<string[] | null>(null);
+  const searchParams = useSearchParams();
+  const hydrated = useHydrated();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [recoveryRequest] = useState(() => readRecoveryRequest(searchParams));
+  const [selectedSetId, setSelectedSetId] = useState(() => searchParams.get("set") || ALL_RAIDS);
+  // Undefined until raids are picked on this page; the address, then the saved choice, applies until then.
+  const [chosenCustomSetIds, setCustomSetIds] = useState<string[] | null | undefined>(() => {
+    const requested = searchParams.get("sets");
+    return requested ? requested.split(",").filter((id) => OBJECT_ID_PATTERN.test(id)) : undefined;
+  });
+  const storedCustomSetIds = useMemo(() => (hydrated ? readStoredCustomSetIds() : null), [hydrated]);
+  const customSetIds = chosenCustomSetIds === undefined ? storedCustomSetIds : chosenCustomSetIds;
   const [customizeSetsOpen, setCustomizeSetsOpen] = useState(false);
   const [opening, setOpening] = useState<CcgOpening | null>(null);
   const [openingPackCount, setOpeningPackCount] = useState(1);
   const [multiPackEnabled, setMultiPackEnabled] = useState(false);
-  const [recoveryId, setRecoveryId] = useState("");
-  const [recoveryBatchId, setRecoveryBatchId] = useState("");
-  const [recoveryInitialized, setRecoveryInitialized] = useState(false);
+  const [recoveryId, setRecoveryId] = useState(recoveryRequest.openingId);
+  const [recoveryBatchId, setRecoveryBatchId] = useState(recoveryRequest.batchId);
+  const [revealedRecoveryId, setRevealedRecoveryId] = useState(recoveryRequest.revealedId);
+  const [revealPlan, setRevealPlan] = useState<{ openingId: string; immediate: boolean; shuffle: boolean } | null>(null);
   const [revealPhase, setRevealPhase] = useState<RevealPhase>("idle");
   const [dealtCards, setDealtCards] = useState(0);
   const [revealedCards, setRevealedCards] = useState<Set<number>>(() => new Set());
@@ -171,7 +210,7 @@ export default function CcgOpenPage() {
   const [mobileSummaryVisible, setMobileSummaryVisible] = useState(false);
   const [isMobileRevealViewport, setIsMobileRevealViewport] = useState(false);
   const [isDesktopRevealViewport, setIsDesktopRevealViewport] = useState(false);
-  const [isDesktopOpenAnotherReady, setIsDesktopOpenAnotherReady] = useState(false);
+  const [openAnotherReadyFor, setOpenAnotherReadyFor] = useState<string | null>(null);
   const [isMobileRevealAllHolding, setIsMobileRevealAllHolding] = useState(false);
   const [isMobileAutoRevealing, setIsMobileAutoRevealing] = useState(false);
   const [isRevealCascading, setIsRevealCascading] = useState(false);
@@ -202,7 +241,6 @@ export default function CcgOpenPage() {
   const desktopPackActionRef = useRef<HTMLButtonElement | null>(null);
   const skipNextDesktopCardAutofocusRef = useRef(false);
   const packRequestPendingRef = useRef(false);
-  const revealedRecoveryIdRef = useRef<string | null>(null);
   const mobileCardGestureRef = useRef({
     pointerId: -1,
     index: -1,
@@ -225,7 +263,7 @@ export default function CcgOpenPage() {
   );
   const currentSets = useMemo(() => raidSets.filter((set) => set.state === "current"), [raidSets]);
   const currentSet = currentSets[0];
-  const supporterSet = sets?.find((set) => set.kind === "supporter");
+  const supporterSet = useMemo(() => sets?.find((set) => set.kind === "supporter"), [sets]);
   const latestRaidSet = raidSets[0];
   const pinnedSets = [supporterSet, latestRaidSet].filter((set): set is CcgSet => Boolean(set));
   const remainingRaidSets = raidSets.filter((set) => set.id !== latestRaidSet?.id);
@@ -329,11 +367,7 @@ export default function CcgOpenPage() {
   useEffect(() => {
     if (!packSelectorOpen) return;
 
-    const mobileViewport = window.matchMedia("(max-width: 760px)");
-    if (!mobileViewport.matches) {
-      setPackSelectorOpen(false);
-      return;
-    }
+    const mobileViewport = window.matchMedia(PACK_SELECTOR_MOBILE_QUERY);
 
     const root = document.documentElement;
     const previousRootOverflow = root.style.overflow;
@@ -407,47 +441,14 @@ export default function CcgOpenPage() {
   }, [locale, opening]);
 
   useEffect(() => {
-    if (!sets) return;
-    if (selectedSetId !== ALL_RAIDS && !selectableSets.some((set) => set.id === selectedSetId)) {
-      setSelectedSetId(ALL_RAIDS);
-    }
-  }, [selectableSets, selectedSetId, sets]);
-
-  useEffect(() => {
+    if (!recoveryRequest.invalid) return;
     const params = new URLSearchParams(window.location.search);
-    const requestedSet = params.get("set");
-    if (requestedSet) setSelectedSetId(requestedSet);
-    const requestedSets = params.get("sets");
-    if (requestedSets) {
-      setCustomSetIds(requestedSets.split(",").filter((id) => /^[a-f\d]{24}$/i.test(id)));
-    } else {
-      try {
-        const stored: unknown = JSON.parse(window.localStorage.getItem(CUSTOM_SET_IDS_STORAGE_KEY) ?? "null");
-        if (Array.isArray(stored) && stored.length > 0 && stored.every((id) => typeof id === "string" && /^[a-f\d]{24}$/i.test(id))) {
-          setCustomSetIds(stored);
-        }
-      } catch {
-        // Keep the default selection when saved preferences cannot be read.
-      }
-    }
-    const requestedBatch = params.get("batch");
-    const requestedOpening = params.get("opening");
-    if (requestedBatch && /^[a-f\d]{24}$/i.test(requestedBatch)) {
-      setRecoveryBatchId(requestedBatch);
-    }
-    else if (requestedOpening && /^[a-f\d]{24}$/i.test(requestedOpening)) {
-      setRecoveryId(requestedOpening);
-      revealedRecoveryIdRef.current = params.get("revealed") === "true" ? requestedOpening : null;
-    }
-    else if (requestedOpening || requestedBatch) {
-      params.delete("opening");
-      params.delete("batch");
-      params.delete("revealed");
-      const search = params.toString();
-      router.replace(`${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`, { scroll: false });
-    }
-    setRecoveryInitialized(true);
-  }, [router]);
+    params.delete("opening");
+    params.delete("batch");
+    params.delete("revealed");
+    const search = params.toString();
+    router.replace(`${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`, { scroll: false });
+  }, [recoveryRequest, router]);
 
   useEffect(
     () => () => {
@@ -463,53 +464,53 @@ export default function CcgOpenPage() {
     [],
   );
 
-  useEffect(() => {
-    const recoveredOpenings = recoveryBatchQuery.data?.openings ?? (recoveryQuery.data ? [recoveryQuery.data] : null);
-    if (!recoveredOpenings?.length) return;
-    const recovered = combineCcgOpenings(recoveredOpenings);
-    if (opening?.id === recovered.id) return;
+  // A recovered pack is shown in the render where its data arrives.
+  const recoveredOpenings = recoveryBatchQuery.data?.openings ?? (recoveryQuery.data ? [recoveryQuery.data] : null);
+  const recovered = recoveredOpenings?.length ? combineCcgOpenings(recoveredOpenings) : null;
+  if (recoveredOpenings && recovered && opening?.id !== recovered.id) {
     setSelectedSetId(recovered.selection.type === "supporter" ? supporterSet?.id ?? ALL_RAIDS : recovered.selection.type === "raid" ? recovered.selection.setId : ALL_RAIDS);
     if (recovered.selection.type === "all") setCustomSetIds(recovered.selection.setIds ?? null);
     setOpeningPackCount(recoveredOpenings.length);
     setOpening(recovered);
-  }, [opening?.id, recoveryBatchQuery.data, recoveryQuery.data, supporterSet?.id]);
+  }
+
+  // Each new pack starts its reveal from a clean state in the render that shows it.
+  if (opening && opening.id !== revealPlan?.openingId) {
+    const revealImmediately = opening.id === revealedRecoveryId;
+    const immediate = prefersReducedMotion || revealImmediately;
+    const allCards = () => new Set(opening.results.map((_, index) => index));
+    setRevealPlan({ openingId: opening.id, immediate, shuffle: prefersReducedMotion && !revealImmediately });
+    setIsRevealCascading(false);
+    setViewerIndex(null);
+    setViewerOriginElement(null);
+    setViewerOriginBounds(null);
+    setActiveReveal(null);
+    setIsMobileRevealAllHolding(false);
+    setIsMobileAutoRevealing(false);
+    setRevealPhase(immediate ? "ready" : "holding");
+    setDealtCards(immediate ? opening.results.length : 0);
+    setRevealedCards(immediate ? allCards() : new Set());
+    setMobileAdvancedCards(immediate ? allCards() : new Set());
+    setMobileSummaryVisible(immediate);
+  }
 
   useEffect(() => {
-    if (!opening) return;
+    if (!opening || revealPlan?.openingId !== opening.id) return;
     cardFanScrollerRef.current?.scrollTo({ left: 0 });
     const total = opening.results.length;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const revealImmediately = opening.id === revealedRecoveryIdRef.current;
     revealCascadeRef.current?.timers.forEach((timer) => window.clearTimeout(timer));
     revealCascadeRef.current = null;
-    setIsRevealCascading(false);
     qualitySoundTimersRef.current.forEach((timer) => window.clearTimeout(timer));
     qualitySoundTimersRef.current = [];
     quipSoundTimersRef.current.forEach((timer) => window.clearTimeout(timer));
     quipSoundTimersRef.current = [];
     announcerSoundTimersRef.current.forEach((timer) => window.clearTimeout(timer));
     announcerSoundTimersRef.current = [];
-    setViewerIndex(null);
-    setViewerOriginElement(null);
-    setViewerOriginBounds(null);
-    setActiveReveal(null);
-    setMobileAdvancedCards(new Set());
-    setMobileSummaryVisible(false);
-    setIsMobileRevealAllHolding(false);
-    setIsMobileAutoRevealing(false);
-    if (reduced || revealImmediately) {
-      if (reduced && !revealImmediately) playPackSound(SHUFFLE_SOUND, 0.42);
-      setRevealPhase("ready");
-      setDealtCards(total);
-      setRevealedCards(new Set(opening.results.map((_, index) => index)));
-      setMobileAdvancedCards(new Set(opening.results.map((_, index) => index)));
-      setMobileSummaryVisible(true);
+    if (revealPlan.immediate) {
+      if (revealPlan.shuffle) playPackSound(SHUFFLE_SOUND, 0.42);
       return;
     }
 
-    setRevealPhase("holding");
-    setDealtCards(0);
-    setRevealedCards(new Set());
     let tearTimer: number | undefined;
     let readyTimer: number | undefined;
     const drawSoundTimers: number[] = [];
@@ -551,7 +552,7 @@ export default function CcgOpenPage() {
       if (readyTimer) window.clearTimeout(readyTimer);
       drawSoundTimers.forEach((timer) => window.clearTimeout(timer));
     };
-  }, [opening, openingPackCount]);
+  }, [opening, openingPackCount, revealPlan]);
 
   useEffect(() => {
     if (revealPhase !== "ready" || revealedCards.size > 0) return;
@@ -612,7 +613,8 @@ export default function CcgOpenPage() {
       return { result, packCount: openings.length };
     },
     onSuccess: ({ result, packCount }) => {
-      revealedRecoveryIdRef.current = null;
+      setRevealedRecoveryId(null);
+      setRechargeNow(Date.now());
       setIsPackCycling(false);
       setOpeningPackCount(packCount);
       setRevealPhase("holding");
@@ -663,7 +665,7 @@ export default function CcgOpenPage() {
   const bootstrapLoading = authLoading
     || sessionQuery.isPending
     || setsQuery.isPending
-    || !recoveryInitialized
+    || !hydrated
     || (Boolean(recoveryId) && recoveryQuery.isPending)
     || (Boolean(recoveryBatchId) && recoveryBatchQuery.isPending);
   const clearSavedOpening = () => {
@@ -694,21 +696,20 @@ export default function CcgOpenPage() {
     setViewerOriginBounds(null);
     setRecoveryId("");
     setRecoveryBatchId("");
-    revealedRecoveryIdRef.current = null;
+    setRevealedRecoveryId(null);
+    setRevealPlan(null);
   };
 
   const allRevealed = Boolean(opening) && revealedCards.size >= (opening?.results.length ?? 0);
   const packComplete = allRevealed && (!isMobileRevealViewport || mobileSummaryVisible);
 
+  const openingId = opening?.id;
   useEffect(() => {
-    if (!packComplete || !isDesktopRevealViewport) {
-      setIsDesktopOpenAnotherReady(false);
-      return;
-    }
-
-    const readyTimer = window.setTimeout(() => setIsDesktopOpenAnotherReady(true), DESKTOP_ACTION_READY_DELAY_MS);
+    if (!packComplete || !isDesktopRevealViewport || !openingId) return;
+    const readyTimer = window.setTimeout(() => setOpenAnotherReadyFor(openingId), DESKTOP_ACTION_READY_DELAY_MS);
     return () => window.clearTimeout(readyTimer);
-  }, [isDesktopRevealViewport, opening?.id, packComplete]);
+  }, [isDesktopRevealViewport, openingId, packComplete]);
+  const isDesktopOpenAnotherReady = packComplete && isDesktopRevealViewport && openAnotherReadyFor === openingId;
 
   const mobileActiveCardIndex = opening
     ? opening.results.findIndex((_, index) => !mobileAdvancedCards.has(index))
@@ -966,7 +967,7 @@ export default function CcgOpenPage() {
     }, 0);
   };
 
-  const canOpen = recoveryInitialized && !recoveryId && !recoveryBatchId && Boolean(session) && !queryFailed && selectedPackCardCount > 0 && !noPacks && !mutation.isPending && !customizeSetsOpen;
+  const canOpen = hydrated && !recoveryId && !recoveryBatchId && Boolean(session) && !queryFailed && selectedPackCardCount > 0 && !noPacks && !mutation.isPending && !customizeSetsOpen;
   const hasAnotherPack = Boolean(opening && session && session.packs.totalRemaining > 0);
   const pendingPackCount = isPackCycling && mutation.isPending ? mutation.variables.count : 0;
   const pendingBatch = pendingPackCount > 1;
@@ -1198,7 +1199,6 @@ export default function CcgOpenPage() {
 
   useEffect(() => {
     if (!opening || hasAnotherPack) return;
-    setRechargeNow(Date.now());
     const timer = window.setInterval(() => setRechargeNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, [opening, hasAnotherPack]);
@@ -1208,7 +1208,7 @@ export default function CcgOpenPage() {
       key={set.id}
       type="button"
       disabled={set.cardCount === 0}
-      aria-pressed={selectedSetId === set.id}
+      aria-pressed={selectedSet?.id === set.id}
       className={packStyles.modeChoice}
       onClick={() => {
         setSelectedSetId(set.id);
@@ -1264,7 +1264,11 @@ export default function CcgOpenPage() {
                       className={packStyles.mobilePackSelectorSummary}
                       aria-expanded={packSelectorOpen}
                       aria-controls="ccg-pack-selector-options"
-                      onClick={() => setPackSelectorOpen((open) => !open)}
+                      onClick={() => {
+                        // The selector only opens as a sheet on narrow screens.
+                        const narrow = window.matchMedia(PACK_SELECTOR_MOBILE_QUERY).matches;
+                        setPackSelectorOpen((open) => !open && narrow);
+                      }}
                     >
                       <span className={packStyles.modeChoiceIcon}>
                         <PackSetIcon set={selectedSet} />
@@ -1321,7 +1325,7 @@ export default function CcgOpenPage() {
                           </div>
                           <button
                             type="button"
-                            aria-pressed={selectedSetId === ALL_RAIDS}
+                            aria-pressed={allRaids}
                             onClick={() => {
                               setSelectedSetId(ALL_RAIDS);
                               closePackSelector();
@@ -1789,7 +1793,7 @@ export default function CcgOpenPage() {
                             runMobileRevealAll();
                           }
                         }}
-                        onClick={(event) => {
+                        onClick={() => {
                           if (isMobileRevealViewport) {
                             if (!mobileRevealAllPointerActiveRef.current) runMobileRevealAll();
                             return;

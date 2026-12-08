@@ -1,4 +1,5 @@
 import "server-only";
+/* eslint-disable @next/next/no-img-element -- ImageResponse draws this markup with Satori, which needs plain <img>; next/image cannot render here. */
 
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";

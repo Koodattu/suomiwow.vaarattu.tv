@@ -72,6 +72,22 @@ function toggleNumberValue(values: number[], value: number): number[] {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
+type StatusMessage = { type: "success" | "error"; text: string };
+
+function readCallbackMessage(params: URLSearchParams): StatusMessage | null {
+  const error = params.get("error");
+  if (params.get("installed")) {
+    return { type: "success", text: "Discord bot installed. Choose a channel and save event settings to start announcements." };
+  }
+  if (params.get("connected") === "guilds") {
+    return { type: "success", text: "Discord server access connected." };
+  }
+  if (error) {
+    return { type: "error", text: `Discord install failed: ${error.replaceAll("_", " ")}` };
+  }
+  return null;
+}
+
 export default function DiscordProfilePage() {
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
@@ -81,72 +97,55 @@ export default function DiscordProfilePage() {
   const [guilds, setGuilds] = useState<DiscordManageableGuild[]>([]);
   const [needsReconnect, setNeedsReconnect] = useState(false);
   const [integrations, setIntegrations] = useState<DiscordIntegration[]>([]);
+  const [requestedGuildId] = useState(() => searchParams.get("guildId"));
   const [selectedGuildId, setSelectedGuildId] = useState<string>("");
-  const [settings, setSettings] = useState<DiscordIntegrationSettings | null>(null);
+  const [loadedSettings, setLoadedSettings] = useState<{ guildId: string; data: DiscordIntegrationSettings } | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingSettings, setIsLoadingSettings] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [isReauthorizing, setIsReauthorizing] = useState(false);
   const [isUninstalling, setIsUninstalling] = useState(false);
   const [installingGuildId, setInstallingGuildId] = useState<string | null>(null);
   const [guildFilter, setGuildFilter] = useState("");
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState(() => readCallbackMessage(searchParams));
 
   const integrationByGuildId = useMemo(() => new Map(integrations.map((integration) => [integration.discordGuildId, integration])), [integrations]);
   const selectedGuild = guilds.find((guild) => guild.id === selectedGuildId);
-  const selectedIntegration = integrationByGuildId.get(selectedGuildId) ?? settings?.integration ?? null;
+  const selectedGuildSettings = loadedSettings?.guildId === selectedGuildId ? loadedSettings.data : null;
+  const selectedIntegration = integrationByGuildId.get(selectedGuildId) ?? selectedGuildSettings?.integration ?? null;
   const botInstalledForSelected = Boolean(selectedGuild?.botInstalled || selectedIntegration?.isInstalled);
+  const canLoadSettings = Boolean(selectedGuildId && status?.enabled && !needsReconnect && botInstalledForSelected);
+  const settings = canLoadSettings ? selectedGuildSettings : null;
 
-  const loadOverview = useCallback(async () => {
+  const fetchOverview = useCallback(
+    () =>
+      Promise.all([api.getDiscordBotStatus(), api.getDiscordManageableGuilds(), api.getDiscordIntegrations()])
+        .then(([statusData, guildData, integrationData]) => {
+          setStatus(statusData);
+          setGuilds(guildData.guilds);
+          setNeedsReconnect(guildData.needsReconnect || integrationData.needsReconnect);
+          setIntegrations(integrationData.integrations);
+
+          const firstInstalledIntegrationId = integrationData.integrations.find((integration) => integration.isInstalled)?.discordGuildId;
+          const preferredGuildId =
+            requestedGuildId && guildData.guilds.some((guild) => guild.id === requestedGuildId)
+              ? requestedGuildId
+              : firstInstalledIntegrationId || guildData.guilds[0]?.id || "";
+          setSelectedGuildId((current) => current || preferredGuildId);
+        })
+        .catch((error: unknown) => {
+          console.error("Failed to load Discord bot overview:", error);
+          setMessage({ type: "error", text: error instanceof Error ? error.message : "Failed to load Discord bot settings." });
+        })
+        .finally(() => setIsLoading(false)),
+    [requestedGuildId],
+  );
+
+  const loadOverview = () => {
     setIsLoading(true);
-    try {
-      const [statusData, guildData, integrationData] = await Promise.all([api.getDiscordBotStatus(), api.getDiscordManageableGuilds(), api.getDiscordIntegrations()]);
-      setStatus(statusData);
-      setGuilds(guildData.guilds);
-      setNeedsReconnect(guildData.needsReconnect || integrationData.needsReconnect);
-      setIntegrations(integrationData.integrations);
-
-      const requestedGuildId = searchParams.get("guildId");
-      const firstInstalledIntegrationId = integrationData.integrations.find((integration) => integration.isInstalled)?.discordGuildId;
-      const preferredGuildId =
-        requestedGuildId && guildData.guilds.some((guild) => guild.id === requestedGuildId)
-          ? requestedGuildId
-          : firstInstalledIntegrationId || guildData.guilds[0]?.id || "";
-      setSelectedGuildId((current) => current || preferredGuildId);
-    } catch (error) {
-      console.error("Failed to load Discord bot overview:", error);
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "Failed to load Discord bot settings." });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [searchParams]);
-
-  const loadSettings = useCallback(async (guildId: string) => {
-    setIsLoadingSettings(true);
-    try {
-      const data = await api.getDiscordIntegrationSettings(guildId);
-      setSettings(data);
-      setForm(integrationToForm(data.integration));
-      if (data.integration) {
-        setIntegrations((current) => {
-          const next = current.filter((integration) => integration.discordGuildId !== data.integration?.discordGuildId);
-          return [...next, data.integration!].sort((a, b) => a.discordGuildName.localeCompare(b.discordGuildName));
-        });
-        if (!data.integration.isInstalled) {
-          setGuilds((current) => current.map((guild) => (guild.id === data.integration?.discordGuildId ? { ...guild, botInstalled: false } : guild)));
-        }
-      }
-    } catch (error) {
-      console.error("Failed to load Discord integration settings:", error);
-      setSettings(null);
-      setForm(emptyForm);
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "Failed to load Discord server settings." });
-    } finally {
-      setIsLoadingSettings(false);
-    }
-  }, []);
+    void fetchOverview();
+  };
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -156,30 +155,44 @@ export default function DiscordProfilePage() {
 
   useEffect(() => {
     if (!authLoading && user) {
-      void loadOverview();
+      void fetchOverview();
     }
-  }, [authLoading, user, loadOverview]);
+  }, [authLoading, user, fetchOverview]);
 
   useEffect(() => {
-    if (selectedGuildId && status?.enabled && !needsReconnect && botInstalledForSelected) {
-      void loadSettings(selectedGuildId);
-    } else {
-      setSettings(null);
-      setForm(emptyForm);
-    }
-  }, [selectedGuildId, status?.enabled, needsReconnect, botInstalledForSelected, loadSettings]);
+    if (!canLoadSettings) return;
+
+    let ignore = false;
+    api
+      .getDiscordIntegrationSettings(selectedGuildId)
+      .then((data) => {
+        if (ignore) return;
+        setLoadedSettings({ guildId: selectedGuildId, data });
+        setForm(integrationToForm(data.integration));
+        const integration = data.integration;
+        if (integration) {
+          setIntegrations((current) => {
+            const next = current.filter((item) => item.discordGuildId !== integration.discordGuildId);
+            return [...next, integration].sort((a, b) => a.discordGuildName.localeCompare(b.discordGuildName));
+          });
+          if (!integration.isInstalled) {
+            setGuilds((current) => current.map((guild) => (guild.id === integration.discordGuildId ? { ...guild, botInstalled: false } : guild)));
+          }
+        }
+      })
+      .catch((error: unknown) => {
+        if (ignore) return;
+        console.error("Failed to load Discord integration settings:", error);
+        setLoadedSettings(null);
+        setMessage({ type: "error", text: error instanceof Error ? error.message : "Failed to load Discord server settings." });
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [selectedGuildId, canLoadSettings]);
 
   useEffect(() => {
-    const installed = searchParams.get("installed");
-    const error = searchParams.get("error");
-    if (installed) {
-      setMessage({ type: "success", text: "Discord bot installed. Choose a channel and save event settings to start announcements." });
-      router.replace("/profile/discord");
-    } else if (searchParams.get("connected") === "guilds") {
-      setMessage({ type: "success", text: "Discord server access connected." });
-      router.replace("/profile/discord");
-    } else if (error) {
-      setMessage({ type: "error", text: `Discord install failed: ${error.replaceAll("_", " ")}` });
+    if (readCallbackMessage(searchParams)) {
       router.replace("/profile/discord");
     }
   }, [searchParams, router]);
@@ -233,7 +246,7 @@ export default function DiscordProfilePage() {
         });
       }
       setGuilds((current) => current.map((guild) => (guild.id === selectedGuildId ? { ...guild, botInstalled: false } : guild)));
-      setSettings(null);
+      setLoadedSettings(null);
       setForm(emptyForm);
       setMessage({ type: "success", text: "Discord bot uninstalled from this server." });
     } catch (error) {
@@ -268,7 +281,7 @@ export default function DiscordProfilePage() {
           const next = current.filter((item) => item.discordGuildId !== integration.discordGuildId);
           return [...next, integration].sort((a, b) => a.discordGuildName.localeCompare(b.discordGuildName));
         });
-        setSettings((current) => (current ? { ...current, integration } : current));
+        setLoadedSettings((current) => (current?.guildId === selectedGuildId ? { ...current, data: { ...current.data, integration } } : current));
         setForm(integrationToForm(integration));
       }
       setMessage({ type: "success", text: "Discord bot settings saved." });
@@ -411,7 +424,7 @@ export default function DiscordProfilePage() {
                     {installingGuildId === selectedGuild.id ? "Opening Discord..." : "Install to server"}
                   </button>
                 </div>
-              ) : isLoadingSettings || !settings ? (
+              ) : !settings ? (
                 <div className="flex min-h-[420px] items-center justify-center text-gray-300">Loading server settings...</div>
               ) : (
                 <div className="space-y-6">

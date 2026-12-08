@@ -9,12 +9,19 @@ interface UseSingleRowOverflowOptions {
 }
 
 export function useSingleRowOverflow({ itemKeys, enabled = true, resetKey }: UseSingleRowOverflowOptions) {
-  const [visibleCount, setVisibleCount] = useState(itemKeys.length);
   const containerRef = useRef<HTMLDivElement>(null);
   const itemWidthsRef = useRef<Map<string, number>>(new Map());
   const overflowWidthsRef = useRef<Map<number, number>>(new Map());
   const frameRef = useRef<number | null>(null);
   const itemKeySignature = useMemo(() => itemKeys.join("|"), [itemKeys]);
+  // A measured count belongs to the list it was measured for; a new list shows every item until measured.
+  const listKey = `${resetKey ?? ""}#${itemKeySignature}`;
+  const [measured, setMeasured] = useState({ listKey, count: itemKeys.length });
+  const visibleCount = measured.listKey === listKey ? measured.count : itemKeys.length;
+  const setVisibleCount = useCallback(
+    (count: number) => setMeasured((current) => (current.listKey === listKey && current.count === count ? current : { listKey, count })),
+    [listKey],
+  );
 
   const calculateVisibleCount = useCallback(() => {
     if (!enabled || itemKeys.length === 0) return;
@@ -36,7 +43,7 @@ export function useSingleRowOverflow({ itemKeys, enabled = true, resetKey }: Use
 
     const totalItemsWidth = prefixWidths[itemWidths.length];
     if (totalItemsWidth <= containerWidth) {
-      setVisibleCount((current) => (current === itemKeys.length ? current : itemKeys.length));
+      setVisibleCount(itemKeys.length);
       return;
     }
 
@@ -53,8 +60,8 @@ export function useSingleRowOverflow({ itemKeys, enabled = true, resetKey }: Use
       }
     }
 
-    setVisibleCount((current) => (current === nextVisibleCount ? current : nextVisibleCount));
-  }, [enabled, itemKeys]);
+    setVisibleCount(nextVisibleCount);
+  }, [enabled, itemKeys, setVisibleCount]);
 
   const scheduleCalculation = useCallback(() => {
     if (frameRef.current !== null) {
@@ -86,10 +93,6 @@ export function useSingleRowOverflow({ itemKeys, enabled = true, resetKey }: Use
     },
     [scheduleCalculation],
   );
-
-  useEffect(() => {
-    setVisibleCount(itemKeys.length);
-  }, [itemKeySignature, itemKeys.length, resetKey]);
 
   useLayoutEffect(() => {
     calculateVisibleCount();

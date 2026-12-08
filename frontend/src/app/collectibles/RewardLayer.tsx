@@ -119,7 +119,8 @@ export default function RewardLayer({ collect, tapToCollect }: { collect: string
   const entries = useSyncExternalStore(subscribe, () => queue, () => EMPTY);
   const current = entries.find((entry) => entry.present) ?? null;
   const layer = useRef<HTMLDivElement>(null);
-  const [leaving, setLeaving] = useState(false);
+  // The presentation that is leaving; a new one arrives in place.
+  const [leavingId, setLeavingId] = useState<number | null>(null);
   const dismiss = useRef<() => void>(() => {});
   // Anything still unpaid when the world goes away is simply in the wallet.
   useEffect(() => () => { held = 0; queue = EMPTY; emit(); }, []);
@@ -155,7 +156,6 @@ export default function RewardLayer({ collect, tapToCollect }: { collect: string
   useEffect(() => {
     const payout = queue.find((entry) => entry.id === currentId);
     if (!payout) return;
-    setLeaving(false);
     const timers: number[] = [];
     let collecting = false;
     // A prize has its own fanfare; coins arrive to a jingle, a sparkle and their own ring.
@@ -173,7 +173,7 @@ export default function RewardLayer({ collect, tapToCollect }: { collect: string
     }
     dismiss.current = () => {
       if (collecting) return;
-      collecting = true; setLeaving(true);
+      collecting = true; setLeavingId(payout.id);
       unlockFigurineAudio(); playFigurineCue("swish", { intensity: payout.card ? 0.7 : 1 });
       if (payout.card || !payout.onCollect) { timers.push(window.setTimeout(() => settle(payout), 260)); return; }
       payout.onCollect();
@@ -194,7 +194,7 @@ export default function RewardLayer({ collect, tapToCollect }: { collect: string
   }, [currentId]);
 
   return <div className={styles.layer} ref={layer} data-active={!!current || undefined}>
-    {current && <button type="button" className={styles.backdrop} data-leaving={leaving || undefined} data-prize={current.card ? "true" : undefined} onClick={() => dismiss.current()} aria-label={collect} autoFocus>
+    {current && <button type="button" className={styles.backdrop} data-leaving={leavingId === current.id || undefined} data-prize={current.card ? "true" : undefined} onClick={() => dismiss.current()} aria-label={collect} autoFocus>
       <span className={styles.rays} aria-hidden="true" />
       <span className={styles.text} role="status">
         {current.title && <small>{current.title}</small>}

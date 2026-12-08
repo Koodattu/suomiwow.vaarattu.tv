@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -399,6 +399,12 @@ function StackedHeaderLabel({ label }: { label: string }) {
   );
 }
 
+// aria-sort belongs on the column header cell, not on the button inside it.
+function ariaSort(sort: SortState, sortKey: string) {
+  if (sort?.key !== sortKey) return "none";
+  return sort.direction === "asc" ? "ascending" : "descending";
+}
+
 function SortableHeader({
   sortKey,
   children,
@@ -419,7 +425,6 @@ function SortableHeader({
       type="button"
       onClick={() => onToggleSort(sortKey)}
       className={`inline-flex w-full cursor-pointer items-center gap-1 transition-colors hover:text-white ${className}`}
-      aria-sort={isActive ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
     >
       <span>{children}</span>
       {isActive && (
@@ -453,25 +458,25 @@ function CompareTable({ compare, t }: { compare: RaidCompare; t: ReturnType<type
       <table className="min-w-full border-collapse text-sm">
         <thead>
           <tr className="bg-gray-900 text-xs uppercase text-gray-400">
-            <th rowSpan={2} className="sticky left-0 z-20 bg-gray-900 px-3 pb-2 pt-3 text-left align-bottom font-semibold">
+            <th rowSpan={2} className="sticky left-0 z-20 bg-gray-900 px-3 pb-2 pt-3 text-left align-bottom font-semibold" aria-sort={ariaSort(sort, "guild")}>
               <SortableHeader {...sortableHeaderProps} sortKey="guild">{t("guild")}</SortableHeader>
             </th>
-            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold">
+            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold" aria-sort={ariaSort(sort, "rank")}>
               <SortableHeader {...sortableHeaderProps} sortKey="rank" className="justify-end"><StackedHeaderLabel label={t("rank")} /></SortableHeader>
             </th>
-            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold">
+            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold" aria-sort={ariaSort(sort, "worldRank")}>
               <SortableHeader {...sortableHeaderProps} sortKey="worldRank" className="justify-end"><StackedHeaderLabel label={t("worldRank")} /></SortableHeader>
             </th>
-            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold">
+            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold" aria-sort={ariaSort(sort, "progress")}>
               <SortableHeader {...sortableHeaderProps} sortKey="progress" className="justify-end"><StackedHeaderLabel label={t("progress")} /></SortableHeader>
             </th>
-            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold">
+            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold" aria-sort={ariaSort(sort, "totalPulls")}>
               <SortableHeader {...sortableHeaderProps} sortKey="totalPulls" className="justify-end"><StackedHeaderLabel label={t("totalPulls")} /></SortableHeader>
             </th>
-            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold">
+            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold" aria-sort={ariaSort(sort, "progressTime")}>
               <SortableHeader {...sortableHeaderProps} sortKey="progressTime" className="justify-end"><StackedHeaderLabel label={t("progressTime")} /></SortableHeader>
             </th>
-            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold">
+            <th rowSpan={2} className="px-3 pb-2 pt-3 text-right align-bottom font-semibold" aria-sort={ariaSort(sort, "progressRaidTime")}>
               <SortableHeader {...sortableHeaderProps} sortKey="progressRaidTime" className="justify-end"><StackedHeaderLabel label={t("progressTimeWithBreaks")} /></SortableHeader>
             </th>
             {compare.raid.bosses.map((boss) => (
@@ -490,10 +495,10 @@ function CompareTable({ compare, t }: { compare: RaidCompare; t: ReturnType<type
           <tr className="bg-gray-900/80 text-[11px] uppercase text-gray-500">
             {compare.raid.bosses.map((boss) => (
               <Fragment key={boss.id}>
-                <th key={`${boss.id}-pulls`} className="border-l border-gray-800 px-3 py-2 text-right font-medium">
+                <th key={`${boss.id}-pulls`} className="border-l border-gray-800 px-3 py-2 text-right font-medium" aria-sort={ariaSort(sort, `boss:${boss.id}:pulls`)}>
                   <SortableHeader {...sortableHeaderProps} sortKey={`boss:${boss.id}:pulls`} className="justify-end">{t("pulls")}</SortableHeader>
                 </th>
-                <th key={`${boss.id}-time`} className="px-3 py-2 text-right font-medium">
+                <th key={`${boss.id}-time`} className="px-3 py-2 text-right font-medium" aria-sort={ariaSort(sort, `boss:${boss.id}:time`)}>
                   <SortableHeader {...sortableHeaderProps} sortKey={`boss:${boss.id}:time`} className="justify-end">{t("time")}</SortableHeader>
                 </th>
               </Fragment>
@@ -568,19 +573,15 @@ function CompareTable({ compare, t }: { compare: RaidCompare; t: ReturnType<type
 
 export default function ComparePage() {
   const t = useTranslations("comparePage");
-  const [selectedRaidId, setSelectedRaidId] = useState<number | null>(null);
+  const [chosenRaidId, setSelectedRaidId] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [difficulty, setDifficulty] = useState<CompareDifficulty>("mythic");
   const [showAllTotalEffort, setShowAllTotalEffort] = useState(false);
   const [showAllWorldRanks, setShowAllWorldRanks] = useState(false);
   const { data: raids = [], isLoading: raidsLoading } = useRaids();
+  // Until a raid is chosen, show the primary raid (or the first one).
+  const selectedRaidId = chosenRaidId ?? raids.find((raid) => raid.isPrimary)?.id ?? raids[0]?.id ?? null;
   const { data: compare, isLoading: compareLoading, error } = useRaidCompare(selectedRaidId, difficulty);
-
-  useEffect(() => {
-    if (selectedRaidId === null && raids.length > 0) {
-      setSelectedRaidId(raids.find((raid) => raid.isPrimary)?.id ?? raids[0].id);
-    }
-  }, [raids, selectedRaidId]);
 
   const sortedGuilds = useMemo(() => {
     return [...(compare?.guilds ?? [])].sort((a, b) => (a.guildRank ?? 99999) - (b.guildRank ?? 99999));

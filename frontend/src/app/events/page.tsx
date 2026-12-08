@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import EventCard from "@/components/EventCard";
 import { useTranslations } from "next-intl";
 import { useEventsPaginated, useGuildList } from "@/lib/queries";
@@ -8,7 +8,6 @@ import { DIFFICULTIES, EVENT_TYPES, useEventFilterPreferences } from "@/lib/useE
 
 export default function EventsPage() {
   const t = useTranslations("eventsPage");
-  const [currentPage, setCurrentPage] = useState(1);
   const eventsPerPage = 50;
   const {
     selectedEventTypes,
@@ -21,18 +20,17 @@ export default function EventsPage() {
   } = useEventFilterPreferences();
   const selectedEventTypeSet = useMemo(() => new Set(selectedEventTypes), [selectedEventTypes]);
   const selectedDifficultySet = useMemo(() => new Set(selectedDifficulties), [selectedDifficulties]);
+  // The page belongs to the filters it was chosen under, so changing filters starts from page 1.
+  const filterKey = JSON.stringify([selectedEventTypes, selectedDifficulties, selectedGuild]);
+  const [pageState, setPageState] = useState({ filterKey, page: 1 });
+  const currentPage = pageState.filterKey === filterKey ? pageState.page : 1;
 
   const { data: eventsData, isLoading, error } = useEventsPaginated(currentPage, eventsPerPage, filters);
   const { data: guildList } = useGuildList();
 
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedEventTypes, selectedDifficulties, selectedGuild]);
-
   const handlePageChange = (newPage: number) => {
     if (eventsData && newPage >= 1 && newPage <= eventsData.pagination.totalPages) {
-      setCurrentPage(newPage);
+      setPageState({ filterKey, page: newPage });
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };

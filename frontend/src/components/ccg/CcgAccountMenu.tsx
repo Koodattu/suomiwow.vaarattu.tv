@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -13,21 +14,20 @@ export default function CcgAccountMenu() {
   const t = useTranslations("ccg");
   const tNavigation = useTranslations("navigation");
   const { user, isLoading, login, logout } = useAuth();
-  const [isOpen, setIsOpen] = useState(false);
+  // The menu stays open only on the page where it was opened.
+  const [openOnPath, setOpenOnPath] = useState<string | null>(null);
+  const isOpen = openOnPath === pathname;
+  const setIsOpen = (open: boolean) => setOpenOnPath(open ? pathname : null);
   const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setIsOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!isOpen) return;
 
     const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setIsOpen(false);
+      if (!menuRef.current?.contains(event.target as Node)) setOpenOnPath(null);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape") setOpenOnPath(null);
     };
 
     document.addEventListener("mousedown", closeOnOutsideClick);
@@ -55,12 +55,12 @@ export default function CcgAccountMenu() {
       <button
         type="button"
         className={styles.accountTrigger}
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
         aria-haspopup="menu"
         aria-label={tNavigation("profile")}
       >
-        <img src={user.discord.avatarUrl} alt="" />
+        <Image src={user.discord.avatarUrl} alt="" width={30} height={30} unoptimized />
         <span className={styles.accountName}>{user.discord.username}</span>
         <FaChevronDown className={isOpen ? styles.accountChevronOpen : ""} aria-hidden="true" />
       </button>

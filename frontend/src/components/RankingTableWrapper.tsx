@@ -335,8 +335,6 @@ type BuildRankingColumnsOptions = {
   selectedBoss: Boss | null;
   bosses: Boss[];
   variant: RankingTableVariant;
-  currentPage: number;
-  pageSize: number;
   selectedSpec: string | null;
   selectedMetric: "dps" | "hps";
   t: (key: string) => string;
@@ -367,7 +365,7 @@ function getMechanicsBossScoreValue(bossScore: NonNullable<CharacterRankingRow["
   return bossScore?.score;
 }
 
-function buildRankingColumns({ selectedBoss, bosses, variant, currentPage, pageSize, selectedSpec, selectedMetric, t }: BuildRankingColumnsOptions): ColumnDef<CharacterRankingRow>[] {
+function buildRankingColumns({ selectedBoss, bosses, variant, selectedSpec, selectedMetric, t }: BuildRankingColumnsOptions): ColumnDef<CharacterRankingRow>[] {
   const isMechanics = isMechanicsVariant(variant);
   const isSurvival = variant === "mechanics";
   const isShowingDamage = selectedBoss !== null;
@@ -760,20 +758,14 @@ export function RankingTableWrapper({
     applyFilters({ page });
   };
 
-  const columns = useMemo(() => {
-    const currentPage = pagination?.currentPage ?? 1;
-    const pageSize = pagination?.pageSize ?? 50;
-    return buildRankingColumns({
-      selectedBoss,
-      bosses,
-      variant,
-      currentPage,
-      pageSize,
-      selectedSpec,
-      selectedMetric,
-      t,
-    });
-  }, [pagination?.currentPage, pagination?.pageSize, selectedBoss, bosses, variant, selectedSpec, selectedMetric, t]);
+  const columns = useMemo(() => buildRankingColumns({
+    selectedBoss,
+    bosses,
+    variant,
+    selectedSpec,
+    selectedMetric,
+    t,
+  }), [selectedBoss, bosses, variant, selectedSpec, selectedMetric, t]);
 
   const title =
     variant === "mechanics"

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -239,7 +240,7 @@ function CollectorShowcaseDialog({
         tabIndex={-1}
       >
         <div className={styles.leaderboardCollectorHeading}>
-          <img src={entry.avatarUrl} alt="" className={styles.leaderboardCollectorAvatar} />
+          <Image src={entry.avatarUrl} alt="" width={72} height={72} unoptimized className={styles.leaderboardCollectorAvatar} />
           <h2 id="ccg-collector-showcase-title">{t("showcase.collectorTitle", { name: entry.username })}</h2>
         </div>
         {isLoading ? (
@@ -319,7 +320,7 @@ export default function CcgLeaderboardPage() {
           {entry.rank === 1 ? <FaCrown aria-hidden="true" /> : null}
           #{entry.rank}
         </span>
-        <img src={entry.avatarUrl} alt="" className={styles.leaderboardAvatar} />
+        <Image src={entry.avatarUrl} alt="" width={42} height={42} unoptimized className={styles.leaderboardAvatar} />
         <div>
           <h3>{entry.username}</h3>
           <strong>{t("points", { score: numberFormatter.format(entry.score) })}</strong>
@@ -447,7 +448,7 @@ export default function CcgLeaderboardPage() {
                       }}
                     >
                       <span className={styles.leaderboardRowRank}>#{entry.rank}</span>
-                      <img src={entry.avatarUrl} alt="" className={styles.leaderboardAvatar} />
+                      <Image src={entry.avatarUrl} alt="" width={42} height={42} unoptimized className={styles.leaderboardAvatar} />
                       <div className={styles.leaderboardRowIdentity}>
                         <strong>{entry.username}</strong>
                         <ShowcaseSummary cards={entry.showcase} />

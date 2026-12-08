@@ -12,7 +12,7 @@ export default function GuildsPage() {
   const t = useTranslations("guildsPage");
   const tTable = useTranslations("guildTable");
   const { data, isLoading, error } = useGuildList();
-  const guilds = data ?? [];
+  const guilds = useMemo(() => data ?? [], [data]);
   const [searchQuery, setSearchQuery] = useState("");
 
   // Filter and group guilds by first letter

@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -17,41 +18,18 @@ function SearchResultsContent() {
   const t = useTranslations("searchPage");
   const tNavigation = useTranslations("navigation");
   const query = (searchParams.get("q") ?? "").trim().slice(0, 60);
-  const [draftQuery, setDraftQuery] = useState(query);
-  const [results, setResults] = useState<GlobalSearchResult[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
-
-  useEffect(() => {
-    setDraftQuery(query);
-  }, [query]);
-
-  useEffect(() => {
-    if (query.length < 2) {
-      setResults([]);
-      setIsLoading(false);
-      setHasError(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setIsLoading(true);
-    setHasError(false);
-
-    api
-      .searchSite(query, 20, controller.signal, true)
-      .then((data) => setResults(data.results))
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setResults([]);
-        setHasError(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [query]);
+  // The typed text belongs to the URL query it started from; a new URL query replaces it.
+  const [draft, setDraft] = useState({ query, text: query });
+  const draftQuery = draft.query === query ? draft.text : query;
+  const setDraftQuery = (text: string) => setDraft({ query, text });
+  const search = useQuery({
+    queryKey: ["site-search", query],
+    queryFn: ({ signal }) => api.searchSite(query, 20, signal, true),
+    enabled: query.length >= 2,
+  });
+  const results: GlobalSearchResult[] = search.data?.results ?? [];
+  const isLoading = search.isLoading;
+  const hasError = search.isError;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

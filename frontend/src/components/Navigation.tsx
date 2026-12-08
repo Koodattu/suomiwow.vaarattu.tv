@@ -4,16 +4,18 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect, useRef, type KeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { FaGlobe, FaMagnifyingGlass } from "react-icons/fa6";
 import { api } from "@/lib/api";
-import { setLocale, getLocale, LOCALE_CHANGE_EVENT, type Locale } from "@/lib/locale";
+import { setLocale, useSavedLocale, type Locale } from "@/lib/locale";
 import { formatRealmName, getClassInfoById } from "@/lib/utils";
 import IconImage from "@/components/IconImage";
 import { useAuth } from "@/context/AuthContext";
 import { HorseRaceMode, HorseRaceVisibility, useHorseRaceMode } from "@/lib/horse-race-preferences";
 import { useHomePagePreferences } from "@/lib/homepage-preferences";
 import { DIFFICULTIES, EVENT_TYPES, useEventFilterPreferences } from "@/lib/useEventFilters";
+import { useDebouncedSearchQuery } from "@/features/fun/useFunGameSearch";
 import type { GlobalSearchResult } from "@/types";
 
 const HORSE_RACE_VISIBILITY_OPTIONS: Array<{ visibility: HorseRaceVisibility; labelKey: "horseRaceAuto" | "horseRaceShow" | "horseRaceHide" }> = [
@@ -146,12 +148,9 @@ export default function Navigation() {
   const [isLanguageDropdownOpen, setIsLanguageDropdownOpen] = useState(false);
   const [isNavOverflowOpen, setIsNavOverflowOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [currentLocale, setCurrentLocale] = useState<Locale>("en");
+  const currentLocale = useSavedLocale();
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<GlobalSearchResult[]>([]);
   const [activeSearchResultIndex, setActiveSearchResultIndex] = useState(-1);
-  const [isSearchLoading, setIsSearchLoading] = useState(false);
-  const [searchError, setSearchError] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const userDropdownRef = useRef<HTMLDivElement>(null);
   const searchDropdownRef = useRef<HTMLDivElement>(null);
@@ -163,80 +162,41 @@ export default function Navigation() {
   const selectedEventTypeSet = new Set(selectedEventTypes);
   const selectedDifficultySet = new Set(selectedDifficulties);
   const trimmedSearchQuery = searchQuery.trim();
+  const searchActive = isSearchDropdownOpen && trimmedSearchQuery.length >= 2;
+  const { debouncedQuery: debouncedSearchQuery, isCurrent: searchIsCurrent } = useDebouncedSearchQuery(isSearchDropdownOpen ? searchQuery : "");
+  const siteSearch = useQuery({
+    queryKey: ["site-search", "navigation", debouncedSearchQuery],
+    queryFn: ({ signal }) => api.searchSite(debouncedSearchQuery, 5, signal),
+    enabled: debouncedSearchQuery.length >= 2,
+  });
+  const searchResults: GlobalSearchResult[] = searchActive && searchIsCurrent ? siteSearch.data?.results ?? [] : [];
+  const isSearchLoading = searchActive && (!searchIsCurrent || siteSearch.isFetching);
+  const searchError = searchActive && searchIsCurrent && siteSearch.isError;
 
-  useEffect(() => {
-    setCurrentLocale(getLocale());
-
-    const handleLocaleChange = (event: Event) => {
-      setCurrentLocale((event as CustomEvent<Locale>).detail);
-    };
-
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleChange);
-    return () => {
-      window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleChange);
-    };
-  }, []);
-
-  // Close mobile menu on route change
-  useEffect(() => {
+  // Menus close when the page changes.
+  const [menuPathname, setMenuPathname] = useState(pathname);
+  if (menuPathname !== pathname) {
+    setMenuPathname(pathname);
     setIsMobileMenuOpen(false);
     setIsSearchDropdownOpen(false);
     setIsSettingsDropdownOpen(false);
     setIsLanguageDropdownOpen(false);
     setIsNavOverflowOpen(false);
-  }, [pathname]);
+  }
+
+  // Closing the search starts the next one empty.
+  const [searchWasOpen, setSearchWasOpen] = useState(isSearchDropdownOpen);
+  if (searchWasOpen !== isSearchDropdownOpen) {
+    setSearchWasOpen(isSearchDropdownOpen);
+    if (!isSearchDropdownOpen) {
+      setSearchQuery("");
+      setActiveSearchResultIndex(-1);
+    }
+  }
 
   useEffect(() => {
-    if (isSearchDropdownOpen) {
-      searchInputRef.current?.focus();
-      return;
-    }
-
-    setSearchQuery("");
-    setSearchResults([]);
-    setActiveSearchResultIndex(-1);
-    setIsSearchLoading(false);
-    setSearchError(false);
+    if (isSearchDropdownOpen) searchInputRef.current?.focus();
   }, [isSearchDropdownOpen]);
-
-  useEffect(() => {
-    if (!isSearchDropdownOpen || trimmedSearchQuery.length < 2) {
-      setSearchResults([]);
-      setIsSearchLoading(false);
-      setSearchError(false);
-      return;
-    }
-
-    let isActiveRequest = true;
-    const controller = new AbortController();
-    setIsSearchLoading(true);
-    setSearchError(false);
-
-    const timeoutId = window.setTimeout(() => {
-      api
-        .searchSite(trimmedSearchQuery, 5, controller.signal)
-        .then((data) => {
-          if (!isActiveRequest) return;
-          setSearchResults(data.results);
-          setActiveSearchResultIndex(-1);
-        })
-        .catch(() => {
-          if (!isActiveRequest) return;
-          setSearchResults([]);
-          setSearchError(true);
-        })
-        .finally(() => {
-          if (!isActiveRequest) return;
-          setIsSearchLoading(false);
-        });
-    }, 180);
-
-    return () => {
-      isActiveRequest = false;
-      controller.abort();
-      window.clearTimeout(timeoutId);
-    };
-  }, [isSearchDropdownOpen, trimmedSearchQuery]);
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
@@ -803,7 +763,7 @@ export default function Navigation() {
                       className="hidden h-9 cursor-pointer items-center gap-2 rounded-md border border-gray-700 bg-gray-800 px-2 text-sm shadow-sm shadow-black/30 transition-[background-color,border-color,transform] hover:border-indigo-500/60 hover:bg-gray-700 active:scale-[0.96] md:flex"
                       aria-label="User menu"
                     >
-                      <img src={user.discord.avatarUrl} alt={user.discord.username} className="h-7 w-7 rounded-full ring-1 ring-indigo-500/70" />
+                      <Image src={user.discord.avatarUrl} alt={user.discord.username} width={28} height={28} unoptimized className="h-7 w-7 rounded-full ring-1 ring-indigo-500/70" />
                       <span className="text-sm text-white font-medium pr-1">{user.discord.username}</span>
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -1002,7 +962,7 @@ export default function Navigation() {
               ) : user ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-3 rounded-md border border-white/10 bg-white/[0.04] px-3 py-2">
-                    <img src={user.discord.avatarUrl} alt={user.discord.username} className="w-10 h-10 rounded-full" />
+                    <Image src={user.discord.avatarUrl} alt={user.discord.username} width={40} height={40} unoptimized className="w-10 h-10 rounded-full" />
                     <span className="text-white font-medium">{user.discord.username}</span>
                   </div>
                   <Link

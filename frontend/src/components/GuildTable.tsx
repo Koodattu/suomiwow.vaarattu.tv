@@ -354,7 +354,6 @@ const GuildTableRow = memo(
   ({
     guild,
     index,
-    selectedRaidId,
     onGuildClick,
     onRaidProgressClick,
     getLatestProgress,
@@ -362,7 +361,6 @@ const GuildTableRow = memo(
   }: {
     guild: GuildListItem;
     index: number;
-    selectedRaidId: number | null;
     onGuildClick: (guild: GuildListItem) => void;
     onRaidProgressClick: (guild: GuildListItem) => void;
     getLatestProgress: (guild: GuildListItem, difficulty: "mythic" | "heroic") => RaidProgressSummary | null;
@@ -606,7 +604,6 @@ export default function GuildTable({ guilds, onGuildClick, onRaidProgressClick, 
                 key={guild._id}
                 guild={guild}
                 index={index}
-                selectedRaidId={selectedRaidId}
                 onGuildClick={onGuildClick}
                 onRaidProgressClick={onRaidProgressClick}
                 getLatestProgress={getLatestProgress}

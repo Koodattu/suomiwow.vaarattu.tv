@@ -56,20 +56,6 @@ function getColor(index: number, total: number): string {
   return `hsl(${hue}, 70%, 50%)`;
 }
 
-// Compact inline stat - single line with label, average (large), min (small green), max (small amber)
-function CompactStat({ label, average, min, max, formatValue }: { label: string; average: number; min: number; max: number; formatValue: (val: number) => string }) {
-  return (
-    <div className="flex items-baseline gap-2 text-sm">
-      <span className="text-gray-500 min-w-[100px]">{label}</span>
-      <span className="text-2xl font-bold text-white">{formatValue(average)}</span>
-      <span className="text-xs text-gray-600">•</span>
-      <span className="text-sm text-green-400">{formatValue(min)}</span>
-      <span className="text-xs text-gray-600">to</span>
-      <span className="text-sm text-amber-400">{formatValue(max)}</span>
-    </div>
-  );
-}
-
 // Distribution chart - bar chart showing guild count in pre-calculated buckets
 function DistributionChart({
   buckets,
@@ -259,10 +245,6 @@ export default function RaidAnalyticsPage() {
   const getRaidIconUrl = (raidId: number): string | undefined => {
     const raid = raids.find((r) => r.id === raidId);
     return raid?.iconUrl;
-  };
-
-  const getRaidInfo = (raidId: number) => {
-    return raids.find((r) => r.id === raidId);
   };
 
   if (loading) {

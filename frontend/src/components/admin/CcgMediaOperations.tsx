@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 import type { CcgAdminMediaStatus } from "@/types";
@@ -21,9 +22,16 @@ type Props = {
 export default function CcgMediaOperations({ initialStatus, onError, onNotice }: Props) {
   const t = useTranslations("admin.ccg.mediaOperations");
   const locale = useLocale();
-  const [status, setStatus] = useState(initialStatus);
+  const statusQuery = useQuery({
+    queryKey: ["admin", "ccg", "media-status"],
+    queryFn: () => api.getAdminCcgMediaStatus(),
+    placeholderData: initialStatus,
+    refetchOnMount: "always",
+    refetchInterval: 10_000,
+  });
+  const status = statusQuery.data ?? initialStatus;
+  const loadError = statusQuery.isError;
   const [activeAction, setActiveAction] = useState<MediaAction | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Helsinki" }),
@@ -31,22 +39,10 @@ export default function CcgMediaOperations({ initialStatus, onError, onNotice }:
   );
   const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
-  const loadStatus = useCallback(async (reportError = false) => {
-    try {
-      setStatus(await api.getAdminCcgMediaStatus());
-      setLoadError(null);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t("statusLoadError");
-      setLoadError(message);
-      if (reportError) onError(message);
-    }
-  }, [onError, t]);
-
-  useEffect(() => {
-    void loadStatus();
-    const interval = window.setInterval(() => void loadStatus(), 10_000);
-    return () => window.clearInterval(interval);
-  }, [loadStatus]);
+  const refreshStatus = async () => {
+    const { error } = await statusQuery.refetch();
+    if (error) onError(error instanceof Error ? error.message : t("statusLoadError"));
+  };
 
   const runAction = async (action: MediaAction) => {
     if (action === "retry" && !window.confirm(t("retryConfirm"))) return;
@@ -69,7 +65,7 @@ export default function CcgMediaOperations({ initialStatus, onError, onNotice }:
         const result = await api.retryAdminCcgMedia();
         onNotice(t("retrySuccess", result));
       }
-      await loadStatus(true);
+      await refreshStatus();
     } catch (error) {
       onError(error instanceof Error ? error.message : t("actionError"));
     } finally {
@@ -146,7 +142,7 @@ export default function CcgMediaOperations({ initialStatus, onError, onNotice }:
         <div className="rounded-xl bg-gray-800/65 p-5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]">
           <div className="flex items-center justify-between gap-3">
             <h4 className="font-bold text-white text-balance">{t("queueTitle")}</h4>
-            <button type="button" className={secondaryButton} onClick={() => void loadStatus(true)} disabled={anyActionBusy}>{t("refreshStatus")}</button>
+            <button type="button" className={secondaryButton} onClick={() => void refreshStatus()} disabled={anyActionBusy}>{t("refreshStatus")}</button>
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {queueStates.map((state) => (

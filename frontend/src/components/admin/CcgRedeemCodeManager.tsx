@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { FaGift, FaIdCard, FaTicket } from "react-icons/fa6";
 import { api } from "@/lib/api";
 import { CCG_BASE_FINISH_ORDER, getCcgRedeemFinishOrder, hasAlternativeArtwork } from "@/lib/ccg";
 import { formatRealmName } from "@/lib/utils";
+import { useAdminCcgCardSearch } from "@/components/admin/useAdminCcgCardSearch";
 import type { CcgAdminRedeemCode, CcgArtVariant, CcgCard, CcgFinish } from "@/types";
 
 type Props = {
@@ -44,16 +45,12 @@ export default function CcgRedeemCodeManager({ onError, onNotice }: Props) {
   const [codes, setCodes] = useState<CcgAdminRedeemCode[]>([]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [cards, setCards] = useState<CcgCard[]>([]);
   const [selectedCard, setSelectedCard] = useState<CcgCard | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState("");
   const [loadingCodes, setLoadingCodes] = useState(true);
-  const [loadingCards, setLoadingCards] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const activeSearchRef = useRef("");
+  const { cards, loading: loadingCards, error: searchError } = useAdminCcgCardSearch(search, 12, draft.rewardType === "card");
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
     [locale],
@@ -70,10 +67,11 @@ export default function CcgRedeemCodeManager({ onError, onNotice }: Props) {
     [selectedVariant],
   );
   const customArtAvailable = hasAlternativeArtwork(selectedVariant);
+  const selectedArtVariant = customArtAvailable ? draft.artVariant : "standard";
+  const selectedFinish = finishes.includes(draft.finish) ? draft.finish : "standard";
 
   useEffect(() => {
     let cancelled = false;
-    setLoadingCodes(true);
     void api.getAdminCcgRedeemCodes()
       .then((response) => {
         if (!cancelled) setCodes(response.codes);
@@ -87,50 +85,6 @@ export default function CcgRedeemCodeManager({ onError, onNotice }: Props) {
     return () => { cancelled = true; };
   }, [onError, t]);
 
-  useEffect(() => {
-    if (draft.rewardType !== "card") return;
-    const trimmedSearch = search.trim();
-    activeSearchRef.current = trimmedSearch;
-    if (trimmedSearch.length < 2) {
-      setDebouncedSearch("");
-      setCards([]);
-      setLoadingCards(false);
-      setSearchError(null);
-      return;
-    }
-    setLoadingCards(true);
-    const timer = window.setTimeout(() => setDebouncedSearch(trimmedSearch), 180);
-    return () => window.clearTimeout(timer);
-  }, [draft.rewardType, search]);
-
-  useEffect(() => {
-    if (draft.rewardType !== "card" || debouncedSearch.length < 2) return;
-    let cancelled = false;
-    setLoadingCards(true);
-    setSearchError(null);
-    void api.searchAdminCcgCards(debouncedSearch, 12)
-      .then((result) => {
-        if (!cancelled && result.search === activeSearchRef.current) setCards(result.cards);
-      })
-      .catch((error) => {
-        if (!cancelled) setSearchError(error instanceof Error ? error.message : t("cardSearchError"));
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCards(false);
-      });
-    return () => { cancelled = true; };
-  }, [debouncedSearch, draft.rewardType, t]);
-
-  useEffect(() => {
-    if (draft.artVariant === "alternative" && !customArtAvailable) {
-      setDraft((current) => ({ ...current, artVariant: "standard" }));
-    }
-  }, [customArtAvailable, draft.artVariant]);
-
-  useEffect(() => {
-    if (finishes.includes(draft.finish)) return;
-    setDraft((current) => ({ ...current, finish: "standard" }));
-  }, [draft.finish, finishes]);
 
   const normalizedCode = draft.code.trim().toUpperCase();
   const validCode = normalizedCode.length >= 3 && normalizedCode.length <= 64 && codePattern.test(normalizedCode);
@@ -150,14 +104,13 @@ export default function CcgRedeemCodeManager({ onError, onNotice }: Props) {
         rewardType: draft.rewardType,
         packs: draft.rewardType === "packs" ? draft.packs : 0,
         cardId: draft.rewardType === "card" ? selectedVariant?.id ?? null : null,
-        finish: draft.rewardType === "card" ? draft.finish : null,
-        artVariant: draft.rewardType === "card" ? draft.artVariant : null,
+        finish: draft.rewardType === "card" ? selectedFinish : null,
+        artVariant: draft.rewardType === "card" ? selectedArtVariant : null,
       });
       setCodes((current) => [result.code, ...current]);
       void queryClient.invalidateQueries({ queryKey: ["ccg", "rewards"] });
       setDraft(emptyDraft);
       setSearch("");
-      setCards([]);
       setSelectedCard(null);
       setSelectedVariantId("");
       onNotice(t("created", { code: result.code.code }));
@@ -269,7 +222,7 @@ export default function CcgRedeemCodeManager({ onError, onNotice }: Props) {
               </label>
               {search.trim().length >= 2 ? (
                 <div id="ccg-redeem-card-results" className="max-h-52 overflow-y-auto rounded-lg bg-gray-950/55 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,.06)]" aria-live="polite">
-                  {loadingCards ? <p className="p-3 text-sm text-gray-400">{t("searching")}</p> : searchError ? <p className="p-3 text-sm text-red-300" role="alert">{searchError}</p> : cards.length === 0 ? <p className="p-3 text-sm text-gray-500">{t("noCards")}</p> : (
+                  {loadingCards ? <p className="p-3 text-sm text-gray-400">{t("searching")}</p> : searchError ? <p className="p-3 text-sm text-red-300" role="alert">{searchError instanceof Error ? searchError.message : t("cardSearchError")}</p> : cards.length === 0 ? <p className="p-3 text-sm text-gray-500">{t("noCards")}</p> : (
                     <ul role="listbox" className="divide-y divide-white/5">
                       {cards.map((card) => (
                         <li key={card.id}>
@@ -309,7 +262,7 @@ export default function CcgRedeemCodeManager({ onError, onNotice }: Props) {
                   ) : null}
                   <label className="grid gap-1.5 text-xs font-semibold text-gray-400">
                     {t("quality")}
-                    <select value={draft.finish} onChange={(event) => setDraft((current) => ({ ...current, finish: event.target.value as CcgFinish }))} className={fieldClass}>
+                    <select value={selectedFinish} onChange={(event) => setDraft((current) => ({ ...current, finish: event.target.value as CcgFinish }))} className={fieldClass}>
                       {finishes.map((finish) => <option key={finish} value={finish}>{ccg(`finish.${finish}`)}</option>)}
                     </select>
                   </label>
@@ -325,8 +278,8 @@ export default function CcgRedeemCodeManager({ onError, onNotice }: Props) {
                           type="button"
                           disabled={artVariant === "alternative" && !customArtAvailable}
                           onClick={() => setDraft((current) => ({ ...current, artVariant }))}
-                          className={`min-h-10 rounded-md px-2 text-xs font-semibold transition-[background-color,color,scale] duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 ${draft.artVariant === artVariant ? "bg-cyan-950/80 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(103,232,249,.28)]" : "bg-gray-800/70 text-gray-400 hover:bg-gray-800 hover:text-white"}`}
-                          aria-pressed={draft.artVariant === artVariant}
+                          className={`min-h-10 rounded-md px-2 text-xs font-semibold transition-[background-color,color,scale] duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 ${selectedArtVariant === artVariant ? "bg-cyan-950/80 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(103,232,249,.28)]" : "bg-gray-800/70 text-gray-400 hover:bg-gray-800 hover:text-white"}`}
+                          aria-pressed={selectedArtVariant === artVariant}
                         >
                           {t(artVariant === "alternative" ? "customArt" : "regularArt")}
                         </button>

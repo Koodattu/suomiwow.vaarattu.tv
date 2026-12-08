@@ -215,11 +215,15 @@ export default function GuildProfilePage({ params }: PageProps) {
 
   // Modal-related state (kept as local state - imperative on-demand fetching)
   const [selectedGuildDetail, setSelectedGuildDetail] = useState<Guild | null>(null);
-  const [selectedRaidId, setSelectedRaidId] = useState<number | null>(null);
+  // A raid in the address opens its details once the guild has loaded.
+  const [selectedRaidId, setSelectedRaidId] = useState<number | null>(() => {
+    const raidId = parseInt(searchParams.get("raidid") ?? "", 10);
+    return isNaN(raidId) ? null : raidId;
+  });
   const [bossesForSelectedRaid, setBossesForSelectedRaid] = useState<Boss[]>([]);
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
-  const [initialLoadComplete, setInitialLoadComplete] = useState(false);
+  const initialLoadComplete = !loading && Boolean(guildSummary);
   const [showAllRaids, setShowAllRaids] = useState(false);
   const [combineHeroicMythicTimes, setCombineHeroicMythicTimes] = useState(false);
   const [selectedCharacterRaid, setSelectedCharacterRaid] = useState<RaidInfo | null>(null);
@@ -341,21 +345,6 @@ export default function GuildProfilePage({ params }: PageProps) {
     [pathname, router],
   );
 
-  // Mark initial load complete once all queries have resolved
-  useEffect(() => {
-    if (!loading && guildSummary && !initialLoadComplete) {
-      // Check URL for raid ID parameter
-      const raidIdParam = searchParams.get("raidid");
-      if (raidIdParam) {
-        const raidId = parseInt(raidIdParam, 10);
-        if (!isNaN(raidId)) {
-          setSelectedRaidId(raidId);
-        }
-      }
-      setInitialLoadComplete(true);
-    }
-  }, [loading, guildSummary, initialLoadComplete, searchParams]);
-
   // Handle raid click - open modal immediately with loading state, then fetch data
   const handleRaidClick = useCallback(
     async (raidId: number) => {
@@ -404,31 +393,28 @@ export default function GuildProfilePage({ params }: PageProps) {
     [guildSummary, realm, name, updateURL],
   );
 
-  const handleRaidCharactersClick = useCallback(
-    async (raid: RaidInfo) => {
-      setSelectedCharacterRaid(raid);
-      setRaidCharacters(null);
-      setRaidCharactersError(null);
-      setCharacterSearch("");
-      setSelectedCharacterClassId(null);
-      setCharacterSort({ key: "reportCount", direction: "desc" });
-      setIsCharacterClassFilterOpen(false);
-      setRaidCharactersLoading(true);
+  const handleRaidCharactersClick = async (raid: RaidInfo) => {
+    setSelectedCharacterRaid(raid);
+    setRaidCharacters(null);
+    setRaidCharactersError(null);
+    setCharacterSearch("");
+    setSelectedCharacterClassId(null);
+    setCharacterSort({ key: "reportCount", direction: "desc" });
+    setIsCharacterClassFilterOpen(false);
+    setRaidCharactersLoading(true);
 
-      try {
-        const response = await api.getGuildRaidCharactersByRealmName(realm, name, raid.id);
-        setRaidCharacters(response);
-      } catch (err) {
-        console.error("Error fetching raid characters:", err);
-        setRaidCharactersError("Failed to load raid characters.");
-      } finally {
-        setRaidCharactersLoading(false);
-      }
-    },
-    [realm, name],
-  );
+    try {
+      const response = await api.getGuildRaidCharactersByRealmName(realm, name, raid.id);
+      setRaidCharacters(response);
+    } catch (err) {
+      console.error("Error fetching raid characters:", err);
+      setRaidCharactersError("Failed to load raid characters.");
+    } finally {
+      setRaidCharactersLoading(false);
+    }
+  };
 
-  const handleCloseCharactersModal = useCallback(() => {
+  const handleCloseCharactersModal = () => {
     setSelectedCharacterRaid(null);
     setRaidCharacters(null);
     setRaidCharactersLoading(false);
@@ -437,7 +423,7 @@ export default function GuildProfilePage({ params }: PageProps) {
     setSelectedCharacterClassId(null);
     setCharacterSort({ key: "reportCount", direction: "desc" });
     setIsCharacterClassFilterOpen(false);
-  }, []);
+  };
 
   const handleCharacterNavigate = useCallback(
     (characterRealm: string, characterName: string, classID: number) => {
@@ -515,7 +501,7 @@ export default function GuildProfilePage({ params }: PageProps) {
   const profileUmaImage = horseRaceMode === "uma" && isUmaImage(guildSummary.horseRaceUmaImage) ? guildSummary.horseRaceUmaImage : null;
   const renderGuildProfileImage = (size: number, className: string) =>
     profileUmaImage ? (
-      <img src={`/uma_full/${profileUmaImage}`} alt={`${guildSummary.name} ${getUmaImageLabel(profileUmaImage)}`} className={`${className} object-contain`} />
+      <Image src={`/uma_full/${profileUmaImage}`} alt={`${guildSummary.name} ${getUmaImageLabel(profileUmaImage)}`} width={size} height={size} className={`${className} object-contain`} />
     ) : (
       <GuildCrest crest={guildSummary.crest} faction={guildSummary.faction} size={size} className={className} drawFactionCircle={true} />
     );

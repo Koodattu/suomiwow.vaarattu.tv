@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FaCopy, FaShareAlt } from "react-icons/fa";
 import {
@@ -341,13 +341,16 @@ export default function CustomCharacterTierListMaker({
   const dragStartContainers = useRef<Containers | null>(null);
   const lastOverId = useRef<UniqueIdentifier | null>(null);
 
-  useEffect(() => {
+  // Another roster or shared list starts the board over.
+  const [boardSource, setBoardSource] = useState({ data, sourceShareId });
+  if (boardSource.data !== data || boardSource.sourceShareId !== sourceShareId) {
+    setBoardSource({ data, sourceShareId });
     setContainers(buildInitialContainers(data));
     setShareUrl(sourceShareId ? getSharedTierListUrl({ realm: data.guild.realm, name: data.guild.name, raidId: data.raid.id, shareId: sourceShareId }) : null);
     setShareCopied(false);
     setMessage(null);
     setError(null);
-  }, [data, sourceShareId]);
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),

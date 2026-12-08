@@ -4,7 +4,9 @@
 
 The backend, worker, and frontend use Node.js 26.14.0 LTS. Both application
 Dockerfiles, the root `.nvmrc`, and both npm engine ranges track the same
-[Node.js release](https://nodejs.org/en/blog/release/v26.14.0).
+[Node.js release](https://nodejs.org/en/blog/release/v26.14.0). Its Alpine 3.25
+base installs FFmpeg 9.1 in the backend image. Its MP3 encoder writes about 30 ms of
+extra start padding, so re-encoded supporter audio is that much longer than with FFmpeg 8.1.
 
 Development and production use MongoDB 7.0.48 for the database and replica-set
 initialization. The published Linux/amd64 image includes mongosh 2.14.2.

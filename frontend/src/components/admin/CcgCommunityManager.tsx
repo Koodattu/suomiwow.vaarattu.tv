@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Image from "next/image";
+import { useMemo, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 import type { CcgAdminCommunityCharacter, CcgTierGrade } from "@/types";
@@ -71,15 +72,15 @@ export default function CcgCommunityManager({ characters, onChanged, onError, on
   const ccgT = useTranslations("ccg");
   const [form, setForm] = useState<{ name: string; realmSlug: string; region: string; tierGrade: CcgTierGrade }>({ name: "", realmSlug: "", region: "eu", tierGrade: "H" });
   const [search, setSearch] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, CharacterDraft>>({});
+  // Edits belong to the character list they were made on; a reloaded list starts from its saved values.
+  const [draftState, setDraftState] = useState<{ characters: Props["characters"]; drafts: Record<string, CharacterDraft> }>({ characters, drafts: {} });
+  const drafts = draftState.characters === characters ? draftState.drafts : {};
+  const setDrafts = (update: (current: Record<string, CharacterDraft>) => Record<string, CharacterDraft>) =>
+    setDraftState((current) => ({ characters, drafts: update(current.characters === characters ? current.drafts : {}) }));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const activeCharacterCount = characters.filter((character) => character.active).length;
-
-  useEffect(() => {
-    setDrafts(Object.fromEntries(characters.map((character) => [character.id, draftFromCharacter(character)])));
-  }, [characters]);
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
@@ -193,7 +194,7 @@ export default function CcgCommunityManager({ characters, onChanged, onError, on
                   <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[minmax(13rem,1.5fr)_7.5rem_7.5rem_repeat(4,minmax(4.75rem,.7fr))_auto] xl:items-end">
                     <div className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-4 xl:col-span-1 xl:self-center">
                       <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-md bg-gray-800">
-                        {character.avatarUrl ? <img src={character.avatarUrl} alt="" className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-white/10" /> : <span className="text-xs text-gray-500">?</span>}
+                        {character.avatarUrl ? <Image src={character.avatarUrl} alt="" width={40} height={40} unoptimized className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-white/10" /> : <span className="text-xs text-gray-500">?</span>}
                       </div>
                       <div className="min-w-0">
                         <div className="flex min-w-0 items-center gap-2">

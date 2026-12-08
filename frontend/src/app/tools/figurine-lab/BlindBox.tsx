@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { boxReducer, chooseFigure, initialBox } from "@/lib/figurine-box";
 import { getFigurineAudioMuted, preloadFigurineSignature, setFigurineAudioMuted, unlockFigurineAudio } from "@/lib/figurine-audio";
+import { useHydrated } from "@/lib/use-hydrated";
 import catalog from "@/data/figurines/community-001.json";
 import styles from "./figurine-lab.module.css";
 
@@ -17,8 +18,10 @@ export default function BlindBox({ immersive = false }: { immersive?: boolean })
   const [state, dispatch] = useReducer(boxReducer, initialBox);
   const [files, setFiles] = useState<File[]>([]);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
-  const [muted, setMuted] = useState(false);
-  useEffect(() => { setMuted(getFigurineAudioMuted()); }, []);
+  const hydrated = useHydrated();
+  const savedMuted = useMemo(() => hydrated && getFigurineAudioMuted(), [hydrated]);
+  const [chosenMuted, setMuted] = useState<boolean | null>(null);
+  const muted = chosenMuted ?? savedMuted;
   const action = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (state.phase === "revealed" || state.phase === "error" || (state.phase === "sealed" && state.round > 0)) action.current?.focus({ preventScroll: true });

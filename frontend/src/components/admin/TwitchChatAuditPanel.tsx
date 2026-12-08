@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type {
   TwitchChannelBotSettings,
@@ -19,43 +20,42 @@ const AUDIT_KIND_OPTIONS: Array<{ value: TwitchChatAuditKind; label: string }> =
   { value: "system_reply", label: "System replies" },
 ];
 
+const channelsQueryKey = ["admin", "twitch", "channel-settings"] as const;
+const noChannels: TwitchChannelBotSettings[] = [];
+
 const formatDate = (value?: string): string => (value ? new Date(value).toLocaleString() : "Never");
 const formatKind = (kind: TwitchChatAuditKind): string => AUDIT_KIND_OPTIONS.find((option) => option.value === kind)?.label || kind;
 
 export default function TwitchChatAuditPanel() {
-  const [channels, setChannels] = useState<TwitchChannelBotSettings[]>([]);
-  const [audit, setAudit] = useState<TwitchChatAuditResponse | null>(null);
   const [channelFilter, setChannelFilter] = useState("");
   const [directionFilter, setDirectionFilter] = useState<"" | TwitchChatAuditDirection>("");
   const [kindFilter, setKindFilter] = useState<"" | TwitchChatAuditKind>("");
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [savingChannel, setSavingChannel] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadChannels = useCallback(async () => {
-    const response = await api.getAdminTwitchChannelBotSettings();
-    setChannels(response.channels);
-  }, []);
-
-  const loadAudit = useCallback(async () => {
-    const response = await api.getAdminTwitchChatAudit({
-      channel: channelFilter || undefined,
-      direction: directionFilter || undefined,
-      kind: kindFilter || undefined,
-      page,
-      limit: 50,
-    });
-    setAudit(response);
-  }, [channelFilter, directionFilter, kindFilter, page]);
-
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    Promise.all([loadChannels(), loadAudit()])
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Failed to load Twitch chat controls"))
-      .finally(() => setLoading(false));
-  }, [loadAudit, loadChannels]);
+  const [actionError, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const channelsQuery = useQuery({
+    queryKey: channelsQueryKey,
+    queryFn: async () => (await api.getAdminTwitchChannelBotSettings()).channels,
+  });
+  const auditFilters = {
+    channel: channelFilter || undefined,
+    direction: directionFilter || undefined,
+    kind: kindFilter || undefined,
+    page,
+    limit: 50,
+  };
+  const auditQuery = useQuery({
+    queryKey: ["admin", "twitch", "chat-audit", auditFilters],
+    queryFn: () => api.getAdminTwitchChatAudit(auditFilters),
+    placeholderData: keepPreviousData,
+  });
+  const channels = channelsQuery.data ?? noChannels;
+  const audit: TwitchChatAuditResponse | null = auditQuery.data ?? null;
+  const loading = channelsQuery.isFetching || auditQuery.isFetching;
+  const loadFailure = loading ? null : channelsQuery.error ?? auditQuery.error;
+  const error = actionError
+    ?? (loadFailure ? loadFailure instanceof Error ? loadFailure.message : "Failed to load Twitch chat controls" : null);
 
   const changeFilter = (change: () => void) => {
     setPage(1);
@@ -71,7 +71,8 @@ export default function TwitchChatAuditPanel() {
     setError(null);
     try {
       const updated = await api.updateAdminTwitchChannelBotSettings(channel.channelName, { [key]: value });
-      setChannels((current) => current.map((item) => (item.channelName === updated.channelName ? updated : item)));
+      queryClient.setQueryData<TwitchChannelBotSettings[]>(channelsQueryKey, (current) =>
+        current?.map((item) => (item.channelName === updated.channelName ? updated : item)));
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : `Failed to update #${channel.channelName}`);
     } finally {
@@ -79,16 +80,10 @@ export default function TwitchChatAuditPanel() {
     }
   };
 
-  const refresh = async () => {
-    setLoading(true);
+  const refresh = () => {
     setError(null);
-    try {
-      await Promise.all([loadChannels(), loadAudit()]);
-    } catch (refreshError) {
-      setError(refreshError instanceof Error ? refreshError.message : "Failed to refresh Twitch chat controls");
-    } finally {
-      setLoading(false);
-    }
+    void channelsQuery.refetch();
+    void auditQuery.refetch();
   };
 
   return (
@@ -103,7 +98,7 @@ export default function TwitchChatAuditPanel() {
           </div>
           <button
             type="button"
-            onClick={() => void refresh()}
+            onClick={refresh}
             disabled={loading}
             className="min-h-10 rounded bg-gray-700 px-3 py-2 text-sm text-gray-100 hover:bg-gray-600 disabled:opacity-50"
           >

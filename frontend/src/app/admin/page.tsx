@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
@@ -89,7 +90,6 @@ import {
   AdminPickemStats,
   ScoringConfig,
   StreakConfig,
-  PrizeConfig,
   RaidInfo,
   PickemType,
   RateLimitStatus,
@@ -106,7 +106,6 @@ import {
   VerifyReportsResponse,
   CreateGuildInput,
   DeleteGuildPreviewResponse,
-  DeleteGuildResponse,
   AdminCharacter,
   AdminCharacterIdentityLinkPreview,
   AdminCharacterAccountLinkPreview,
@@ -123,7 +122,6 @@ import {
   TaskLogEntry,
   TaskLogStats,
   AdminGuildReportsResponse,
-  AdminReportRaidGroup,
   WarcraftLogsUserAuthStatus,
   WarcraftLogsUserReportProbeResponse,
   TwitchChatBotStatus,
@@ -337,6 +335,25 @@ function MythicPlusCrawlerStatusPanel({ status }: { status: MythicPlusCrawlerSta
   );
 }
 
+type TriggerMessage = { type: "success" | "error"; text: string };
+
+/** Reads the result that an authorization callback put in the admin page address. */
+function readAuthCallback(searchParams: Pick<URLSearchParams, "get">): { tab: TabType; message: TriggerMessage } | null {
+  const wclUserResult = searchParams.get("wclUser");
+  const twitchBotResult = searchParams.get("twitchBot");
+  const twitchChannelPointsResult = searchParams.get("twitchChannelPoints");
+  if (!wclUserResult && !twitchBotResult && !twitchChannelPointsResult) return null;
+
+  const tab: TabType = (twitchBotResult || twitchChannelPointsResult) && !wclUserResult ? "streams" : "system";
+  const reason = searchParams.get("reason") || "unknown error";
+  if (wclUserResult === "connected") return { tab, message: { type: "success", text: "Warcraft Logs user authorization connected" } };
+  if (wclUserResult) return { tab, message: { type: "error", text: `Warcraft Logs authorization failed: ${reason}` } };
+  if (twitchBotResult === "connected") return { tab, message: { type: "success", text: "Twitch bot authorization connected" } };
+  if (twitchBotResult) return { tab, message: { type: "error", text: `Twitch bot authorization failed: ${reason}` } };
+  if (twitchChannelPointsResult === "connected") return { tab, message: { type: "success", text: "Twitch channel points broadcaster connected" } };
+  return { tab, message: { type: "error", text: `Twitch channel points authorization failed: ${reason}` } };
+}
+
 function AdminPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -385,9 +402,14 @@ function AdminPageContent() {
   const [twitchStreamStats, setTwitchStreamStats] = useState<AdminTwitchStreamsResponse["stats"] | null>(null);
   const [twitchStreamSearch, setTwitchStreamSearch] = useState("");
   const [twitchBotStatus, setTwitchBotStatus] = useState<TwitchChatBotStatus | null>(null);
+  // Bot retry labels compare against this clock instead of reading the time during render.
+  const [retryClock, setRetryClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setRetryClock(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const [twitchBotSettingsDraft, setTwitchBotSettingsDraft] = useState<TwitchBotSettings | null>(null);
   const [twitchBotFollows, setTwitchBotFollows] = useState<TwitchBotFollowsResponse | null>(null);
-  const [twitchBotFollowsLoading, setTwitchBotFollowsLoading] = useState(false);
   const [twitchBotTableDataLoading, setTwitchBotTableDataLoading] = useState(false);
   const [twitchBotSettingsSaving, setTwitchBotSettingsSaving] = useState(false);
   const [activeTwitchTemplateKey, setActiveTwitchTemplateKey] = useState<TwitchBotMessageTemplateKey>("bossKill");
@@ -452,7 +474,6 @@ function AdminPageContent() {
   const [queuePage, setQueuePage] = useState(1);
   const [queueTotalPages, setQueueTotalPages] = useState(1);
   const [queueFilter, setQueueFilter] = useState<ProcessingStatus | "">("");
-  const [systemRefreshInterval, setSystemRefreshInterval] = useState<NodeJS.Timeout | null>(null);
   // Error tracking state
   const [errorItems, setErrorItems] = useState<ProcessingQueueErrorItem[]>([]);
   const [errorFilter, setErrorFilter] = useState<ErrorType | "all">("all");
@@ -466,7 +487,7 @@ function AdminPageContent() {
 
   // Scheduler trigger status
   const [triggerLoading, setTriggerLoading] = useState<string | null>(null);
-  const [triggerMessage, setTriggerMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [triggerMessage, setTriggerMessage] = useState<TriggerMessage | null>(() => readAuthCallback(searchParams)?.message ?? null);
   const [triggerCooldowns, setTriggerCooldowns] = useState<Record<string, boolean>>({});
 
   // Statistics & Analytics - raid tier selector
@@ -586,39 +607,24 @@ function AdminPageContent() {
     }
   }, [user, authLoading, router]);
 
+  // The callback message is shown from the first render; clear it later and tidy the address.
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const wclUserResult = searchParams.get("wclUser");
-    const twitchBotResult = searchParams.get("twitchBot");
-    const twitchChannelPointsResult = searchParams.get("twitchChannelPoints");
-    if (!wclUserResult && !twitchBotResult && !twitchChannelPointsResult) return;
-
-    const callbackTab: TabType = (twitchBotResult || twitchChannelPointsResult) && !wclUserResult ? "streams" : "system";
-    if (wclUserResult === "connected") {
-      setTriggerMessage({ type: "success", text: "Warcraft Logs user authorization connected" });
-    } else if (wclUserResult) {
-      setTriggerMessage({ type: "error", text: `Warcraft Logs authorization failed: ${searchParams.get("reason") || "unknown error"}` });
-    } else if (twitchBotResult === "connected") {
-      setTriggerMessage({ type: "success", text: "Twitch bot authorization connected" });
-    } else if (twitchBotResult) {
-      setTriggerMessage({ type: "error", text: `Twitch bot authorization failed: ${searchParams.get("reason") || "unknown error"}` });
-    } else if (twitchChannelPointsResult === "connected") {
-      setTriggerMessage({ type: "success", text: "Twitch channel points broadcaster connected" });
-    } else {
-      setTriggerMessage({ type: "error", text: `Twitch channel points authorization failed: ${searchParams.get("reason") || "unknown error"}` });
-    }
+    const callback = readAuthCallback(searchParams);
+    if (!callback) return;
     setTimeout(() => setTriggerMessage(null), 7000);
-    router.replace(`/admin?tab=${callbackTab}`);
+    router.replace(`/admin?tab=${callback.tab}`);
   }, [router, searchParams]);
+
+  const isInitialLoad = useEffectEvent(
+    () => !overview && !users.length && !guilds.length && !twitchStreams.length && !characters.length && !pickems.length && !rateLimitStatus,
+  );
 
   // Fetch data based on active tab
   useEffect(() => {
     if (!user?.isAdmin) return;
 
     const fetchData = async () => {
-      const isInitialLoad = !overview && !users.length && !guilds.length && !twitchStreams.length && !characters.length && !pickems.length && !rateLimitStatus;
-      if (isInitialLoad) {
+      if (isInitialLoad()) {
         setLoading(true);
       }
       setTableLoading(true);
@@ -827,11 +833,7 @@ function AdminPageContent() {
         }
       }, 10000);
 
-      setSystemRefreshInterval(interval);
       return () => clearInterval(interval);
-    } else if (systemRefreshInterval) {
-      clearInterval(systemRefreshInterval);
-      setSystemRefreshInterval(null);
     }
   }, [activeTab, user?.isAdmin, queuePage, queueFilter]);
 
@@ -913,14 +915,6 @@ function AdminPageContent() {
         reply_failed: { label: "Reply failed", detail: "The bot saw and processed the command, but Twitch chat rejected or lost the reply.", className: "bg-red-900/50 text-red-200" },
       }[twitchBotStatus.chat.lastCommandOutcome]
     : null;
-
-  const formatBytes = (bytes: number): string => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
 
   const characterBackfillQueue = characterRankingBackfillStatus?.queue;
   const characterBackfillPercent = characterBackfillQueue && characterBackfillQueue.total > 0
@@ -1095,14 +1089,9 @@ function AdminPageContent() {
   };
 
   const refreshTwitchBotFollows = async () => {
-    setTwitchBotFollowsLoading(true);
-    try {
-      const follows = await api.getAdminTwitchBotFollows();
-      setTwitchBotFollows(follows);
-      return follows;
-    } finally {
-      setTwitchBotFollowsLoading(false);
-    }
+    const follows = await api.getAdminTwitchBotFollows();
+    setTwitchBotFollows(follows);
+    return follows;
   };
 
   const refreshTwitchBotTableData = async () => {
@@ -3875,7 +3864,7 @@ function AdminPageContent() {
                           const botChatRetryLabel = botChatBan
                             ? botChatBan.restrictionType === "temporary" && botChatBan.expiresAt
                               ? `Until ${formatDate(botChatBan.expiresAt)}`
-                              : new Date(botChatBan.nextRetryAt).getTime() > Date.now()
+                              : new Date(botChatBan.nextRetryAt).getTime() > retryClock
                                 ? `${botChatBan.restrictionType === "permanent" ? "Check" : "Retry"} ${formatDate(botChatBan.nextRetryAt)}`
                               : stream.isLive && stream.isPlayingWoW && stream.guild.isCurrentlyRaiding
                                 ? "Retry pending"
@@ -7880,7 +7869,7 @@ function AdminPageContent() {
                       ))}
                     </select>
                     {editGuildForm.horseRaceUmaImage && (
-                      <img src={`/uma/${editGuildForm.horseRaceUmaImage}`} alt="" className="h-12 w-12 shrink-0 object-contain" aria-hidden="true" />
+                      <Image src={`/uma/${editGuildForm.horseRaceUmaImage}`} alt="" width={48} height={48} className="h-12 w-12 shrink-0 object-contain" aria-hidden="true" />
                     )}
                   </div>
                 </div>

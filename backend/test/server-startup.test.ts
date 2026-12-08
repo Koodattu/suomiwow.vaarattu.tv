@@ -85,6 +85,8 @@ function boot(t: TestContext, mode: "api" | "both", failWarmup = false) {
     "./services/ccg-character-identity.service": { reconcileAll: noop },
     "./services/ccg-publisher.service": { ensureConfiguredSets: noop },
     "./middleware/analytics.middleware": { analyticsMiddleware: middleware, flushAnalytics: noop },
+    "./middleware/session-security": { requireWriteOrigin: middleware, sessionSecret: () => "test-session-secret" },
+    "./utils/token-encryption": { checkTokenEncryptionKey: () => undefined },
     "./routes/frontend-api": { frontendApiRouter: () => express.Router() },
     "./services/site-analytics.service": { async initializeSiteAnalytics() { analyticsInitialized = true; } },
     "./features/forever/forever.worker": { initializeForever: async (options?: { maintenance?: boolean }) => { foreverMaintenance.push(options?.maintenance !== false); }, start() {}, stop() {} },
@@ -94,6 +96,7 @@ function boot(t: TestContext, mode: "api" | "both", failWarmup = false) {
     "./features/forever/forever-guild-language.worker": { start() {}, stop() {} },
     "./features/forever/forever-cache-warmer": { startForeverPageCaches() {}, stopForeverPageCaches() {} },
     "./features/forever/forever-twitch": { start() {}, stop() {} },
+    "./features/forever/forever-appearance": { start() {}, stop() {} },
     "./features/ai-usage/ai-usage.routes": { aiUsageRouter: express.Router() },
     "./features/forever/forever.routes": { foreverRouter: express.Router(), foreverAdminRouter: express.Router() },
     "./services/avoidable-damage.service": {

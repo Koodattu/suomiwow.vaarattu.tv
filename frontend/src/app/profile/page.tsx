@@ -3,12 +3,13 @@
 import { useAuth } from "@/context/AuthContext";
 import { useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useEffectEvent, useState, useCallback, useRef } from "react";
 import { api, ApiError } from "@/lib/api";
 import CharacterSelectorDialog from "@/components/CharacterSelectorDialog";
 import BattleNetAccessHelp from "@/components/BattleNetAccessHelp";
 import { WoWCharacter, UserProfile, UserPickemEntry, StreamerSettings } from "@/types";
 import Link from "next/link";
+import Image from "next/image";
 import { FaBattleNet, FaDiscord, FaTwitch } from "react-icons/fa";
 
 // WoW Class colors
@@ -49,20 +50,33 @@ export default function ProfilePage() {
   const [showCharacterDialog, setShowCharacterDialog] = useState(false);
   const [allCharacters, setAllCharacters] = useState<WoWCharacter[] | null>(null);
   const [isLoadingCharacters, setIsLoadingCharacters] = useState(false);
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string; code?: string } | null>(null);
+  // A Twitch connection, or a failed one, returns here with its result in the address.
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string; code?: string } | null>(() => {
+    const connected = searchParams.get("connected");
+    const error = searchParams.get("error");
+    if (connected === "battlenet") return null;
+    if (connected === "twitch") return { type: "success", text: t("twitchConnected") };
+    if (!error) return null;
+    const errorKey = error.startsWith("battlenet_") && t.has(error) ? error
+      : error === "battlenet_already_linked" ? "battlenetAlreadyLinked"
+      : error === "twitch_already_linked" ? "twitchAlreadyLinked"
+      : error === "battlenet_failed" ? "battlenetConnectionFailed"
+      : error === "twitch_failed" ? "twitchConnectionFailed" : "connectionError";
+    return { type: "error", text: t(errorKey), code: error };
+  });
   const hasTriggeredRefresh = useRef(false);
   const characterOperation = useRef(false);
   const [needsReconnect, setNeedsReconnect] = useState(false);
 
   // Streamer listing state
   const [streamerSettings, setStreamerSettings] = useState<StreamerSettings | null>(null);
-  const [isLoadingStreamerSettings, setIsLoadingStreamerSettings] = useState(false);
+  const [isLoadingStreamerSettings, setIsLoadingStreamerSettings] = useState(true);
   const [isSavingStreamerSettings, setIsSavingStreamerSettings] = useState(false);
   const [selectedStreamerGuildId, setSelectedStreamerGuildId] = useState("");
 
   // Pickems state
   const [userPickems, setUserPickems] = useState<UserPickemEntry[]>([]);
-  const [isLoadingPickems, setIsLoadingPickems] = useState(false);
+  const [isLoadingPickems, setIsLoadingPickems] = useState(true);
   const [expandedPickemIds, setExpandedPickemIds] = useState<Set<string>>(new Set());
 
   // Delete account state
@@ -71,45 +85,36 @@ export default function ProfilePage() {
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   // Fetch profile data
-  const refreshProfile = useCallback(async () => {
+  const refreshProfile = useCallback((): Promise<UserProfile | null> => {
     const request = ++profileRequest.current;
-    try {
-      const profileData = await api.getProfile();
-      if (request === profileRequest.current) setProfile(profileData);
-    } catch (error) {
+    return api.getProfile().then((profileData) => {
+      if (request !== profileRequest.current) return null;
+      setProfile(profileData);
+      return profileData;
+    }, (error) => {
       console.error("Failed to fetch profile:", error);
       // Keep the last successfully loaded profile available during a temporary failure.
-    }
+      return null;
+    });
   }, []);
 
-  const refreshStreamerSettings = useCallback(async () => {
-    try {
-      setIsLoadingStreamerSettings(true);
-      const settings = await api.getStreamerSettings();
-      setStreamerSettings(settings);
-      setSelectedStreamerGuildId(settings.selectedGuildId ?? "");
-    } catch (error) {
-      console.error("Failed to fetch streamer settings:", error);
-      setStreamerSettings(null);
-      setSelectedStreamerGuildId("");
-    } finally {
-      setIsLoadingStreamerSettings(false);
-    }
-  }, []);
+  const loadStreamerSettings = useCallback(() => api.getStreamerSettings().then((settings) => {
+    setStreamerSettings(settings);
+    setSelectedStreamerGuildId(settings.selectedGuildId ?? "");
+  }, (error) => {
+    console.error("Failed to fetch streamer settings:", error);
+    setStreamerSettings(null);
+    setSelectedStreamerGuildId("");
+  }).finally(() => setIsLoadingStreamerSettings(false)), []);
 
-  // Initial profile load
-  useEffect(() => {
-    if (!isAuthLoading && authUser) {
-      setIsLoadingProfile(true);
-      void refreshProfile().finally(() => setIsLoadingProfile(false));
-      void refreshStreamerSettings();
-    }
-  }, [isAuthLoading, authUser, refreshProfile, refreshStreamerSettings]);
+  const refreshStreamerSettings = useCallback(() => {
+    setIsLoadingStreamerSettings(true);
+    return loadStreamerSettings();
+  }, [loadStreamerSettings]);
 
   // Fetch user's pickem entries
   useEffect(() => {
     if (!isAuthLoading && authUser) {
-      setIsLoadingPickems(true);
       api
         .getMyPickems()
         .then(setUserPickems)
@@ -274,30 +279,32 @@ export default function ProfilePage() {
     }
   }, [allCharacters, t]);
 
-  // Wait for the connected profile before consuming the callback parameters.
+  // A Battle.net connection returns here; its characters open once the connected profile has loaded.
+  const showConnectedBattleNet = useEffectEvent((loadedProfile: UserProfile | null) => {
+    if (hasTriggeredRefresh.current || searchParams.get("connected") !== "battlenet" || !loadedProfile?.battlenet) return;
+    hasTriggeredRefresh.current = true;
+    setMessage({ type: "success", text: t("battlenetConnected") });
+    void handleOpenCharacterDialog();
+    router.replace("/profile");
+  });
+
+  // Initial profile load
+  useEffect(() => {
+    if (!isAuthLoading && authUser) {
+      void refreshProfile()
+        .then((loadedProfile) => showConnectedBattleNet(loadedProfile))
+        .finally(() => setIsLoadingProfile(false));
+      void loadStreamerSettings();
+    }
+  }, [isAuthLoading, authUser, refreshProfile, loadStreamerSettings]);
+
+  // The Twitch and failure results already show; clear them from the address.
   useEffect(() => {
     const connected = searchParams.get("connected");
-    const error = searchParams.get("error");
-    if (hasTriggeredRefresh.current) return;
-    if (connected === "battlenet") {
-      if (!profile?.battlenet || isLoadingProfile) return;
-      hasTriggeredRefresh.current = true;
-      setMessage({ type: "success", text: t("battlenetConnected") });
-      void handleOpenCharacterDialog();
-    } else if (connected === "twitch") {
-      hasTriggeredRefresh.current = true;
-      setMessage({ type: "success", text: t("twitchConnected") });
-    } else if (error) {
-      hasTriggeredRefresh.current = true;
-      const errorKey = error.startsWith("battlenet_") && t.has(error) ? error
-        : error === "battlenet_already_linked" ? "battlenetAlreadyLinked"
-        : error === "twitch_already_linked" ? "twitchAlreadyLinked"
-        : error === "battlenet_failed" ? "battlenetConnectionFailed"
-        : error === "twitch_failed" ? "twitchConnectionFailed" : "connectionError";
-      setMessage({ type: "error", text: t(errorKey), code: error });
-    } else return;
+    if (hasTriggeredRefresh.current || connected === "battlenet" || (connected !== "twitch" && !searchParams.get("error"))) return;
+    hasTriggeredRefresh.current = true;
     router.replace("/profile");
-  }, [searchParams, profile?.battlenet, isLoadingProfile, handleOpenCharacterDialog, router, t]);
+  }, [searchParams, router]);
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmText !== "DELETE") return;
@@ -404,7 +411,7 @@ export default function ProfilePage() {
         <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <img src={profile.discord.avatarUrl} alt={profile.discord.username} className="w-16 h-16 rounded-full border-2 border-indigo-500" />
+              <Image src={profile.discord.avatarUrl} alt={profile.discord.username} width={64} height={64} unoptimized className="w-16 h-16 rounded-full border-2 border-indigo-500" />
               <div className="min-w-0">
                 <h2 className="text-2xl font-bold text-white truncate">{profile.discord.username}</h2>
               </div>
@@ -456,7 +463,7 @@ export default function ProfilePage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 {profile.twitch && profile.twitch.profileImageUrl ? (
-                  <img src={profile.twitch.profileImageUrl} alt={profile.twitch.displayName} className="w-12 h-12 rounded-full border-2 border-purple-500" />
+                  <Image src={profile.twitch.profileImageUrl} alt={profile.twitch.displayName} width={48} height={48} unoptimized className="w-12 h-12 rounded-full border-2 border-purple-500" />
                 ) : (
                   <FaTwitch className="w-8 h-8 text-purple-500" />
                 )}

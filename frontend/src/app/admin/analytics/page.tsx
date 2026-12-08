@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import SiteAudiencePanel from "@/components/admin/SiteAudiencePanel";
 import CrawlerTraffic from "@/components/admin/CrawlerTraffic";
@@ -21,6 +22,8 @@ import {
 } from "@/types";
 
 type TabType = "overview" | "endpoints" | "performance" | "errors";
+
+const noEndpoints: AnalyticsEndpoint[] = [];
 
 type DailyChartPoint = AnalyticsDaily & {
   timestamp: number;
@@ -111,7 +114,6 @@ export default function AdminAnalyticsPage() {
 
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [daily, setDaily] = useState<AnalyticsDaily[]>([]);
-  const [endpoints, setEndpoints] = useState<AnalyticsEndpoint[]>([]);
   const [statusCodes, setStatusCodes] = useState<AnalyticsStatusCode[]>([]);
   const [realtime, setRealtime] = useState<AnalyticsRealtime | null>(null);
   const [peakHours, setPeakHours] = useState<AnalyticsPeakHours | null>(null);
@@ -129,10 +131,6 @@ export default function AdminAnalyticsPage() {
   const [endpointFilter, setEndpointFilter] = useState("");
   const [endpointSearch, setEndpointSearch] = useState("");
   const [endpointPage, setEndpointPage] = useState(1);
-  const [endpointTotal, setEndpointTotal] = useState(0);
-  const [endpointLoading, setEndpointLoading] = useState(false);
-  const [endpointError, setEndpointError] = useState(false);
-  const [endpointCoverage, setEndpointCoverage] = useState<string | null>(null);
   const [endpointSortBy, setEndpointSortBy] = useState<"count" | "avgResponseTime" | "errorCount">("count");
   const [endpointSortOrder, setEndpointSortOrder] = useState<"asc" | "desc">("desc");
 
@@ -244,17 +242,17 @@ export default function AdminAnalyticsPage() {
     return () => window.clearTimeout(timer);
   }, [endpointFilter]);
 
-  useEffect(() => {
-    if (!user?.isAdmin || activeTab !== "endpoints") return;
-    let cancelled = false;
-    setEndpointLoading(true);
-    setEndpointError(false);
-    api.getAnalyticsEndpoints(selectedDays, { search: endpointSearch, sort: endpointSortBy, order: endpointSortOrder, page: endpointPage })
-      .then(data => { if (!cancelled) { setEndpoints(data.items); setEndpointTotal(data.total); setEndpointCoverage(data.startedAt); } })
-      .catch(() => { if (!cancelled) setEndpointError(true); })
-      .finally(() => { if (!cancelled) setEndpointLoading(false); });
-    return () => { cancelled = true; };
-  }, [user?.isAdmin, activeTab, selectedDays, endpointSearch, endpointSortBy, endpointSortOrder, endpointPage]);
+  const endpointQuery = useQuery({
+    queryKey: ["admin", "analytics", "endpoints", selectedDays, endpointSearch, endpointSortBy, endpointSortOrder, endpointPage],
+    queryFn: () => api.getAnalyticsEndpoints(selectedDays, { search: endpointSearch, sort: endpointSortBy, order: endpointSortOrder, page: endpointPage }),
+    enabled: Boolean(user?.isAdmin) && activeTab === "endpoints",
+    placeholderData: keepPreviousData,
+  });
+  const endpoints = endpointQuery.data?.items ?? noEndpoints;
+  const endpointTotal = endpointQuery.data?.total ?? 0;
+  const endpointCoverage = endpointQuery.data?.startedAt ?? null;
+  const endpointLoading = endpointQuery.isFetching;
+  const endpointError = endpointQuery.isError;
 
   const dailyChartData = useMemo(
     () =>

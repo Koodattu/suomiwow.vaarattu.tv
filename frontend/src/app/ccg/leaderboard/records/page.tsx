@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { CSSProperties } from "react";
 import type { CcgLeaderboardRecordBoard, CcgLeaderboardRecordMetric } from "@/types";
@@ -48,7 +49,7 @@ function RecordBoard({
         {slots.map((entry, index) => entry ? (
           <li key={`${board.key}-${entry.username}-${entry.rank}`} data-rank={entry.rank}>
             <span className={styles.leaderboardRecordRank}>#{entry.rank}</span>
-            <img src={entry.avatarUrl} alt="" className={styles.leaderboardRecordAvatar} />
+            <Image src={entry.avatarUrl} alt="" width={32} height={32} unoptimized className={styles.leaderboardRecordAvatar} />
             <strong title={entry.username}>{entry.username}</strong>
             <span className={styles.leaderboardRecordValue}>{numberFormatter.format(entry.value)}</span>
           </li>

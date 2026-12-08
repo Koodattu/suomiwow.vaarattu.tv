@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -30,6 +31,8 @@ function getCcgAdminSection(value: string | null): CcgAdminSection {
   return CCG_ADMIN_SECTIONS.includes(value as CcgAdminSection) ? (value as CcgAdminSection) : "studio";
 }
 
+const statusQueryKey = ["admin", "ccg", "status"] as const;
+
 function readinessMinimum(readiness: CcgAdminSetReadiness, blocker: CcgAdminSetReadiness["blockers"][number]): number {
   if (blocker === "eligible_population") return readiness.thresholds.eligible;
   if (blocker === "media_ready") return readiness.thresholds.mediaReady;
@@ -41,10 +44,12 @@ export default function CcgAdminPanel() {
   const t = useTranslations("admin.ccg");
   const locale = useLocale();
   const searchParams = useSearchParams();
-  const [status, setStatus] = useState<CcgAdminStatusResponse | null>(null);
+  const queryClient = useQueryClient();
+  const statusQuery = useQuery({ queryKey: statusQueryKey, queryFn: () => api.getAdminCcgStatus() });
+  const status = statusQuery.data ?? null;
+  const loading = statusQuery.isFetching;
   const [readiness, setReadiness] = useState<Record<number, CcgAdminSetReadiness>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
   const [checkingZone, setCheckingZone] = useState<number | null>(null);
   const [enablingZone, setEnablingZone] = useState<number | null>(null);
   const [confirmingZone, setConfirmingZone] = useState<number | null>(null);
@@ -65,21 +70,17 @@ export default function CcgAdminPanel() {
     [locale],
   );
 
-  const loadStatus = useCallback(async () => {
-    setLoading(true);
+  const loadError = statusQuery.isError && !statusQuery.isFetching
+    ? statusQuery.error instanceof Error ? statusQuery.error.message : t("retry")
+    : null;
+  const error = actionError ?? loadError;
+  const setStatus = (next: CcgAdminStatusResponse) => {
+    queryClient.setQueryData(statusQueryKey, next);
+  };
+  const loadStatus = () => {
     setError(null);
-    try {
-      setStatus(await api.getAdminCcgStatus());
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : t("retry"));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
-
-  useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
+    void statusQuery.refetch();
+  };
 
   const checkReadiness = async (set: CcgAdminSetStatus) => {
     setCheckingZone(set.zoneId);
@@ -134,7 +135,7 @@ export default function CcgAdminPanel() {
     return (
       <div className="rounded-lg bg-red-950/50 p-5 text-red-200 shadow-[inset_0_0_0_1px_rgba(248,113,113,0.3)]" role="alert">
         <p>{error}</p>
-        <button type="button" className={`${secondaryButton} mt-4`} onClick={() => void loadStatus()}>{t("retry")}</button>
+        <button type="button" className={`${secondaryButton} mt-4`} onClick={loadStatus}>{t("retry")}</button>
       </div>
     );
   }
@@ -149,7 +150,7 @@ export default function CcgAdminPanel() {
           <h2 id="ccg-admin-title" className="text-2xl font-bold text-white text-balance">{t("title")}</h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400 text-pretty">{t("description")}</p>
         </div>
-        <button type="button" className={secondaryButton} onClick={() => void loadStatus()} disabled={loading}>
+        <button type="button" className={secondaryButton} onClick={loadStatus} disabled={loading}>
           {t("refresh")}
         </button>
       </div>

@@ -1,8 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { showCachedThenFresh } from "@/lib/cached-then-fresh";
 import { pickemDetailsOptions, queryKeys, usePickemReferenceRankings, usePickems, usePickemsGuilds, useRaids } from "@/lib/queries";
@@ -166,23 +167,30 @@ function GuildRankingsTable({ rankings, cutoffRank }: { rankings: GuildRanking[]
 
 const SPOREFALL_RAID_ID = 50;
 
+/** The picks when every position holds a different guild, otherwise what is wrong with them. */
+function checkPredictions(predictions: (PickemPrediction | null)[], guildCount: number): { predictions: PickemPrediction[] } | { incomplete: true } | { duplicateGuild: string } {
+  const filledPredictions = predictions.filter((p): p is PickemPrediction => p !== null);
+  if (filledPredictions.length !== guildCount) return { incomplete: true };
+
+  const guildKeys = new Set<string>();
+  for (const pred of filledPredictions) {
+    const key = `${pred.guildName}\u0000${pred.realm}`;
+    if (guildKeys.has(key)) return { duplicateGuild: pred.guildName };
+    guildKeys.add(key);
+  }
+
+  return { predictions: filledPredictions };
+}
+
 function HistoricalGuildRankings({ pickemId }: { pickemId: string }) {
   const t = useTranslations("pickemsPage");
-  const [selectedRaidId, setSelectedRaidId] = useState<number | null>(null);
+  const [chosenRaidId, setSelectedRaidId] = useState<number | null>(null);
   const { data: raids = [], isLoading: raidsLoading, error: raidsError, refetch: refetchRaids } = useRaids();
   const referenceRaids = useMemo(() => raids.filter((raid) => raid.id !== SPOREFALL_RAID_ID && (!raid.isCurrent || raid.isPrimary)), [raids]);
+  const selectedRaidId = referenceRaids.some((raid) => raid.id === chosenRaidId) ? chosenRaidId : referenceRaids[0]?.id ?? null;
   const selectedRaidIndex = referenceRaids.findIndex((raid) => raid.id === selectedRaidId);
   const olderRaid = selectedRaidIndex >= 0 ? referenceRaids[selectedRaidIndex + 1] : undefined;
   const newerRaid = selectedRaidIndex > 0 ? referenceRaids[selectedRaidIndex - 1] : undefined;
-
-  useEffect(() => {
-    setSelectedRaidId((currentRaidId) => {
-      if (currentRaidId !== null && referenceRaids.some((raid) => raid.id === currentRaidId)) {
-        return currentRaidId;
-      }
-      return referenceRaids[0]?.id ?? null;
-    });
-  }, [referenceRaids]);
 
   const {
     data: rankings = [],
@@ -835,6 +843,16 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
   // Counts the visitor's changes to their picks, so a background refresh never replaces unsaved ones.
   const predictionEditsRef = useRef(0);
   const viewer = user?.discord.username ?? "guest";
+  // The details include the visitor's own picks, so a different visitor waits for theirs.
+  const [detailsViewer, setDetailsViewer] = useState(viewer);
+  if (detailsViewer !== viewer) {
+    setDetailsViewer(viewer);
+    setError(null);
+    if (selectedPickemId) {
+      setPickemDetails(null);
+      setDetailsLoading(true);
+    }
+  }
 
   const raidType = pickems.find((p) => p.id === selectedPickemId)?.type === "rwf" ? "rwf" : "overall";
   const { data: guildsData = [] } = usePickemsGuilds(raidType);
@@ -865,9 +883,13 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
     }
 
     if (storedGuestDraft) {
-      setPredictions(storedGuestDraft.predictions);
+      // A draft waiting to be saved to the account cannot be saved once voting has closed or its picks are incomplete.
+      const guestDraft = storedGuestDraft.pendingImport && (!details.isVotingOpen || !("predictions" in checkPredictions(storedGuestDraft.predictions, guildCount)))
+        ? setGuestPickemPendingImport(details.id, guildCount, false) ?? storedGuestDraft
+        : storedGuestDraft;
+      setPredictions(guestDraft.predictions);
       setPredictionSource("guest");
-      setGuestDraft(storedGuestDraft);
+      setGuestDraft(guestDraft);
       return;
     }
 
@@ -927,11 +949,8 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
 
   // Show the selected pickem's cached details at once and refresh them from the server.
   useEffect(() => {
-    if (!selectedPickemId) {
-      setPickemDetails(null);
-      setDetailsLoading(false);
-      return;
-    }
+    // Opening a pickem already shows its cached details or a loading state.
+    if (!selectedPickemId) return;
     // The details include the visitor's own picks, so wait until it is known who is visiting.
     if (authLoading) return;
 
@@ -940,12 +959,6 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
     let cancelled = false;
     let shownCached = false;
     const isCurrent = () => !cancelled && selectedPickemIdRef.current === requestedPickemId;
-
-    setError(null);
-    if (!queryClient.getQueryData(pickemDetailsOptions(requestedPickemId, viewer).queryKey)) {
-      setDetailsLoading(true);
-      setPickemDetails(null);
-    }
 
     const fetchDetails = async () => {
       try {
@@ -1076,24 +1089,16 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
   const getCompletePredictions = useCallback((): PickemPrediction[] | null => {
     if (!pickemDetails) return null;
     const guildCount = pickemDetails.guildCount || 10;
-    const filledPredictions = predictions.filter((p): p is PickemPrediction => p !== null);
-
-    if (filledPredictions.length !== guildCount) {
+    const check = checkPredictions(predictions, guildCount);
+    if ("incomplete" in check) {
       setError(t("fillAllPositions", { count: guildCount }));
       return null;
     }
-
-    const guildKeys = new Set<string>();
-    for (const pred of filledPredictions) {
-      const key = `${pred.guildName}\u0000${pred.realm}`;
-      if (guildKeys.has(key)) {
-        setError(t("duplicateGuild", { guild: pred.guildName }));
-        return null;
-      }
-      guildKeys.add(key);
+    if ("duplicateGuild" in check) {
+      setError(t("duplicateGuild", { guild: check.duplicateGuild }));
+      return null;
     }
-
-    return filledPredictions;
+    return check.predictions;
   }, [pickemDetails, predictions, t]);
 
   const refreshSelectedPickemDetails = useCallback(async () => {
@@ -1107,27 +1112,13 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
     hydratePickemDetails(details);
   }, [selectedPickemId, viewer, queryClient, hydratePickemDetails]);
 
-  const importGuestPredictions = useCallback(async () => {
-    if (!selectedPickemId || !pickemDetails || pickemDetails.id !== selectedPickemId) return;
-    const requestedPickemId = selectedPickemId;
-    const guildCount = pickemDetails.guildCount || 10;
-    const filledPredictions = getCompletePredictions();
-    if (!filledPredictions) {
-      const resolvedDraft = setGuestPickemPendingImport(requestedPickemId, guildCount, false);
-      if (selectedPickemIdRef.current === requestedPickemId) {
-        setGuestDraft(resolvedDraft);
-      }
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      setError(null);
-      const result = await api.importGuestPickemPredictions(requestedPickemId, filledPredictions);
-
+  const { mutate: importGuestDraft, isPending: guestImportPending, variables: guestImportRequest } = useMutation({
+    mutationFn: ({ pickemId, predictions }: { pickemId: string; guildCount: number; predictions: PickemPrediction[] }) =>
+      api.importGuestPickemPredictions(pickemId, predictions),
+    onSuccess: async (result, { pickemId, guildCount }) => {
       if (result.status === "imported") {
-        clearGuestPickemDraft(requestedPickemId);
-        if (selectedPickemIdRef.current !== requestedPickemId) return;
+        clearGuestPickemDraft(pickemId);
+        if (selectedPickemIdRef.current !== pickemId) return;
 
         setGuestDraft(null);
         setGuestDraftNotice(null);
@@ -1136,15 +1127,15 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
           await refreshSelectedPickemDetails();
         } catch (refreshError) {
           console.error("Guest predictions were imported, but Pickem details could not be refreshed:", refreshError);
-          if (selectedPickemIdRef.current === requestedPickemId) {
+          if (selectedPickemIdRef.current === pickemId) {
             setPredictionSource("server");
           }
         }
         return;
       }
 
-      const resolvedDraft = setGuestPickemPendingImport(requestedPickemId, guildCount, false);
-      if (selectedPickemIdRef.current !== requestedPickemId) return;
+      const resolvedDraft = setGuestPickemPendingImport(pickemId, guildCount, false);
+      if (selectedPickemIdRef.current !== pickemId) return;
 
       setGuestDraft(resolvedDraft);
 
@@ -1158,21 +1149,19 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
       } else {
         setGuestDraftNotice("closed");
       }
-    } catch (err) {
-      const resolvedDraft = setGuestPickemPendingImport(requestedPickemId, guildCount, false);
-      if (selectedPickemIdRef.current !== requestedPickemId) return;
+    },
+    onError: (err, { pickemId, guildCount }) => {
+      const resolvedDraft = setGuestPickemPendingImport(pickemId, guildCount, false);
+      if (selectedPickemIdRef.current !== pickemId) return;
 
       setGuestDraft(resolvedDraft);
       setError(err instanceof Error ? err.message : t("guestImportFailed"));
-    } finally {
-      if (selectedPickemIdRef.current === requestedPickemId) {
-        setSubmitting(false);
-      }
-    }
-  }, [selectedPickemId, pickemDetails, getCompletePredictions, refreshSelectedPickemDetails, t]);
+    },
+  });
+  const busy = submitting || (guestImportPending && guestImportRequest?.pickemId === selectedPickemId);
 
   useEffect(() => {
-    if (!user || !selectedPickemId || !pickemDetails || predictionSource !== "guest" || !guestDraft?.pendingImport) {
+    if (!user || !selectedPickemId || pickemDetails?.id !== selectedPickemId || predictionSource !== "guest" || !guestDraft?.pendingImport) {
       return;
     }
 
@@ -1182,15 +1171,13 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
     }
     automaticImportAttemptRef.current = attemptKey;
 
-    if (!pickemDetails.isVotingOpen) {
-      const resolvedDraft = setGuestPickemPendingImport(selectedPickemId, pickemDetails.guildCount || 10, false);
-      setGuestDraft(resolvedDraft);
-      setGuestDraftNotice("closed");
-      return;
-    }
+    // Loading the details already resolved drafts that cannot be saved.
+    const guildCount = pickemDetails.guildCount || 10;
+    const check = checkPredictions(guestDraft.predictions, guildCount);
+    if (!pickemDetails.isVotingOpen || !("predictions" in check)) return;
 
-    void importGuestPredictions();
-  }, [user, selectedPickemId, pickemDetails, predictionSource, guestDraft, importGuestPredictions]);
+    importGuestDraft({ pickemId: selectedPickemId, guildCount, predictions: check.predictions });
+  }, [user, selectedPickemId, pickemDetails, predictionSource, guestDraft, importGuestDraft]);
 
   const handleGuestLogin = async () => {
     if (!selectedPickemId || !pickemDetails) return;
@@ -1213,7 +1200,14 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
     if (!selectedPickemId || !pickemDetails || pickemDetails.id !== selectedPickemId) return;
 
     if (predictionSource === "guest") {
-      await importGuestPredictions();
+      const guildCount = pickemDetails.guildCount || 10;
+      const filledPredictions = getCompletePredictions();
+      if (!filledPredictions) {
+        setGuestDraft(setGuestPickemPendingImport(selectedPickemId, guildCount, false));
+        return;
+      }
+      setError(null);
+      importGuestDraft({ pickemId: selectedPickemId, guildCount, predictions: filledPredictions });
       return;
     }
 
@@ -1446,7 +1440,7 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
                             key={`prediction-${i}`}
                             data={itemData}
                             guilds={sortedGuilds}
-                            disabled={!pickemDetails.isVotingOpen || submitting}
+                            disabled={!pickemDetails.isVotingOpen || busy}
                             excludeGuilds={getExcludedGuilds(position)}
                             onChange={handlePredictionChange}
                             droppingIndex={droppingIndex}
@@ -1473,7 +1467,7 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
                   ) : !user ? (
                     <button
                       onClick={handleGuestLogin}
-                      disabled={submitting}
+                      disabled={busy}
                       className="mt-4 w-full rounded-md bg-indigo-600 px-4 py-3 font-medium text-white transition-colors hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 disabled:cursor-not-allowed disabled:bg-gray-600"
                     >
                       {t("guestLoginAndSubmit")}
@@ -1481,10 +1475,10 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
                   ) : (
                     <button
                       onClick={handleSubmit}
-                      disabled={submitting}
+                      disabled={busy}
                       className="mt-4 w-full rounded-md bg-blue-600 px-4 py-3 font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 disabled:cursor-not-allowed disabled:bg-gray-600"
                     >
-                      {submitting ? (
+                      {busy ? (
                         <span className="flex items-center justify-center gap-2">
                           <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                           {predictionSource === "guest" ? t("guestImporting") : t("submitting")}
@@ -1590,7 +1584,7 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
                             <summary className="p-2.5 cursor-pointer list-none hover:bg-gray-700/20 rounded-lg transition-colors">
                               <div className="flex items-center gap-2">
                                 <span className="text-sm font-bold text-gray-400 w-5 shrink-0">{scoresPending ? "—" : rank}</span>
-                                <img src={entry.avatarUrl} alt={entry.username} className="w-6 h-6 rounded-full shrink-0" />
+                                <Image src={entry.avatarUrl} alt={entry.username} width={24} height={24} unoptimized className="w-6 h-6 rounded-full shrink-0" />
                                 <span className="text-white font-medium truncate text-sm flex-1 min-w-0">{entry.username}</span>
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   {detailPrizeEnabled && prize > 0 && !scoresPending && (

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import GuildCrest from "@/components/GuildCrest";
 import { useRaidingToday } from "@/lib/queries";
@@ -22,10 +22,13 @@ const getGuildKey = (guild: RaidingTodayGuild) =>
 export default function RaidingTodayStrip() {
   const t = useTranslations("homePage");
   const { data, isLoading, error } = useRaidingToday();
-  const guilds = data?.guilds ?? [];
-  const [expanded, setExpanded] = useState(false);
+  const guilds = useMemo(() => data?.guilds ?? [], [data?.guilds]);
   const guildKeys = useMemo(() => guilds.map(getGuildKey), [guilds]);
   const guildKeySignature = useMemo(() => guildKeys.join("|"), [guildKeys]);
+  // Expanding applies to the list it was opened on; a new day or guild list starts collapsed.
+  const listKey = `${data?.date ?? ""}|${guildKeySignature}`;
+  const [expandedList, setExpandedList] = useState<string | null>(null);
+  const expanded = expandedList === listKey;
   const overflowCounts = useMemo(() => Array.from({ length: guilds.length }, (_, index) => index + 1), [guilds.length]);
   const {
     containerRef: listRef,
@@ -37,10 +40,6 @@ export default function RaidingTodayStrip() {
     enabled: !expanded && !isLoading,
     resetKey: data?.date,
   });
-
-  useEffect(() => {
-    setExpanded(false);
-  }, [data?.date, guildKeySignature, guilds.length]);
 
   if (error || (!isLoading && guilds.length === 0)) {
     return null;
@@ -93,7 +92,7 @@ export default function RaidingTodayStrip() {
           {!isLoading && hiddenCount > 0 && (
             <button
               type="button"
-              onClick={() => setExpanded(true)}
+              onClick={() => setExpandedList(listKey)}
               className="h-6 shrink-0 whitespace-nowrap text-xs font-medium text-gray-500 transition-colors hover:text-gray-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
               aria-expanded={expanded}
             >
@@ -104,7 +103,7 @@ export default function RaidingTodayStrip() {
           {!isLoading && expanded && guilds.length > visibleCount && (
             <button
               type="button"
-              onClick={() => setExpanded(false)}
+              onClick={() => setExpandedList(null)}
               className="h-6 shrink-0 whitespace-nowrap text-xs font-medium text-gray-500 transition-colors hover:text-gray-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
               aria-expanded={expanded}
             >

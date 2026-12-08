@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import PackBoosterVisual, { getPackTheme } from "@/components/ccg/PackBoosterVisual";
 import packStyles from "@/components/ccg/pack-opening.module.css";
@@ -12,11 +12,11 @@ export default function CcgPackStudio({ sets }: { sets: CcgAdminSetStatus[] }) {
   const t = useTranslations("admin.ccg.packStudio");
   const [selectedZoneId, setSelectedZoneId] = useState(() => sets.find((set) => set.availability === "enabled")?.zoneId ?? sets[0]?.zoneId ?? 0);
   const selectedSet = useMemo(() => sets.find((set) => set.zoneId === selectedZoneId) ?? sets[0] ?? null, [selectedZoneId, sets]);
-  const [artOffsetX, setArtOffsetX] = useState(selectedSet?.packArtOffsetX ?? 50);
-
-  useEffect(() => {
-    setArtOffsetX(selectedSet?.packArtOffsetX ?? 50);
-  }, [selectedSet?.zoneId, selectedSet?.packArtOffsetX]);
+  // An adjusted offset belongs to the set and saved offset it started from; switching sets shows the saved value.
+  const offsetSource = `${selectedSet?.zoneId}:${selectedSet?.packArtOffsetX}`;
+  const [offsetDraft, setOffsetDraft] = useState<{ source: string; value: number } | null>(null);
+  const artOffsetX = offsetDraft?.source === offsetSource ? offsetDraft.value : selectedSet?.packArtOffsetX ?? 50;
+  const setArtOffsetX = (value: number) => setOffsetDraft({ source: offsetSource, value });
 
   const previewSet = selectedSet ? { ...selectedSet, packArtOffsetX: artOffsetX } : undefined;
   const theme = getPackTheme(previewSet);

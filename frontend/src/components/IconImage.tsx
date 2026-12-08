@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 interface IconImageProps {
   iconFilename: string | undefined;
@@ -45,8 +45,10 @@ export default function IconImage({
     onReady?.();
   };
 
+  // A missing or failed icon counts as ready; a new onReady callback alone does not report it again.
+  const notifyReadyAfterFailure = useEffectEvent(notifyReady);
   useEffect(() => {
-    if (!iconFilename || imageState === "placeholder" || backendFailed) notifyReady();
+    if (!iconFilename || imageState === "placeholder" || backendFailed) notifyReadyAfterFailure();
   }, [backendFailed, iconFilename, imageState]);
 
   if (!iconFilename) {

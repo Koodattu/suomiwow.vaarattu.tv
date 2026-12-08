@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { FormEvent, useState } from "react";
 import {
@@ -32,7 +33,7 @@ function CharacterResult({ result }: { result: FoundCharacterCheck }) {
       <section className={styles.checkerCharacter} data-status={status}>
         <div className={styles.checkerAvatar} aria-hidden="true">
           {result.character.avatarUrl ? (
-            <img src={result.character.avatarUrl} alt="" />
+            <Image src={result.character.avatarUrl} alt="" width={72} height={72} unoptimized />
           ) : (
             <span style={{ color: CCG_CLASS_COLORS[result.character.classID] ?? "#eef5ff" }}>
               {result.character.name.slice(0, 1).toUpperCase()}

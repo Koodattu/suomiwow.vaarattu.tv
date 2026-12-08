@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { FaBullhorn, FaChevronDown, FaGlobe, FaMicrophoneLines, FaVolumeHigh, FaVolumeXmark } from "react-icons/fa6";
 import {
@@ -11,42 +11,44 @@ import {
   setCcgAudioPreferences,
   type CcgAudioPreferences,
 } from "@/lib/ccg-audio";
-import { getLocale, LOCALE_CHANGE_EVENT, setLocale, type Locale } from "@/lib/locale";
+import { setLocale, useSavedLocale } from "@/lib/locale";
 import styles from "./ccg.module.css";
 
 type AudioToggleKey = "enabled" | "effectsEnabled" | "announcerEnabled" | "quipsEnabled";
 type AudioVolumeKey = "volume" | "effectsVolume" | "announcerVolume" | "quipsVolume";
 
+// Saved preferences as an external store. The parsed value is reused until the stored text changes.
+let preferencesSnapshot: { stored: string | null; preferences: CcgAudioPreferences } | null = null;
+
+function readAudioPreferences(): CcgAudioPreferences {
+  let stored: string | null = null;
+  try {
+    stored = window.localStorage.getItem(CCG_AUDIO_PREFERENCES_KEY);
+  } catch {
+    // Storage is unavailable, so the defaults apply.
+  }
+  if (!preferencesSnapshot || preferencesSnapshot.stored !== stored) preferencesSnapshot = { stored, preferences: getCcgAudioPreferences() };
+  return preferencesSnapshot.preferences;
+}
+
+function subscribeToAudioPreferences(onChange: () => void) {
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === CCG_AUDIO_PREFERENCES_KEY) onChange();
+  };
+  window.addEventListener(CCG_AUDIO_PREFERENCES_EVENT, onChange);
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    window.removeEventListener(CCG_AUDIO_PREFERENCES_EVENT, onChange);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
 export default function CcgControls() {
   const t = useTranslations("ccg.settings");
-  const [preferences, setPreferences] = useState<CcgAudioPreferences>(DEFAULT_CCG_AUDIO_PREFERENCES);
-  const [locale, setCurrentLocale] = useState<Locale>("en");
+  const preferences = useSyncExternalStore(subscribeToAudioPreferences, readAudioPreferences, () => DEFAULT_CCG_AUDIO_PREFERENCES);
+  const locale = useSavedLocale();
   const [isMixerOpen, setIsMixerOpen] = useState(false);
   const mixerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setPreferences(getCcgAudioPreferences());
-    setCurrentLocale(getLocale());
-
-    const handleAudioChange = (event: Event) => {
-      setPreferences((event as CustomEvent<CcgAudioPreferences>).detail);
-    };
-    const handleLocaleChange = (event: Event) => {
-      setCurrentLocale((event as CustomEvent<Locale>).detail);
-    };
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === CCG_AUDIO_PREFERENCES_KEY) setPreferences(getCcgAudioPreferences());
-    };
-
-    window.addEventListener(CCG_AUDIO_PREFERENCES_EVENT, handleAudioChange);
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleChange);
-    window.addEventListener("storage", handleStorage);
-    return () => {
-      window.removeEventListener(CCG_AUDIO_PREFERENCES_EVENT, handleAudioChange);
-      window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleChange);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, []);
 
   useEffect(() => {
     if (!isMixerOpen) return;
@@ -65,9 +67,7 @@ export default function CcgControls() {
   }, [isMixerOpen]);
 
   const updatePreferences = (update: Partial<CcgAudioPreferences>) => {
-    const next = { ...preferences, ...update };
-    setPreferences(next);
-    setCcgAudioPreferences(next);
+    setCcgAudioPreferences({ ...preferences, ...update });
   };
 
   const toggleAudio = (key: AudioToggleKey) => updatePreferences({ [key]: !preferences[key] });

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
@@ -13,6 +13,8 @@ import { useAuth } from "@/context/AuthContext";
 import { bestOwnedFinish, CCG_RARITY_KEYS, compareCcgFinish } from "@/lib/ccg";
 import { playCcgInspectSound, playCcgQuip } from "@/lib/ccg-audio";
 import { formatRealmName } from "@/lib/utils";
+import { useHydrated } from "@/lib/use-hydrated";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import CollectibleCard, { applyCardMaterial, resetCardMaterial } from "./CollectibleCard";
 import CcgShareButton from "./CcgShareButton";
 import CcgShowcaseButton from "./CcgShowcaseButton";
@@ -20,6 +22,17 @@ import styles from "./ccg.module.css";
 
 type ViewerPhase = "entering" | "open" | "closing";
 type MotionTiltState = "hidden" | "available" | "requesting" | "enabled" | "denied" | "unavailable";
+
+/** Tilt by device motion is offered on touch devices that allow it and when motion is welcome. */
+function detectMotionTilt(): MotionTiltState {
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!coarsePointer || reducedMotion) return "hidden";
+  const supported = window.isSecureContext
+    && "DeviceOrientationEvent" in window
+    && "ondeviceorientation" in window;
+  return supported ? "available" : "hidden";
+}
 type ViewTransitionHandle = { finished: Promise<void> };
 type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void) => ViewTransitionHandle;
@@ -154,9 +167,13 @@ export default function CardViewer({
   const [finish, setFinish] = useState<CcgFinish>(initialFinish);
   const [artVariant, setArtVariant] = useState<CcgArtVariant>(initialArtVariant);
   const [variantIndex, setVariantIndex] = useState(clickedVariantIndex);
-  const [phase, setPhase] = useState<ViewerPhase>(sharedTransition ? "open" : "entering");
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [phase, setPhase] = useState<ViewerPhase>(sharedTransition || prefersReducedMotion ? "open" : "entering");
   const [forcedPointer, setForcedPointer] = useState<{ x: number; y: number }>();
-  const [motionTiltState, setMotionTiltState] = useState<MotionTiltState>("hidden");
+  const hydrated = useHydrated();
+  const detectedMotionTilt = useMemo(() => (hydrated ? detectMotionTilt() : "hidden"), [hydrated]);
+  const [chosenMotionTilt, setMotionTiltState] = useState<MotionTiltState | null>(null);
+  const motionTiltState = chosenMotionTilt ?? detectedMotionTilt;
   const viewerRef = useRef<HTMLDivElement>(null);
   const cardMotionRef = useRef<HTMLDivElement>(null);
   const forcedPointerBoundsRef = useRef<Pick<DOMRect, "left" | "top" | "right" | "bottom" | "width" | "height"> | null>(null);
@@ -189,17 +206,8 @@ export default function CardViewer({
   }, [onClose]);
 
   useEffect(() => {
-    const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!coarsePointer || reducedMotion) return;
-    const supported = window.isSecureContext
-      && "DeviceOrientationEvent" in window
-      && "ondeviceorientation" in window;
-    setMotionTiltState(supported ? "available" : "hidden");
-  }, []);
-
-  useEffect(() => {
     if (motionTiltState !== "enabled") return;
+    const motionRoot = cardMotionRef.current;
     let origin: { beta: number; gamma: number; angle: number } | null = null;
     let smoothedX = 0.5;
     let smoothedY = 0.5;
@@ -234,7 +242,7 @@ export default function CardViewer({
       if (frame !== null) return;
       frame = window.requestAnimationFrame(() => {
         frame = null;
-        const element = cardMotionRef.current?.querySelector<HTMLElement>("[data-ccg-card]");
+        const element = motionRoot?.querySelector<HTMLElement>("[data-ccg-card]");
         if (!element || !pending) return;
         element.dataset.pointerActive = "true";
         applyCardMaterial(element, pending.x, pending.y);
@@ -247,7 +255,7 @@ export default function CardViewer({
       window.clearTimeout(unavailableTimer);
       window.removeEventListener("deviceorientation", handleOrientation);
       if (frame !== null) window.cancelAnimationFrame(frame);
-      const element = cardMotionRef.current?.querySelector<HTMLElement>("[data-ccg-card]");
+      const element = motionRoot?.querySelector<HTMLElement>("[data-ccg-card]");
       if (!element) return;
       delete element.dataset.pointerActive;
       resetCardMaterial(element);
@@ -347,9 +355,8 @@ export default function CardViewer({
 
     if (!sharedTransition) {
       setOriginTransform();
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setPhase("open");
-      } else {
+      // With reduced motion the viewer starts open.
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         enterFrameRef.current = window.requestAnimationFrame(() => {
           enterFrameRef.current = window.requestAnimationFrame(() => setPhase("open"));
         });

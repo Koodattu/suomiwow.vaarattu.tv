@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useGuildSchedules } from "@/lib/queries";
 import { getGuildProfileUrl } from "@/lib/utils";
 import { GuildSchedule, RaidScheduleDay } from "@/types";
@@ -38,7 +39,7 @@ export default function TimetablePage() {
   };
 
   const { data, isLoading, error: queryError } = useGuildSchedules();
-  const schedules = data ?? [];
+  const schedules = useMemo(() => data ?? [], [data]);
   const sortedSchedules = useMemo(
     () =>
       [...schedules].sort((a, b) => {
@@ -53,17 +54,12 @@ export default function TimetablePage() {
     [schedules],
   );
   const [selectedGuild, setSelectedGuild] = useState<string>("all");
-  const [selectedDay, setSelectedDay] = useState<string>("");
+  const [chosenDay, setSelectedDay] = useState<string>("");
   const [currentTime, setCurrentTime] = useState(new Date());
-
-  // Initialize selectedDay to today (using English key)
-  useEffect(() => {
-    if (!selectedDay) {
-      const today = new Date();
-      const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-      setSelectedDay(days[today.getDay()]);
-    }
-  }, [selectedDay]);
+  // Until a day is chosen, show the visitor's today (an English key). The server does not know their time zone.
+  const hydrated = useHydrated();
+  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const selectedDay = chosenDay || (hydrated ? days[currentTime.getDay()] : "");
 
   // Update current time every minute
   useEffect(() => {

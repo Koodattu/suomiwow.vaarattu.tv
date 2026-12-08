@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { FaTrash } from "react-icons/fa";
@@ -9,44 +10,47 @@ import { api } from "@/lib/api";
 import type { ReporterPost, ReporterSettingsUpdate, ReporterStatusResponse } from "@/types";
 
 type ReporterSettingKey = keyof ReporterSettingsUpdate;
+type ReporterAdminData = { status: ReporterStatusResponse; posts: ReporterPost[] };
+
+const reporterQueryKey = ["admin", "reporter"] as const;
+const noPosts: ReporterPost[] = [];
 
 export default function ReporterAdminPanel() {
   const t = useTranslations("admin.reporter");
   const locale = useLocale();
-  const [status, setStatus] = useState<ReporterStatusResponse | null>(null);
-  const [posts, setPosts] = useState<ReporterPost[]>([]);
+  const queryClient = useQueryClient();
+  const reporterQuery = useQuery({
+    queryKey: reporterQueryKey,
+    queryFn: async (): Promise<ReporterAdminData> => {
+      const [status, postsResult] = await Promise.all([api.getAdminReporterStatus(), api.getAdminReporterPosts()]);
+      return { status, posts: postsResult.posts };
+    },
+  });
+  const status = reporterQuery.data?.status ?? null;
+  const posts = reporterQuery.data?.posts ?? noPosts;
+  const loading = reporterQuery.isFetching;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [language, setLanguage] = useState<"en" | "fi">("en");
-  const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [savingSetting, setSavingSetting] = useState<ReporterSettingKey | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const dateFormatter = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }), [locale]);
   const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const selectedPost = posts.find((post) => post.id === selectedId) || posts[0] || null;
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [statusResult, postsResult] = await Promise.all([api.getAdminReporterStatus(), api.getAdminReporterPosts()]);
-      setStatus(statusResult);
-      setPosts(postsResult.posts);
-      setSelectedId((current) => (current && postsResult.posts.some((post) => post.id === current) ? current : postsResult.posts[0]?.id || null));
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : t("loadError"));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const loadError = reporterQuery.isError && !reporterQuery.isFetching
+    ? reporterQuery.error instanceof Error ? reporterQuery.error.message : t("loadError")
+    : null;
+  const error = actionError ?? loadError;
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = async () => {
+    setError(null);
+    await reporterQuery.refetch();
+  };
 
   const generate = async () => {
     setGenerating(true);
@@ -104,16 +108,19 @@ export default function ReporterAdminPanel() {
     setNotice(null);
     try {
       const result = await api.updateAdminReporterSettings({ [key]: value });
-      setStatus((current) => current ? {
+      queryClient.setQueryData<ReporterAdminData>(reporterQueryKey, (current) => current && {
         ...current,
-        config: {
-          ...current.config,
-          featureEnabled: result.settings.featureEnabled,
-          automationEnabled: result.settings.automationEnabled,
-          autoPublish: result.settings.autoPublish,
-          settingsUpdatedAt: result.settings.updatedAt,
+        status: {
+          ...current.status,
+          config: {
+            ...current.status.config,
+            featureEnabled: result.settings.featureEnabled,
+            automationEnabled: result.settings.automationEnabled,
+            autoPublish: result.settings.autoPublish,
+            settingsUpdatedAt: result.settings.updatedAt,
+          },
         },
-      } : current);
+      });
       setNotice(t("settingsSaved"));
     } catch (settingsError) {
       setError(settingsError instanceof Error ? settingsError.message : t("settingsError"));

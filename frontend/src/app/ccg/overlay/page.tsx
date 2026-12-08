@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { CSSProperties } from "react";
 import CollectibleCard from "@/components/ccg/CollectibleCard";
 import { getPackTheme } from "@/components/ccg/PackBoosterVisual";
 import { api } from "@/lib/api";
+import { useHydrated } from "@/lib/use-hydrated";
 import { getCcgAnnouncerSoundSequences, getCcgPlaybackVolume, playCcgSoundSequence, preloadCcgSounds } from "@/lib/ccg-audio";
 import { CCG_CARD_SLIDE_SOUNDS, getCcgQualityRevealSoundFile, hasCcgQualityRevealSound } from "@/lib/ccg-reveal-audio";
 import type { CcgOverlayEvent } from "@/types";
@@ -38,7 +39,11 @@ function playAudio(audio: HTMLAudioElement | null, channel: "effects" | "quips" 
 export default function CcgOverlayPage() {
   const t = useTranslations("ccg.overlay");
   const locale = useLocale() === "fi" ? "fi" : "en";
-  const [token, setToken] = useState("");
+  const hydrated = useHydrated();
+  const token = useMemo(
+    () => (hydrated ? new URLSearchParams(window.location.hash.slice(1)).get("token")?.trim() || "" : ""),
+    [hydrated],
+  );
   const [event, setEvent] = useState<CcgOverlayEvent | null>(null);
   const [phase, setPhase] = useState<RevealPhase>("entering");
   const [cardReady, setCardReady] = useState(false);
@@ -76,40 +81,36 @@ export default function CcgOverlayPage() {
     pollTimerRef.current = window.setTimeout(() => void pollRef.current(), delay);
   }, [clearPollTimer, token]);
 
-  pollRef.current = async () => {
-    if (!token || stoppedRef.current || busyRef.current || !activeRef.current) return;
-    const controller = new AbortController();
-    pollRequestRef.current = controller;
-    try {
-      const next = await api.getTwitchCcgOverlayNext(token, controller.signal);
-      if (!activeRef.current) return;
-      if (!next) {
-        schedulePoll(1000);
-        return;
+  useLayoutEffect(() => {
+    pollRef.current = async () => {
+      if (!token || stoppedRef.current || busyRef.current || !activeRef.current) return;
+      const controller = new AbortController();
+      pollRequestRef.current = controller;
+      try {
+        const next = await api.getTwitchCcgOverlayNext(token, controller.signal);
+        if (!activeRef.current) return;
+        if (!next) {
+          schedulePoll(1000);
+          return;
+        }
+        busyRef.current = true;
+        setCardReady(false);
+        setPhase("entering");
+        setEvent(next);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        const overlayError = error as Error & { status?: number; code?: string };
+        if (overlayError.status === 401 || overlayError.code === "overlay_disabled") {
+          stoppedRef.current = true;
+          clearPollTimer();
+          return;
+        }
+        schedulePoll(5000);
+      } finally {
+        if (pollRequestRef.current === controller) pollRequestRef.current = null;
       }
-      busyRef.current = true;
-      setCardReady(false);
-      setPhase("entering");
-      setEvent(next);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      const overlayError = error as Error & { status?: number; code?: string };
-      if (overlayError.status === 401 || overlayError.code === "overlay_disabled") {
-        stoppedRef.current = true;
-        clearPollTimer();
-        return;
-      }
-      schedulePoll(5000);
-    } finally {
-      if (pollRequestRef.current === controller) pollRequestRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    const hashToken = new URLSearchParams(window.location.hash.slice(1)).get("token")?.trim() || "";
-    if (!hashToken) stoppedRef.current = true;
-    setToken(hashToken);
-  }, []);
+    };
+  });
 
   useEffect(() => {
     if (!token || stoppedRef.current) return;
@@ -166,7 +167,6 @@ export default function CcgOverlayPage() {
       sequenceTimersRef.current.push(timer);
     };
 
-    setPhase("entering");
     later(80, () => {
       setPhase("sealed");
       playAudio(slideAudioRefs.current[randomIndex(slideAudioRefs.current.length)] ?? null, "effects", 0.36);

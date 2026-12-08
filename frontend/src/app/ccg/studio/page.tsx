@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import { FaCheck, FaChevronDown, FaLock, FaMagnifyingGlass, FaPlus, FaSpinner, FaTwitch, FaXmark } from "react-icons/fa6";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { api, ApiError } from "@/lib/api";
 import { CCG_CLASS_COLORS } from "@/lib/ccg";
@@ -35,9 +36,18 @@ export default function StudioPage() {
   const key = ["ccg", "studio", user?.discord.username];
   const [workspace, setWorkspace] = useState<Workspace>(null);
   const [placements, setPlacements] = useState<Record<string, string>>({});
-  const [feedback, setFeedback] = useState<StudioFeedback | null>(null);
+  const searchParams = useSearchParams();
+  // A Battle.net connection returns here with its result in the address.
+  const [feedback, setFeedback] = useState<StudioFeedback | null>(() => {
+    const error = searchParams.get("error");
+    if (error) {
+      const errorKey = t.has(`studio.errors.${error}`) ? `studio.errors.${error}` : "studio.errors.battlenet_failed";
+      return { path: "battlenet", message: t(errorKey), error: true, code: error };
+    }
+    return searchParams.get("connected") === "battlenet" ? { path: "battlenet", message: t("studio.feedback.battlenetConnected") } : null;
+  });
   const [search, setSearch] = useState("");
-  const [accounts, setAccounts] = useState<StudioAccountPanel | null>(null);
+  const [accounts, setAccounts] = useState<StudioAccountPanel | null>(() => (feedback?.path === "battlenet" ? "battlenet" : null));
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [savedDrafts, setSavedDrafts] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -48,18 +58,8 @@ export default function StudioPage() {
   const dirtyRef = useRef(false);
   const requestRef = useRef(false);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const error = params.get("error");
-    if (error) {
-      setAccounts("battlenet");
-      const errorKey = t.has(`studio.errors.${error}`) ? `studio.errors.${error}` : "studio.errors.battlenet_failed";
-      setFeedback({ path: "battlenet", message: t(errorKey), error: true, code: error });
-    } else if (params.get("connected") === "battlenet") {
-      setAccounts("battlenet");
-      setFeedback({ path: "battlenet", message: t("studio.feedback.battlenetConnected") });
-    } else return;
-    window.history.replaceState(null, "", "/ccg/studio");
-  }, [t]);
+    if (searchParams.get("error") || searchParams.get("connected") === "battlenet") window.history.replaceState(null, "", "/ccg/studio");
+  }, [searchParams]);
   const onDirty = useCallback((dirty: boolean) => { dirtyRef.current = dirty; }, []);
   useEffect(() => {
     if (feedback?.error && feedback.characterKey) characterButtons.current[feedback.characterKey]?.focus({ preventScroll: true });

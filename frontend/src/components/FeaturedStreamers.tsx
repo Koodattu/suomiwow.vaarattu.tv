@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LiveStreamer } from "@/types";
@@ -7,6 +8,18 @@ import { useLiveStreamers } from "@/lib/queries";
 import { getTwitchThumbnailUrl, formatPhaseDisplay, formatPercent } from "@/lib/utils";
 
 const MAX_FEATURED = 7;
+
+// Small deterministic generator, so the featured picks stay put across re-renders.
+function seededRandom(seed: number) {
+  let state = Math.floor(seed * 2 ** 32) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
 
 export default function FeaturedStreamers() {
   const { data: liveStreamers } = useLiveStreamers();
@@ -31,7 +44,8 @@ export default function FeaturedStreamers() {
     return () => window.removeEventListener("resize", updateVisibleCount);
   }, []);
 
-  // Pick up to MAX_FEATURED random WoW-playing streamers
+  // Pick up to MAX_FEATURED random WoW-playing streamers, with one shuffle seed per visit.
+  const [shuffleSeed] = useState(() => Math.random());
   const featured = useMemo(() => {
     if (!liveStreamers) return [];
     const wowStreamers = liveStreamers.filter((s) => s.isPlayingWoW && s.guild.isCurrentlyRaiding);
@@ -39,12 +53,13 @@ export default function FeaturedStreamers() {
 
     // Fisher-Yates shuffle, pick first MAX_FEATURED
     const shuffled = [...wowStreamers];
+    const random = seededRandom(shuffleSeed);
     for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
     return shuffled.slice(0, MAX_FEATURED);
-  }, [liveStreamers]);
+  }, [liveStreamers, shuffleSeed]);
 
   const displayStreamers = featured.slice(0, visibleCount);
 
@@ -64,11 +79,13 @@ export default function FeaturedStreamers() {
             className="relative shrink-0 w-[200px] md:w-60 max-w-60 aspect-video rounded-lg overflow-hidden group cursor-pointer border border-gray-700/50 hover:border-purple-500/60 transition-all hover:scale-[1.02]"
           >
             {/* Thumbnail */}
-            <img
+            <Image
               src={getTwitchThumbnailUrl(streamer.channelName, 440, 248)}
               alt={`${streamer.channelName} stream`}
+              width={440}
+              height={248}
+              unoptimized
               className="absolute inset-0 w-full h-full object-cover"
-              loading="lazy"
             />
 
             {/* Gradient overlays for text readability */}

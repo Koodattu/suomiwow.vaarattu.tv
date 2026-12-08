@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import NextImage from "next/image";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import GuildCrest from "@/components/GuildCrest";
@@ -68,14 +69,12 @@ function mixChannel(source: number, target: number) {
 function TintedHorseRacer({ crest }: { crest?: GuildCrestType }) {
   const color = colorObjectFromCrest(crest);
   const cacheKey = `shirt-${Math.round(color.r)}-${Math.round(color.g)}-${Math.round(color.b)}`;
-  const [src, setSrc] = useState(() => tintedRacerCache.get(cacheKey) ?? HORSE_RACER_SRC);
+  // Keeps the previous racer on screen while a new guild color is tinted.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const src = tintedRacerCache.get(cacheKey) ?? loadedSrc ?? HORSE_RACER_SRC;
 
   useEffect(() => {
-    const cached = tintedRacerCache.get(cacheKey);
-    if (cached) {
-      setSrc(cached);
-      return;
-    }
+    if (tintedRacerCache.has(cacheKey)) return;
 
     let isMounted = true;
 
@@ -117,11 +116,11 @@ function TintedHorseRacer({ crest }: { crest?: GuildCrestType }) {
         tintedRacerCache.set(cacheKey, tintedSrc);
 
         if (isMounted) {
-          setSrc(tintedSrc);
+          setLoadedSrc(tintedSrc);
         }
       })
       .catch(() => {
-        if (isMounted) setSrc(HORSE_RACER_SRC);
+        if (isMounted) setLoadedSrc(HORSE_RACER_SRC);
       });
 
     return () => {
@@ -129,7 +128,7 @@ function TintedHorseRacer({ crest }: { crest?: GuildCrestType }) {
     };
   }, [cacheKey, color.b, color.g, color.r]);
 
-  return <img src={src} alt="" className="h-10 w-10 object-contain" aria-hidden="true" />;
+  return <NextImage src={src} alt="" width={40} height={40} className="h-10 w-10 object-contain" aria-hidden="true" />;
 }
 
 function RacerSprite({ entry, mode, umaImage }: { entry: RaceEntry; mode: HorseRaceDisplayMode; umaImage: string }) {
@@ -152,7 +151,7 @@ function RacerSprite({ entry, mode, umaImage }: { entry: RaceEntry; mode: HorseR
   if (mode === "uma") {
     return (
       <div className="h-12 w-12 shrink-0" aria-hidden="true">
-        <img src={`/uma/${umaImage}`} alt="" className="h-12 w-12 object-contain" />
+        <NextImage src={`/uma/${umaImage}`} alt="" width={48} height={48} className="h-12 w-12 object-contain" />
       </div>
     );
   }
@@ -314,12 +313,12 @@ function RaceTrack({ race, activeMode, showCharacters, showBackground, umaAssign
         {showCharacters && (
           <>
             <div className="pointer-events-none absolute left-2 top-20 z-0 flex -translate-y-1/2 items-center gap-1" aria-hidden="true">
-              <img src="/yolobolt.png" alt="" className="h-[118px] w-auto object-contain opacity-95" />
+              <NextImage src="/yolobolt.png" alt="" width={118} height={118} className="h-[118px] w-auto object-contain opacity-95" />
               <div className="-ml-6 mt-2 text-[11px] font-semibold leading-3 text-purple-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">Yolobolt&apos;s Horses</div>
             </div>
             <div className="pointer-events-none absolute right-2 top-20 z-0 flex -translate-y-1/2 items-center gap-1" aria-hidden="true">
               <div className="z-20 -mr-7 mt-2 text-[11px] font-semibold leading-3 text-cyan-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">LakuClap Lovewatching</div>
-              <img src="/lakuclap.png" alt="" className="z-10 h-40 w-auto object-contain opacity-95" />
+              <NextImage src="/lakuclap.png" alt="" width={160} height={160} className="z-10 h-40 w-auto object-contain opacity-95" />
             </div>
           </>
         )}

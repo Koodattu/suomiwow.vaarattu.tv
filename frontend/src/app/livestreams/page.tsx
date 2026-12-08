@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import Image from "next/image";
+import { useEffect, useState, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { LiveStreamer } from "@/types";
 import { useLiveStreamers } from "@/lib/queries";
 import { formatPhaseDisplay, formatPercent, getTwitchThumbnailUrl } from "@/lib/utils";
@@ -11,6 +13,23 @@ declare global {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     Twitch: any;
   }
+}
+
+const TWITCH_PLAYER_SCRIPT = "https://player.twitch.tv/js/embed/v1.js";
+
+/** Loads the Twitch player script once and reports when it is ready. */
+function subscribeToTwitchPlayer(onLoad: () => void) {
+  if (window.Twitch) return () => {};
+  let script = document.querySelector<HTMLScriptElement>(`script[src="${TWITCH_PLAYER_SCRIPT}"]`);
+  if (!script) {
+    script = document.createElement("script");
+    script.src = TWITCH_PLAYER_SCRIPT;
+    script.async = true;
+    document.head.appendChild(script);
+  }
+  const loadingScript = script;
+  loadingScript.addEventListener("load", onLoad);
+  return () => loadingScript.removeEventListener("load", onLoad);
 }
 
 interface StreamerCardProps {
@@ -38,7 +57,7 @@ function StreamerCard({ streamer, isSelected, onToggle, disabled, extraInfo }: S
     >
       {/* Thumbnail */}
       <div className="relative w-[100px] md:w-[120px] shrink-0 bg-gray-900">
-        <img src={getTwitchThumbnailUrl(streamer.channelName, 320, 180)} alt={streamer.channelName} className="w-full h-full object-cover" loading="lazy" />
+        <Image src={getTwitchThumbnailUrl(streamer.channelName, 320, 180)} alt={streamer.channelName} width={320} height={180} unoptimized className="w-full h-full object-cover" />
         <span className="absolute bottom-0.5 left-0.5 bg-red-600 text-white text-[9px] font-bold px-1 rounded uppercase leading-tight">Live</span>
       </div>
 
@@ -86,58 +105,37 @@ function StreamerCard({ streamer, isSelected, onToggle, disabled, extraInfo }: S
 
 export default function LivestreamsPage() {
   const { data, isLoading, error } = useLiveStreamers();
-  const liveStreamers = data ?? [];
+  const liveStreamers = useMemo(() => data ?? [], [data]);
+  const searchParams = useSearchParams();
+  const [requestedChannels] = useState(() => searchParams.get("streams")?.split(",").filter(Boolean) ?? []);
   const [selectedStreamers, setSelectedStreamers] = useState<LiveStreamer[]>([]);
   const [activeChat, setActiveChat] = useState<string | "all" | null>(null);
   const [chatVisible, setChatVisible] = useState(true);
   const [spotlightStream, setSpotlightStream] = useState<string | null>(null);
-  const [twitchScriptLoaded, setTwitchScriptLoaded] = useState(false);
+  const twitchScriptLoaded = useSyncExternalStore(subscribeToTwitchPlayer, () => Boolean(window.Twitch), () => false);
   const [urlInitialized, setUrlInitialized] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playerRefs = useRef<Record<string, any>>({});
   const previousSpotlightRef = useRef<string | null>(null);
   const qualityInitializedRef = useRef<Record<string, boolean>>({});
 
-  // Load Twitch Player script
-  useEffect(() => {
-    if (typeof window !== "undefined" && !window.Twitch) {
-      const script = document.createElement("script");
-      script.src = "https://player.twitch.tv/js/embed/v1.js";
-      script.async = true;
-      script.onload = () => {
-        setTwitchScriptLoaded(true);
-      };
-      document.head.appendChild(script);
-    } else if (window.Twitch) {
-      setTwitchScriptLoaded(true);
+  // Select the streams from the address once the live list has loaded.
+  if (!urlInitialized && (liveStreamers.length > 0 || !isLoading)) {
+    setUrlInitialized(true);
+    const streamersToSelect = liveStreamers.filter((s) => requestedChannels.includes(s.channelName));
+    if (streamersToSelect.length > 0) {
+      setSelectedStreamers(streamersToSelect);
+      setActiveChat(streamersToSelect.length === 1 ? streamersToSelect[0].channelName : "all");
     }
-  }, []);
+  }
 
-  // Initialize from URL on first load
-  useEffect(() => {
-    if (typeof window !== "undefined" && !urlInitialized && liveStreamers.length > 0) {
-      const params = new URLSearchParams(window.location.search);
-      const streamsParam = params.get("streams");
-
-      if (streamsParam) {
-        const channelNames = streamsParam.split(",").filter(Boolean);
-        const streamersToSelect = liveStreamers.filter((s) => channelNames.includes(s.channelName));
-
-        if (streamersToSelect.length > 0) {
-          setSelectedStreamers(streamersToSelect);
-
-          // Set active chat based on number of streams
-          if (streamersToSelect.length === 1) {
-            setActiveChat(streamersToSelect[0].channelName);
-          } else if (streamersToSelect.length > 1) {
-            setActiveChat("all");
-          }
-        }
-      }
-
-      setUrlInitialized(true);
-    }
-  }, [liveStreamers, urlInitialized]);
+  // Drop streams that went offline whenever the live list refreshes.
+  const [checkedLiveData, setCheckedLiveData] = useState(data);
+  if (data && data !== checkedLiveData) {
+    setCheckedLiveData(data);
+    const liveChannelNames = new Set(data.map((s) => s.channelName));
+    setSelectedStreamers((prev) => prev.filter((s) => liveChannelNames.has(s.channelName)));
+  }
 
   // Update URL when selected streamers change
   useEffect(() => {
@@ -156,30 +154,6 @@ export default function LivestreamsPage() {
       window.history.replaceState({}, "", newUrl);
     }
   }, [selectedStreamers, urlInitialized]);
-
-  // Remove offline streams from selectedStreamers when data refreshes
-  useEffect(() => {
-    if (!data) return;
-    setSelectedStreamers((prev) => {
-      const liveChannelNames = new Set(data.map((s) => s.channelName));
-      const stillLive = prev.filter((s) => liveChannelNames.has(s.channelName));
-      if (stillLive.length < prev.length) {
-        const removed = prev.filter((s) => !liveChannelNames.has(s.channelName));
-        console.log(
-          "Removed offline streams:",
-          removed.map((s) => s.channelName),
-        );
-      }
-      return stillLive;
-    });
-  }, [data]);
-
-  // Mark URL as initialized after first fetch completes
-  useEffect(() => {
-    if (!isLoading && !urlInitialized) {
-      setUrlInitialized(true);
-    }
-  }, [isLoading, urlInitialized]);
 
   // Control player volume and quality based on spotlight state
   useEffect(() => {

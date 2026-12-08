@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import CollectibleCard from "@/components/ccg/CollectibleCard";
 import { api } from "@/lib/api";
+import { updateAdminCcgCardSearchResults, useAdminCcgCardSearch } from "@/components/admin/useAdminCcgCardSearch";
 import { formatRealmName } from "@/lib/utils";
 import type { CcgAlternativeArt, CcgCard, CcgQuip } from "@/types";
 
@@ -22,6 +25,16 @@ type Draft = {
 };
 
 type AssetState = "idle" | "loading" | "ready" | "error";
+
+// A preview's load state belongs to the file path that loaded; a new path starts loading again.
+function useAssetState(path: string | null) {
+  const [loaded, setLoaded] = useState<{ path: string; state: "ready" | "error" } | null>(null);
+  const state: AssetState = !path ? "idle" : loaded?.path === path ? loaded.state : "loading";
+  const setState = (next: "ready" | "error") => {
+    if (path) setLoaded({ path, state: next });
+  };
+  return [state, setState] as const;
+}
 
 const emptyDraft: Draft = {
   characterArtFilename: "",
@@ -76,73 +89,31 @@ function withCustomization(card: CcgCard, alternativeArt: CcgAlternativeArt | nu
 export default function CcgAlternativeArtManager({ onError, onNotice }: Props) {
   const t = useTranslations("admin.ccg.alternativeArt");
   const ccg = useTranslations("ccg");
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [cards, setCards] = useState<CcgCard[]>([]);
   const [selectedCard, setSelectedCard] = useState<CcgCard | null>(null);
-  const [selectedVariantId, setSelectedVariantId] = useState("");
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [characterAssetState, setCharacterAssetState] = useState<AssetState>("idle");
-  const [backgroundAssetState, setBackgroundAssetState] = useState<AssetState>("idle");
-  const [quipAssetState, setQuipAssetState] = useState<AssetState>("idle");
-  const [loading, setLoading] = useState(false);
+  // The draft and chosen variant belong to the selected card; selecting or saving a card starts from its saved values.
+  const [cardEdits, setCardEdits] = useState<{ card: CcgCard | null; draft?: Draft; variantId?: string }>({ card: null });
+  const edits = cardEdits.card === selectedCard ? cardEdits : { card: selectedCard };
+  const draft = edits.draft ?? (selectedCard ? draftFromCustomization(selectedCard.alternativeArt, selectedCard.quip) : emptyDraft);
+  const setDraft = (update: (current: Draft) => Draft) => setCardEdits({ ...edits, draft: update(draft) });
+  const cardSearch = useAdminCcgCardSearch(search, 12);
+  const cards = cardSearch.cards;
+  const loading = cardSearch.loading;
   const [saving, setSaving] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const activeSearchRef = useRef("");
-
-  useEffect(() => {
-    const trimmedSearch = search.trim();
-    activeSearchRef.current = trimmedSearch;
-    if (trimmedSearch.length < 2) {
-      setDebouncedSearch("");
-      setCards([]);
-      setLoading(false);
-      setSearchError(null);
-      return;
-    }
-    setLoading(true);
-    const timer = window.setTimeout(() => setDebouncedSearch(trimmedSearch), 180);
-    return () => window.clearTimeout(timer);
-  }, [search]);
-
-  useEffect(() => {
-    if (debouncedSearch.length < 2) return;
-    let cancelled = false;
-    setLoading(true);
-    setSearchError(null);
-    void api.searchAdminCcgCards(debouncedSearch, 12)
-      .then((result) => {
-        if (cancelled || result.search !== activeSearchRef.current) return;
-        setCards(result.cards);
-      })
-      .catch((error) => {
-        if (!cancelled) setSearchError(error instanceof Error ? error.message : t("loadError"));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch, t]);
+  const searchError = cardSearch.error ? (cardSearch.error instanceof Error ? cardSearch.error.message : t("loadError")) : null;
 
   const variants = useMemo(
     () => selectedCard?.variants?.map((variant) => variant.card) ?? (selectedCard ? [selectedCard] : []),
     [selectedCard],
   );
   const hasCommunityVariant = variants.some((variant) => variant.set.kind === "community");
+  // A card with saved background art opens on its community variant, where that art shows.
+  const communityVariant = selectedCard?.variants?.find((variant) => variant.card.set.kind === "community")?.card;
+  const defaultVariant = selectedCard?.alternativeArt?.backgroundArtEnabled && communityVariant ? communityVariant : variants[0];
+  const selectedVariantId = edits.variantId ?? defaultVariant?.id ?? "";
+  const setSelectedVariantId = (variantId: string) => setCardEdits({ ...edits, variantId });
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? variants[0] ?? null;
-
-  useEffect(() => {
-    if (!selectedCard) {
-      setDraft(emptyDraft);
-      setSelectedVariantId("");
-      return;
-    }
-    setDraft(draftFromCustomization(selectedCard.alternativeArt, selectedCard.quip));
-    const communityVariant = selectedCard.variants?.find((variant) => variant.card.set.kind === "community")?.card;
-    setSelectedVariantId((selectedCard.alternativeArt?.backgroundArtEnabled && communityVariant ? communityVariant : variants[0])?.id ?? "");
-  }, [selectedCard, variants]);
 
   const characterFilenameValid = !draft.characterArtFilename.trim() || imageFilenamePattern.test(draft.characterArtFilename.trim());
   const backgroundFilenameValid = !draft.backgroundArtFilename.trim() || imageFilenamePattern.test(draft.backgroundArtFilename.trim());
@@ -152,15 +123,9 @@ export default function CcgAlternativeArtManager({ onError, onNotice }: Props) {
   const backgroundPath = backgroundFilenameValid ? assetPath("background", draft.backgroundArtFilename) : null;
   const quipPath = quipFilenameValid ? quipAudioPath(draft.quipAudioFilename) : null;
 
-  useEffect(() => {
-    setCharacterAssetState(characterPath ? "loading" : "idle");
-  }, [characterPath]);
-  useEffect(() => {
-    setBackgroundAssetState(backgroundPath ? "loading" : "idle");
-  }, [backgroundPath]);
-  useEffect(() => {
-    setQuipAssetState(quipPath ? "loading" : "idle");
-  }, [quipPath]);
+  const [characterAssetState, setCharacterAssetState] = useAssetState(characterPath);
+  const [backgroundAssetState, setBackgroundAssetState] = useAssetState(backgroundPath);
+  const [quipAssetState, setQuipAssetState] = useAssetState(quipPath);
 
   const savedDraft = draftFromCustomization(selectedCard?.alternativeArt ?? null, selectedCard?.quip ?? null);
   const changed = JSON.stringify(draft) !== JSON.stringify(savedDraft);
@@ -207,7 +172,7 @@ export default function CcgAlternativeArtManager({ onError, onNotice }: Props) {
       });
       const updatedCard = withCustomization(selectedCard, result.alternativeArt, result.quip);
       setSelectedCard(updatedCard);
-      setCards((current) => current.map((card) => card.id === selectedCard.id ? withCustomization(card, result.alternativeArt, result.quip) : card));
+      updateAdminCcgCardSearchResults(queryClient, (card) => card.id === selectedCard.id ? withCustomization(card, result.alternativeArt, result.quip) : card);
       onNotice(t("saved", { name: selectedCard.name }));
     } catch (error) {
       onError(error instanceof Error ? error.message : t("saveError"));
@@ -329,10 +294,13 @@ export default function CcgAlternativeArtManager({ onError, onNotice }: Props) {
                       onError={() => setCharacterAssetState("error")}
                     />
                   ) : (
-                    <img
+                    <Image
                       key={characterPath}
                       src={characterPath}
                       alt=""
+                      width={64}
+                      height={64}
+                      unoptimized
                       className="h-16 w-16 rounded-md object-contain outline outline-1 -outline-offset-1 outline-white/10"
                       onLoad={() => setCharacterAssetState("ready")}
                       onError={() => setCharacterAssetState("error")}
@@ -388,10 +356,13 @@ export default function CcgAlternativeArtManager({ onError, onNotice }: Props) {
                       onError={() => setBackgroundAssetState("error")}
                     />
                   ) : (
-                    <img
+                    <Image
                       key={backgroundPath}
                       src={backgroundPath}
                       alt=""
+                      width={96}
+                      height={64}
+                      unoptimized
                       className="h-16 w-24 rounded-md object-cover outline outline-1 -outline-offset-1 outline-white/10"
                       onLoad={() => setBackgroundAssetState("ready")}
                       onError={() => setBackgroundAssetState("error")}

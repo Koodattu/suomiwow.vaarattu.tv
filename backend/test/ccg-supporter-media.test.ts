@@ -137,7 +137,9 @@ test("GIF, WebM and AVIF artwork share the 2:1 width limit", async (t) => {
         await sharp({ create: { width, height: 100, channels: 4, background: "red" } }).png().toFile(source);
         const fixture = path.join(directory, `fixture.${format}`);
         await execute(process.env.FFMPEG_PATH || "ffmpeg", ["-v", "error", "-i", source,
-          "-frames:v", "1", "-threads", "1", ...(format === "avif" ? ["-c:v", "libaom-av1", "-cpu-used", "8"] : []), fixture], { windowsHide: true });
+          "-frames:v", "1", "-threads", "1", ...(format === "avif" ? ["-c:v", "libaom-av1", "-cpu-used", "8"] : []),
+          // VP9 rejects the RGBA input format ffmpeg would otherwise pick from the PNG.
+          ...(format === "webm" ? ["-pix_fmt", "yuva420p"] : []), fixture], { windowsHide: true });
         const input = await readFile(fixture);
         const normalized = media.prepare(new mongoose.Types.ObjectId(), "image", input);
         if (width === 202) await assert.rejects(normalized, { code: "media_image_aspect_ratio" });
@@ -191,7 +193,12 @@ test("recoverable MP3 damage is re-encoded into clean audio", async () => {
       (error: unknown) => /Invalid data|Header missing/i.test(String((error as { stderr?: string }).stderr)), "The fixture must reproduce strict decoder rejection");
     const result = await normalizeSupporterAudio(damaged, await mkdtemp(path.join(root, "normalize-")));
     assert.equal(result.contentType, "audio/mpeg");
-    assert.ok(Math.abs(result.duration - 1) < 0.01);
+    // FFmpeg versions pad MP3 encodes differently, so compare with the undamaged encode.
+    const undamaged = await execute(process.env.FFMPEG_PATH || "ffmpeg", ["-v", "error", "-i", encoded, "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1"],
+      { encoding: "buffer", maxBuffer: 2 * 1024 * 1024, windowsHide: true });
+    const expected = undamaged.stdout.length / 96_000;
+    assert.ok(Math.abs(expected - 1) < 0.06, `undamaged encode lasts ${expected} s`);
+    assert.ok(Math.abs(result.duration - expected) < 0.01, `recovered ${result.duration} s of ${expected} s`);
     const output = path.join(root, "clean.mp3");
     await writeFile(output, result.data);
     const verified = await execute(process.env.FFMPEG_PATH || "ffmpeg", ["-v", "error", "-xerror", "-i", output, "-f", "null", "-"], { windowsHide: true });

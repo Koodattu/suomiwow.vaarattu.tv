@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import CollectibleCard from "@/components/ccg/CollectibleCard";
-import { api } from "@/lib/api";
+import { useAdminCcgCardSearch } from "@/components/admin/useAdminCcgCardSearch";
 import { CCG_RARITY_KEYS, hasAlternativeArtwork } from "@/lib/ccg";
 import {
   CCG_STUDIO_AFFIXES,
@@ -24,93 +24,52 @@ export default function CcgCardStudio() {
   const t = useTranslations("admin.ccg.studio");
   const ccg = useTranslations("ccg");
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [cards, setCards] = useState<CcgCard[]>([]);
   const [selectedCard, setSelectedCard] = useState<CcgCard | null>(null);
-  const [selectedVariantId, setSelectedVariantId] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // A chosen variant belongs to the card it was chosen on; another card starts from its first variant.
+  const [variantChoice, setVariantChoice] = useState<{ cardId: string; variantId: string } | null>(null);
+  const selectedVariantId = variantChoice && variantChoice.cardId === selectedCard?.id ? variantChoice.variantId : "";
+  const setSelectedVariantId = (variantId: string) => setVariantChoice(selectedCard ? { cardId: selectedCard.id, variantId } : null);
+  const cardSearch = useAdminCcgCardSearch(search, 10);
+  const loading = cardSearch.loading;
+  const error = cardSearch.error ? (cardSearch.error instanceof Error ? cardSearch.error.message : t("loadError")) : null;
+  const cards = useMemo(() => cardSearch.cards.map((card) => {
+    const seenSetIds = new Set<string>();
+    return {
+      ...card,
+      // Admin search returns snapshots newest first.
+      variants: card.variants?.filter((variant) => {
+        const setId = variant.card.set.id;
+        if (seenSetIds.has(setId)) return false;
+        seenSetIds.add(setId);
+        return true;
+      }),
+    };
+  }), [cardSearch.cards]);
   const [finishStage, setFinishStage] = useState<FinishStage>("production");
   const [finishSelections, setFinishSelections] = useState<Record<FinishStage, CcgPreviewFinish>>({
     production: CCG_STUDIO_PRODUCTION_FINISHES[0],
     development: CCG_STUDIO_DEVELOPMENT_FINISHES[0],
   });
   const [affix, setAffix] = useState<CcgPreviewAffix>("none");
-  const [artVariant, setArtVariant] = useState<CcgArtVariant>("standard");
-  const [tierGrade, setTierGrade] = useState<CcgTierGrade>("C");
+  const [chosenArtVariant, setArtVariant] = useState<CcgArtVariant>("standard");
+  // Rarity and crop edits belong to the variant they were made on; another variant starts from its saved values.
+  const [variantEdits, setVariantEdits] = useState<{ variantId: string | null; tierGrade?: CcgTierGrade; raidArtOffsetX?: number }>({ variantId: null });
   const [cardWidth, setCardWidth] = useState(400);
-  const [raidArtOffsetX, setRaidArtOffsetX] = useState(50);
   const [guides, setGuides] = useState(false);
   const [hideCornerIcons, setHideCornerIcons] = useState(false);
   const [hideBadges, setHideBadges] = useState(false);
-  const activeSearchRef = useRef("");
   const finish = finishSelections[finishStage];
   const finishes = finishStage === "production" ? CCG_STUDIO_PRODUCTION_FINISHES : CCG_STUDIO_DEVELOPMENT_FINISHES;
 
-  useEffect(() => {
-    const trimmedSearch = search.trim();
-    activeSearchRef.current = trimmedSearch;
-    if (trimmedSearch.length < 2) {
-      setDebouncedSearch("");
-      setCards([]);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    setLoading(true);
-    const timer = window.setTimeout(() => setDebouncedSearch(trimmedSearch), 180);
-    return () => window.clearTimeout(timer);
-  }, [search]);
-
-  useEffect(() => {
-    if (debouncedSearch.length < 2) return;
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void api.searchAdminCcgCards(debouncedSearch, 10)
-      .then((result) => {
-        if (cancelled || result.search !== activeSearchRef.current) return;
-        setCards(result.cards.map((card) => {
-          const seenSetIds = new Set<string>();
-          return {
-            ...card,
-            // Admin search returns snapshots newest first.
-            variants: card.variants?.filter((variant) => {
-              const setId = variant.card.set.id;
-              if (seenSetIds.has(setId)) return false;
-              seenSetIds.add(setId);
-              return true;
-            }),
-          };
-        }));
-      })
-      .catch((loadError) => {
-        if (!cancelled) setError(loadError instanceof Error ? loadError.message : t("loadError"));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch, t]);
-
   const variants = useMemo(() => selectedCard?.variants?.map((variant) => variant.card) ?? (selectedCard ? [selectedCard] : []), [selectedCard]);
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? variants[0] ?? null;
-  useEffect(() => {
-    setSelectedVariantId(variants[0]?.id ?? "");
-  }, [selectedCard?.id, variants]);
   const alternativeArtAvailable = hasAlternativeArtwork(selectedVariant);
-  useEffect(() => {
-    if (artVariant === "alternative" && !alternativeArtAvailable) setArtVariant("standard");
-  }, [alternativeArtAvailable, artVariant]);
-  useEffect(() => {
-    if (selectedVariant) {
-      setTierGrade(selectedVariant.tierGrade);
-      setRaidArtOffsetX(selectedVariant.backgroundCrop.x);
-    }
-  }, [selectedVariant?.id]);
+  const artVariant: CcgArtVariant = chosenArtVariant === "alternative" && !alternativeArtAvailable ? "standard" : chosenArtVariant;
+  const edits = variantEdits.variantId === (selectedVariant?.id ?? null) ? variantEdits : { variantId: selectedVariant?.id ?? null };
+  const tierGrade = edits.tierGrade ?? selectedVariant?.tierGrade ?? "C";
+  const raidArtOffsetX = edits.raidArtOffsetX ?? selectedVariant?.backgroundCrop.x ?? 50;
+  const setTierGrade = (value: CcgTierGrade) => setVariantEdits({ ...edits, tierGrade: value });
+  const setRaidArtOffsetX = (value: number) => setVariantEdits({ ...edits, raidArtOffsetX: value });
   const previewCard = useMemo(() => selectedVariant ? { ...selectedVariant, tierGrade } : null, [selectedVariant, tierGrade]);
 
   return (

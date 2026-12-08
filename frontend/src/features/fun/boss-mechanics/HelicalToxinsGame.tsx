@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
@@ -10,6 +10,7 @@ import { FaArrowUpRightFromSquare, FaChevronDown } from "react-icons/fa6";
 import AlphaFittedCharacterRender from "@/components/ccg/AlphaFittedCharacterRender";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
+import { useHydrated } from "@/lib/use-hydrated";
 import { CCG_CLASS_COLORS } from "@/lib/ccg";
 import type { BossMechanicCharacter, BossMechanicDifficulty, BossMechanicGuild, BossMechanicLeaderboardEntry } from "@/types";
 import styles from "./helical-toxins.module.css";
@@ -295,9 +296,13 @@ export default function HelicalToxinsGame() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [remainingMs, setRemainingMs] = useState(DIFFICULTY_BY_ID.normal.durationMs);
   const [wipeReason, setWipeReason] = useState<WipeReason>("timeout");
-  const [wipeCount, setWipeCount] = useState(0);
+  const [chosenWipeCount, setWipeCount] = useState<number | null>(null);
   const [clearPulls, setClearPulls] = useState(1);
   const [difficulty, setDifficulty] = useState<BossMechanicDifficulty>("normal");
+  // Wipes are saved in this browser, so the count shows once the page runs there.
+  const hydrated = useHydrated();
+  const storedWipeCount = useMemo(() => (hydrated ? readStoredWipes(difficulty) : 0), [hydrated, difficulty]);
+  const wipeCount = chosenWipeCount ?? storedWipeCount;
   const [guilds, setGuilds] = useState<BossMechanicGuild[]>([]);
   const [selectedGuildId, setSelectedGuildId] = useState("");
   const [leaderboard, setLeaderboard] = useState<BossMechanicLeaderboardEntry[]>([]);
@@ -305,24 +310,19 @@ export default function HelicalToxinsGame() {
   const [readyRenders, setReadyRenders] = useState<Set<string>>(() => new Set());
   const [hoveredPlayerId, setHoveredPlayerId] = useState<string | null>(null);
   const [draggingPlayerId, setDraggingPlayerId] = useState<string | null>(null);
-  playersRef.current = players;
-  wipeCountRef.current = wipeCount;
-  difficultyRef.current = difficulty;
+  // Shown while a requested auto-start waits for the renders; autoStartRef drives the start itself.
+  const [autoStarting, setAutoStarting] = useState(false);
+  useLayoutEffect(() => {
+    playersRef.current = players;
+    wipeCountRef.current = wipeCount;
+    difficultyRef.current = difficulty;
+  }, [players, wipeCount, difficulty]);
   const roundDurationMs = DIFFICULTY_BY_ID[difficulty].durationMs;
 
-  const assembleRaid = useCallback(async (autoStart = false, guildId = selectedGuildIdRef.current) => {
+  // Requests a raid group; only the latest request may place it.
+  const requestRaid = useCallback((guildId: string) => {
     const loadId = ++loadIdRef.current;
-    autoStartRef.current = autoStart;
-    setPhase("loading");
-    setPlayers([]);
-    setWipeReason("timeout");
-    setRemainingMs(DIFFICULTY_BY_ID[difficultyRef.current].durationMs);
-    setReadyRenders(new Set());
-    setHoveredPlayerId(null);
-    setDraggingPlayerId(null);
-    renderHitAreasRef.current.clear();
-    try {
-      const response = await api.getBossMechanicCharacters(guildId || undefined);
+    return api.getBossMechanicCharacters(guildId || undefined).then((response) => {
       if (loadId !== loadIdRef.current) return;
       if (response.characters.length !== PLAYER_COUNT) throw new Error("A full raid group was not returned");
       const arenaRect = arenaRef.current?.getBoundingClientRect();
@@ -333,24 +333,34 @@ export default function HelicalToxinsGame() {
         DIFFICULTY_BY_ID[difficultyRef.current].pairCount,
       ));
       setPhase("ready");
-    } catch {
+    }).catch(() => {
       if (loadId === loadIdRef.current) {
         autoStartRef.current = false;
+        setAutoStarting(false);
         setPhase("error");
       }
-    }
+    });
   }, []);
 
+  const assembleRaid = useCallback(async (autoStart = false, guildId = selectedGuildIdRef.current) => {
+    autoStartRef.current = autoStart;
+    setAutoStarting(autoStart);
+    setPhase("loading");
+    setPlayers([]);
+    setWipeReason("timeout");
+    setRemainingMs(DIFFICULTY_BY_ID[difficultyRef.current].durationMs);
+    setReadyRenders(new Set());
+    setHoveredPlayerId(null);
+    setDraggingPlayerId(null);
+    renderHitAreasRef.current.clear();
+    await requestRaid(guildId);
+  }, [requestRaid]);
+
+  // The first raid group loads into the starting state, so nothing needs resetting.
   useEffect(() => {
-    void assembleRaid();
+    void requestRaid(selectedGuildIdRef.current);
     return () => { loadIdRef.current += 1; };
-  }, [assembleRaid]);
-
-  useEffect(() => {
-    const storedWipes = readStoredWipes(difficultyRef.current);
-    wipeCountRef.current = storedWipes;
-    setWipeCount(storedWipes);
-  }, []);
+  }, [requestRaid]);
 
   useEffect(() => {
     let active = true;
@@ -402,6 +412,7 @@ export default function HelicalToxinsGame() {
   const startRound = () => {
     if (phase !== "ready" || readyRenders.size < PLAYER_COUNT) return;
     autoStartRef.current = false;
+    setAutoStarting(false);
     startedAtRef.current = Date.now();
     setRemainingMs(roundDurationMs);
     setWipeReason("timeout");
@@ -775,8 +786,8 @@ export default function HelicalToxinsGame() {
           ) : null}
           {phase === "ready" ? (
             <div className={styles.overlay}>
-              <h2 className={styles.singleLineTitle}>{readyRenders.size < PLAYER_COUNT || autoStartRef.current ? t("rendering", { count: readyRenders.size }) : t("readyTitle")}</h2>
-              {!autoStartRef.current ? <button type="button" onClick={startRound} disabled={readyRenders.size < PLAYER_COUNT}>{t("start")}</button> : null}
+              <h2 className={styles.singleLineTitle}>{readyRenders.size < PLAYER_COUNT || autoStarting ? t("rendering", { count: readyRenders.size }) : t("readyTitle")}</h2>
+              {!autoStarting ? <button type="button" onClick={startRound} disabled={readyRenders.size < PLAYER_COUNT}>{t("start")}</button> : null}
             </div>
           ) : null}
           {phase === "error" ? (

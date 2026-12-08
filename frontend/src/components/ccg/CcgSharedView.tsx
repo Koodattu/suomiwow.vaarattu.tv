@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -30,7 +31,7 @@ function Attribution({ person, className = "" }: { person: CcgShareAttribution; 
   return (
     <div className={`${styles.sharedAttribution} ${className}`}>
       <span>{t("unboxedBy")}</span>
-      <img src={person.avatarUrl} alt="" />
+      <Image src={person.avatarUrl} alt="" width={28} height={28} unoptimized />
       <strong>{person.username}</strong>
     </div>
   );
@@ -166,7 +167,7 @@ function SharedPack({ pack, packCount, unboxedBy }: { pack: CcgOpening; packCoun
           <header className={styles.sharedPackHeader}>
             <div className={styles.sharedPackType}>{packType}</div>
             <h1 id="ccg-shared-pack-title" className={styles.sharedPackTitle}>
-              <img src={unboxedBy.avatarUrl} alt="" />
+              <Image src={unboxedBy.avatarUrl} alt="" width={36} height={36} unoptimized />
               <span>{packCount > 1
                 ? t("sharedBatchBy", { username: unboxedBy.username, count: packCount })
                 : t("sharedPackBy", { username: unboxedBy.username })}</span>

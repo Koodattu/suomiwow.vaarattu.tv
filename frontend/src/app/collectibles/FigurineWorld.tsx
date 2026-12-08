@@ -9,6 +9,7 @@ import { boxReducer, chooseFigure, createFigurineDrawQueue, initialBox } from "@
 import { createFigurineFileCache } from "@/lib/figurine-cache";
 import { playFigurineCue, prefetchFigurineAudio, preloadFigurineSignature, unlockFigurineAudio } from "@/lib/figurine-audio";
 import { MACHINE_SLOTS, addToCollection, boostedQuality, canSpin, claimQuest, COIN_INTERVAL_MS, crateState, dailyCatchesLeft, dayKey, fishOf, fishRarity, grantReward, landCatch, moveFavorite, swapFavorites, openCrate, questBoard, rollCatch, setFavoriteQuality, showcaseOf, spendBoost, initializeCoins, spendCoin, spinWheel, startQuestPeriods, toggleFavorite, type CatchRoll, type PullSource, bestQuality, changeCollection, collectionShelves, copiesOf, emptyCollection, emptyRecords, machineChanges, machineOutcome, readCollection, readRecords, recordPull, recordRecycle, rollQuality, spare, subscribeCollection, trayGroups, type FigurineMachine, type FigurineQuality, type MachineItem, type MachineOutcome } from "@/lib/figurine-collection";
+import { useHydrated } from "@/lib/use-hydrated";
 import { ALL_QUIPS, FIGURINE_SERIES, RELEASED_SERIES, UPCOMING_SERIES, SECRET_SERIES, figureKey, figureQuip, findFigure, type FigurineCharacter } from "@/lib/figurine-series";
 import type { StageMachine, StagePoke, StageWorld, WorldView } from "@/app/tools/figurine-lab/FigurineStage";
 import type { MachinePick, MachineSource } from "@/lib/figurine-machine";
@@ -51,6 +52,14 @@ const isMachine = (view: WorldView): view is FigurineMachine => view === "recycl
 const ALL_SERIES = [...FIGURINE_SERIES.map((entry) => entry.id), ...UPCOMING_SERIES.map((entry) => entry.id)];
 const FIGURE_BYTES = new Map(RELEASED_SERIES.flatMap((entry) => entry.characters.map((character) => [character.model, character.bytes] as const)));
 const CATALOG_ORDER = RELEASED_SERIES.flatMap((entry) => entry.characters.map((character) => figureKey(entry.id, character.id)));
+const NO_FILES: File[] = [];
+// Rolls for player actions. Only event handlers call these, never render.
+const randomRoll = () => Math.random();
+// A prize figure: any figure of a released series, at a rolled quality.
+function rollPrizeFigure(): MachineItem {
+  const drawn = FIGURINE_SERIES[Math.floor(randomRoll() * FIGURINE_SERIES.length)], character = drawn.characters[chooseFigure(drawn.characters.length, randomRoll())];
+  return { key: figureKey(drawn.id, character.id), quality: rollQuality(randomRoll()) };
+}
 const seriesNumber = (id: string) => [...FIGURINE_SERIES, ...UPCOMING_SERIES, SECRET_SERIES].find((entry) => entry.id === id)?.number ?? 0;
 
 export default function FigurineWorld() {
@@ -115,13 +124,12 @@ export default function FigurineWorld() {
   // while it waits, so opening never stalls on a download or parse.
   const [draw, setDraw] = useState<{ series: string; round: number; index: number; quality: FigurineQuality } | null>(null);
   const [drawQueue] = useState(createFigurineDrawQueue);
-  useEffect(() => {
-    const drawing = RELEASED_SERIES.find((entry) => entry.id === seriesId);
-    if (state.phase === "sealed" && drawing) {
-      const next = drawQueue.current(seriesId, state.round, drawing.characters.length);
-      setDraw((current) => current?.series === seriesId && current.round === state.round ? current : { series: seriesId, round: state.round, index: next.index, quality: boostedQuality(rollQuality(next.qualityRoll), readRecords().boons.boost) });
-    }
-  }, [seriesId, state.round, state.phase, drawQueue]);
+  // A sealed box draws its figure once per series and round, after the saved boons are readable.
+  const hydrated = useHydrated();
+  if (hydrated && state.phase === "sealed" && series && !(draw?.series === seriesId && draw.round === state.round)) {
+    const next = drawQueue.current(seriesId, state.round, series.characters.length);
+    setDraw({ series: seriesId, round: state.round, index: next.index, quality: boostedQuality(rollQuality(next.qualityRoll), records.boons.boost) });
+  }
   const currentDraw = series && draw?.series === seriesId && draw.round === state.round ? draw : null;
   const sealedDraw = currentDraw?.index ?? null;
   const drawn = series && state.selected !== null ? series.characters[state.selected] : null;
@@ -129,8 +137,14 @@ export default function FigurineWorld() {
   // The stage loads whichever figure the current view shows: the inspected one, or the box's.
   const wanted: FigurineCharacter | null = view === "viewer" ? viewing?.character ?? null : drawn ?? (series && sealedDraw !== null ? series.characters[sealedDraw] : null);
   const quality: FigurineQuality = view === "viewer" ? inspected?.quality ?? "standard" : currentDraw?.quality ?? "standard";
-  const [model, setModel] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [refetch, setRefetch] = useState(0);
+  // The model's status belongs to the figure, round and retry it was reported for.
+  const modelKey = wanted ? `${wanted.model}#${state.round}#${refetch}` : null;
+  const [modelStatus, setModelStatus] = useState<{ key: string; status: "loading" | "ready" | "failed" } | null>(null);
+  const model = modelKey === null ? "idle" : modelStatus?.key === modelKey ? modelStatus.status : "loading";
+  const setModel = (status: "loading" | "ready" | "failed") => { if (modelKey) setModelStatus({ key: modelKey, status }); };
+  const stageFiles = wanted ? files : NO_FILES;
+  const stageFilesFor = wanted ? filesFor : null;
   // Shared, bounded compressed-file cache for the selected figure, next draw and display models.
   const fetched = useRef<ReturnType<typeof createFigurineFileCache> | null>(null);
   // Child scene effects can request saved display figures before this component's effects run.
@@ -146,10 +160,10 @@ export default function FigurineWorld() {
     void loadFigureFile(character.model, character.bytes).catch(() => { /* Selection retries. */ });
   }, [state.phase, series, drawQueue, webglUnavailable, loadFigureFile]);
   useEffect(() => {
-    if (!wanted) { setFiles([]); setFilesFor(null); setModel("idle"); return; }
+    if (!wanted) return;
     let cancelled = false;
-    setModel("loading");
-    const fail = () => { setModel("failed"); if (viewRef.current !== "viewer") dispatch({ type: "failed" }); };
+    const key = `${wanted.model}#${state.round}#${refetch}`;
+    const fail = () => { setModelStatus({ key, status: "failed" }); if (viewRef.current !== "viewer") dispatch({ type: "failed" }); };
     void (async () => {
       try {
         const file = await loadFigureFile(wanted.model, wanted.bytes);
@@ -166,7 +180,8 @@ export default function FigurineWorld() {
   useEffect(() => { void prefetchFigurineAudio([...new Set(FIGURINE_SERIES.flatMap((entry) => entry.characters.map((character) => character.classKey)))], ALL_QUIPS.map(({ file }) => file)); }, []);
   const figureSettled = wanted !== null && (model === "ready" || model === "failed");
   const loaded = stageLoaded && figureSettled;
-  useEffect(() => { if (loaded || webglUnavailable) setRevealedWorld(true); }, [loaded, webglUnavailable]);
+  // Once shown, the world stays revealed.
+  if (!revealedWorld && (loaded || webglUnavailable)) setRevealedWorld(true);
   const progress = Math.round(100 * (0.85 * stageProgress + 0.15 * (figureSettled ? 1 : 0)));
   // Each series pick drops its box onto the pedestal again.
   const [arrival, setArrival] = useState(0);
@@ -194,7 +209,7 @@ export default function FigurineWorld() {
     paidOpening.current = true;
     if (view === "overview") navigate("opening");
     unlockFigurineAudio();
-    const selected = sealedDraw ?? chooseFigure(series.characters.length, Math.random());
+    const selected = sealedDraw ?? chooseFigure(series.characters.length, randomRoll());
     preloadFigurineSignature(series.characters[selected].classKey, figureQuip(figureKey(series.id, series.characters[selected].id))?.file);
     if (model === "failed") setRefetch((current) => current + 1);
     dispatch({ type: "open", selected, ready: sealedDraw !== null && model === "ready" && filesFor === wanted?.model });
@@ -253,11 +268,6 @@ export default function FigurineWorld() {
   }), []);
   const [result, setResult] = useState<PanelResult | null>(null);
   const busy = !!pending;
-  // A prize figure: any figure of a released series, at a rolled quality.
-  const prizeFigure = (): MachineItem => {
-    const drawn = FIGURINE_SERIES[Math.floor(Math.random() * FIGURINE_SERIES.length)], character = drawn.characters[chooseFigure(drawn.characters.length, Math.random())];
-    return { key: figureKey(drawn.id, character.id), quality: rollQuality(Math.random()) };
-  };
   const act = (station: "crate" | "wheel" | "pond", next: FacilityAction, outcome: PanelResult | null, source?: PullSource, extra: { roll?: CatchRoll; figure?: MachineItem } = {}) => {
     unlockFigurineAudio();
     const run = (facilityAction?.run ?? 0) + 1;
@@ -327,7 +337,7 @@ export default function FigurineWorld() {
   function cast() {
     if (pending) return;
     const roll = rollCatch(process.env.NODE_ENV === "development" ? pondRecords : readRecords(), Math.random, now);
-    const figure = roll.kind === "daily" && roll.reward.figure ? prizeFigure() : undefined;
+    const figure = roll.kind === "daily" && roll.reward.figure ? rollPrizeFigure() : undefined;
     let visual: CatchVisual = figure ? { kind: "figure", model: findFigure(figure.key)!.character.model, quality: figure.quality } : { kind: "coin" };
     if (roll.kind === "fish") {
       const kind = fishOf(roll.fish)!, [low, high] = kind.weight;
@@ -386,8 +396,8 @@ export default function FigurineWorld() {
   const panelActions = {
     busy, result, now,
     onSpin: () => {
-      const spun = spinWheel(Math.random(), now);
-      if (spun) act("wheel", { kind: "spin", segment: spun.segment, coins: spun.reward.coins }, { station: "wheel", reward: spun.reward, figure: spun.reward.figure ? prizeFigure() : undefined }, "wheel");
+      const spun = spinWheel(randomRoll(), now);
+      if (spun) act("wheel", { kind: "spin", segment: spun.segment, coins: spun.reward.coins }, { station: "wheel", reward: spun.reward, figure: spun.reward.figure ? rollPrizeFigure() : undefined }, "wheel");
     },
     // The stamp comes down, and the quest's coins fly from where it was claimed.
     onClaim: (id: string, from: RewardPoint | null = null) => { unlockFigurineAudio(); const coins = claimQuest(id, completeSeries, now); if (coins) { playFigurineCue("stamp"); flyCoins(coins, from); } },
@@ -536,7 +546,7 @@ export default function FigurineWorld() {
     <SoundMenu />
     {revealedWorld && <Wallet className={styles.coinBalance} balance={records.boons.coins} label={t("coinsLabel")} title={t("coinsHelp")} icon={coinIcon} />}
     <RewardLayer collect={t("world.crate.collect")} tapToCollect={t("world.crate.dismissReward")} />
-    <FigurineStage immersive files={files} filesFor={filesFor} showing={wanted?.model ?? null} loadFigureFile={loadFigureFile} boxMode open={view !== "viewer" && (state.phase === "opening" || state.phase === "revealed")} charging={state.phase === "loading"}
+    <FigurineStage immersive files={stageFiles} filesFor={stageFilesFor} showing={wanted?.model ?? null} loadFigureFile={loadFigureFile} boxMode open={view !== "viewer" && (state.phase === "opening" || state.phase === "revealed")} charging={state.phase === "loading"}
       interactive={revealedWorld && (view === "overview" || view === "opening") && state.phase === "sealed" && !webglUnavailable} locked={!series || records.boons.coins < 1} round={state.round} onBoxTap={open} rotate={view === "overview" || view === "viewer" || view === "opening"} ready={revealedWorld}
       view={view} series={seriesId} world={world} figureKey={drawn && series ? figureKey(series.id, drawn.id) : undefined} quality={quality}
       machines={machineRuns} workshopBusy={away} onMachineDone={machineDone} onIntroDone={() => setIntroDone(true)} onHoverStation={setPointed} action={facilityAction} onActionDone={actionDone} onActionCue={actionCue} poke={poke} panelWidth={panelWidth} focus={focused}
@@ -598,7 +608,7 @@ export default function FigurineWorld() {
         <button ref={action} className={styles.primary} disabled={records.boons.coins < 1} onClick={() => { if (paidOpening.current || !spendCoin()) return; paidOpening.current = true; unlockFigurineAudio(); setFiles([]); dispatch({ type: "retry" }); }}>{t("retryBox")}</button>
       </div>}
       {view === "shop" && <p className={styles.showcaseHint}>{t("tapAwayHint")}</p>}
-      {view === "viewer" && (!files.length || filesFor !== wanted?.model) && <p className={styles.showcaseHint}>{t("worldLoading")}</p>}
+      {view === "viewer" && (!stageFiles.length || stageFilesFor !== wanted?.model) && <p className={styles.showcaseHint}>{t("worldLoading")}</p>}
     </div>
   </main>;
 }
