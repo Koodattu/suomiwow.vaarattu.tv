@@ -18,6 +18,8 @@ const detailSchema = new Schema({
     gear: { type: [Schema.Types.Mixed], default: [] }, specs: { type: [Schema.Types.Mixed], default: [] },
     professions: { type: [Schema.Types.Mixed], default: [] },
     honorableKills: Number, pvpRank: Number, renderUrl: String,
+    // The character's customization choices from the appearance section; absent until first read.
+    customizations: { type: [Schema.Types.Mixed], default: undefined },
     // When re-reading gear stored in the old format failed or was skipped (forever-blizzard.worker.ts, upgradeGear).
     gearUpgradeFailedAt: Date,
   }, { _id: false }) },
@@ -45,8 +47,6 @@ const itemSchema = new Schema({
   checkedAt: Date, nextCheckAt: Date, misses: { type: Number, default: 0 },
   // From Wowhead (forever-wowhead.ts): effect lines, and the item level used where `level` is unknown.
   effects: { type: [String], default: undefined }, wowheadLevel: Number, effectsCheckedAt: Date, effectsNextCheckAt: Date, effectsMisses: Number,
-  // From Forever's game tables (forever-appearance.ts): how the item looks on a 3D character.
-  displayId: Number, inventoryType: Number,
 }, { collection: "forever_items" });
 itemSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
 itemSchema.index({ effectsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { effectsNextCheckAt: { $type: "date" } } });
@@ -57,6 +57,15 @@ const mediaSchema = new Schema({
   _id: { type: String, required: true }, icon: String, checkedAt: Date, nextCheckAt: Date, misses: { type: Number, default: 0 },
 }, { collection: "forever_media" });
 mediaSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
+
+// Every wearable item appearance in Forever's game tables, keyed by its item modified appearance ID (the ID Blizzard
+// names a transmog by) and replaced daily (forever-appearance.ts). `own` marks the look an item has untransmogrified.
+// Display 0 draws nothing; the "Hidden" transmogs use it.
+const appearanceSchema = new Schema({
+  _id: { type: Number, required: true }, item: { type: Number, required: true }, own: { type: Boolean, required: true },
+  displayId: { type: Number, required: true }, inventoryType: { type: Number, required: true }, sheatheType: { type: Number, required: true },
+}, { collection: "forever_appearances" });
+appearanceSchema.index({ item: 1 }, { partialFilterExpression: { own: true } });
 
 // Account-wide achievement completions per character (`<achievement id>:<epoch ms>`), keyed by the character's
 // ID. Characters on one account show the same completion times, which is how alts are told apart.
@@ -87,5 +96,6 @@ talentTreeSchema.index({ definitions: 1 });
 export const ForeverCharacterDetail = mongoose.model("ForeverCharacterDetail", detailSchema);
 export const ForeverAccountSignal = mongoose.model("ForeverAccountSignal", accountSignalSchema);
 export const ForeverItem = mongoose.model("ForeverItem", itemSchema);
+export const ForeverAppearance = mongoose.model("ForeverAppearance", appearanceSchema);
 export const ForeverMedia = mongoose.model("ForeverMedia", mediaSchema);
 export const ForeverTalentTree = mongoose.model("ForeverTalentTree", talentTreeSchema);

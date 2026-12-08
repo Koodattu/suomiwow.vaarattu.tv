@@ -34,7 +34,19 @@ export type ForeverRecordKey = "questsCompleted" | "dungeonsEntered" | "raidsEnt
   | "duelsWon" | "epicsEquipped" | "epicsAcquired" | "mounts" | "exalted" | "flightPaths" | "fishCaught";
 export interface ForeverBossKill { boss: string; instance: string; count: number; lastKillAt: string; firstKillAt: string | null }
 /** Wowhead's character model and the worn items as [inventory type, display ID]. */
-export interface ForeverModel { modelId: number; items: [number, number][] }
+export interface ForeverModelWeapon {
+  slot: "main" | "off" | "ranged"; displayId: number; inventoryType: number; sheatheType: number;
+  /** In hand, or put away on the back or hip. */
+  drawn: boolean;
+}
+export interface ForeverModel {
+  modelId: number;
+  /** Armour as [inventory type, display ID]. */
+  items: [number, number][];
+  weapons: ForeverModelWeapon[];
+  /** Skin colour, face, hair and the rest; empty draws the default look. */
+  customizations: { optionId: number; choiceId: number }[];
+}
 export interface ForeverProfile {
   armoryFetchedAt: string | null; statsFetchedAt: string | null;
   gear: ForeverGearItem[]; itemLevel: { average: number; unknown: number } | null;

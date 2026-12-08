@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ForeverModel } from "@/lib/forever-api";
+import { SPARE_SLOT, viewerWeapons } from "@/lib/forever-model";
 import styles from "./profile.module.css";
 
 // Wowhead's model viewer, the one on its item pages, draws the character from Wowhead's converted game files
@@ -14,8 +15,9 @@ const JQUERY_INTEGRITY = "sha512-v2CJ7UaYy4JwqLDIrZUI/4hqeoQieOmAZNXBeQyjo21dadn
 // A model that has not loaded by then is given up, and the render image stays.
 const LOAD_TIMEOUT = 45_000;
 
+interface ZamActor { isLoaded?: () => boolean; setSheath?: (main: number, off: number) => void; clearSlots?: (slots: string) => void }
 interface ZamRenderer {
-  draw: (...args: unknown[]) => void; actors?: { isLoaded?: () => boolean }[];
+  draw: (...args: unknown[]) => void; actors?: ZamActor[];
   downloads?: Record<string, { total: number; loaded: number }>;
 }
 interface ZamViewer { renderer?: ZamRenderer; destroy?: () => void }
@@ -51,6 +53,31 @@ function loadViewer() {
   return scripts;
 }
 
+type AttachmentPicker = (this: PatchedActor, slot: number, item: unknown) => number[];
+interface PatchedActor { v?: { options?: { weaponPoints?: Record<number, number> } }; d?: { bk?: { G?: number[] } } }
+const PATCHED = Symbol("weaponPoints");
+/**
+ * The viewer can hold every weapon or put every weapon away, nothing in between, and has no slot for a third weapon.
+ * Its character class picks each item's attachment points in a method this pinned build names `Az(slot, item)`, run
+ * every frame; the patch answers for the slots listed in the viewer's `weaponPoints` option and leaves the rest to it.
+ * Returns false for a build without that method, which then gets the viewer's own put-away look instead.
+ */
+function patchAttachments(actor: object): boolean {
+  const proto = Object.getPrototypeOf(actor) as { Az?: AttachmentPicker; [PATCHED]?: true };
+  if (proto[PATCHED]) return true;
+  const original = proto.Az;
+  if (typeof original !== "function" || original.length !== 2) return false;
+  proto.Az = function (slot, item) {
+    const point = this.v?.options?.weaponPoints?.[slot];
+    if (point === undefined) return original.call(this, slot, item);
+    // The model's attachment lookup: -1 or missing means the model has no such point.
+    const index = this.d?.bk?.G?.[point];
+    return index !== undefined && index > -1 ? [index] : [];
+  };
+  proto[PATCHED] = true;
+  return true;
+}
+
 function webglAvailable() {
   try { const canvas = document.createElement("canvas"); return !!(canvas.getContext("webgl2") ?? canvas.getContext("webgl")); }
   catch { return false; }
@@ -73,6 +100,7 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
     if (!container) return;
     if (!webglAvailable()) { report.current("failed"); return; }
     const current: ForeverModel = JSON.parse(key);
+    const weapons = viewerWeapons(current.weapons);
     let viewer: ZamViewer | undefined, poll: number | undefined, cancelled = false, visible = true;
     const fail = () => { if (!cancelled) report.current("failed"); };
     // The mouse wheel scrolls the page instead of zooming the character.
@@ -87,7 +115,10 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
       viewer = new window.ZamModelViewer({
         type: 2, contentPath: `${location.origin}/modelviewer/classicplus/`, container: window.jQuery(container),
         aspect: container.clientWidth / Math.max(1, container.clientHeight), hd: false,
-        models: { id: current.modelId, type: 16 }, items: current.items,
+        models: { id: current.modelId, type: 16 }, items: [...current.items, ...weapons.items], weaponPoints: weapons.points,
+        // Empty choices draw a black silhouette, so a character whose look is unknown gets the default look instead.
+        ...(current.customizations.length
+          ? { charCustomization: { options: current.customizations, sheathMain: weapons.sheathMain, sheathOff: weapons.sheathOff } } : {}),
       });
       const renderer = viewer.renderer;
       if (renderer) {
@@ -98,7 +129,17 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
       const started = Date.now();
       const loaded = (renderer?: ZamRenderer) => !!renderer?.actors?.[0]?.isLoaded?.()
         && Object.values(renderer.downloads ?? {}).every(file => file.loaded >= file.total);
+      let prepared = false;
       poll = window.setInterval(() => {
+        const actor = viewer?.renderer?.actors?.[0];
+        if (actor && !prepared) {
+          prepared = true;
+          const { fallback } = weapons;
+          if (!patchAttachments(actor) && fallback) {
+            actor.setSheath?.(fallback.sheathMain, fallback.sheathOff);
+            if (fallback.clearSpare) actor.clearSlots?.(String(SPARE_SLOT));
+          } else if (!current.customizations.length) actor.setSheath?.(weapons.sheathMain, weapons.sheathOff);
+        }
         if (loaded(viewer?.renderer)) { window.clearInterval(poll); setReady(true); report.current("ready"); }
         else if (Date.now() - started > LOAD_TIMEOUT) { window.clearInterval(poll); fail(); }
       }, 200);

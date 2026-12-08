@@ -4,9 +4,9 @@ import test from "node:test";
 import mongoose from "mongoose";
 import { ArmoryError, type ForeverProfile, type ForeverProfileSection } from "../src/features/forever/forever-armory";
 import { ForeverWowheadRunner } from "../src/features/forever/forever-wowhead";
-import { ForeverAppearanceRunner } from "../src/features/forever/forever-appearance";
+import { ForeverAppearanceRunner, type StoredAppearance } from "../src/features/forever/forever-appearance";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
-import { ForeverCharacterDetail, ForeverItem, ForeverMedia, ForeverTalentTree } from "../src/features/forever/forever-details.models";
+import { ForeverAppearance, ForeverCharacterDetail, ForeverItem, ForeverMedia, ForeverTalentTree } from "../src/features/forever/forever-details.models";
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
 import { ForeverBlizzardRunner } from "../src/features/forever/forever-blizzard.worker";
 import { buildForeverRaids, foreverRaidsCache } from "../src/features/forever/forever-raids";
@@ -52,7 +52,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(saved?.profileLevel, 60); assert.equal(saved?.blizzardId, 2118448); assert.equal(saved?.gender, "male");
   assert.ok(saved?.statsNextCheckAt && saved.statsNextCheckAt <= new Date(), "details are due");
 
-  // The details worker reads six sections per character, then item levels and icons once each.
+  // The details worker reads seven sections per character, then item levels and icons once each.
   // Whole seconds, as Blizzard reports them; future times are rejected as invalid.
   const killAt = Math.floor((Date.now() - 10 * 86_400_000) / 1000) * 1000;
   let latestKill = killAt;
@@ -67,11 +67,16 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
     const own = slug === "varuste-sankari";
     switch (section) {
       case "equipment": return { character, equipped_items: own
-        ? [item("HEAD", 100, "Known Hood", "HEAD"), item("MAIN_HAND", 200, "Known Staff", "TWOHWEAPON"), item("CHEST", 300, "Hidden Robe", "CHEST")] : [] };
+        ? [{ ...item("HEAD", 100, "Known Hood", "HEAD"), transmog: { item: { id: 4000, name: "Red Mask" }, item_modified_appearance_id: 5000 } },
+          item("MAIN_HAND", 200, "Known Staff", "TWOHWEAPON"), item("CHEST", 300, "Hidden Robe", "CHEST")] : [] };
       case "specializations": return { character, specialization_groups: own ? [{ is_active: true, specializations: [{ specialization: { id: 63, name: "Fire" },
         specialization_name: "Fire", spent_points: 31, talents: [{ talent: { id: 5, name: "Ignite" }, spell_tooltip: { spell: { id: 12846 } }, talent_rank: 5 }] }] }] : [] };
       case "professions": return { character, primaries: own ? [{ profession: { id: 197, name: "Tailoring" }, tiers: [{ skill_points: 300, max_skill_points: 300 }] }] : [] };
       case "pvp-summary": return { character, honorable_kills: own ? 12 : 0, pvp_rank: own ? 2 : 0 };
+      case "appearance":
+        // A failed appearance read must not hold back the rest of the profile.
+        if (slug === "jasen-yksi") throw new ArmoryError("upstream_error", 500);
+        return { character, customizations: own ? [{ option: { name: "Skin Color", id: 9034 }, choice: { id: 62211 } }] : [] };
       case "achievements": return { character, total_points: 0, achievements: [
         { id: 9, achievement: { name: "Artisan Tailor" }, criteria: { is_completed: true }, completed_timestamp: killAt - 86_400_000 },
         ...own ? [{ id: 61996, achievement: { id: 61996, name: "Master Mage" }, criteria: { is_completed: true }, completed_timestamp: finishedAt }] : [],
@@ -107,7 +112,10 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
     }
   };
   await drain();
-  assert.equal(sections.length, 4 * 6, "each level 60 is read once, six sections each");
+  assert.equal(sections.length, 4 * 7, "each level 60 is read once, seven sections each");
+  const customizations = async (slug: string) => (await ForeverCharacterDetail.findOne({ slug }).lean())?.armory?.customizations;
+  assert.deepEqual(await customizations("varuste-sankari"), [{ optionId: 9034, choiceId: 62211 }]);
+  assert.equal(await customizations("jasen-yksi"), undefined, "saved without a look after the appearance read failed");
   assert.deepEqual(names, ["Known Hood", "Known Staff", "Hidden Robe"], "lookups carry the name Forever shows");
   const items = await ForeverItem.find().sort({ _id: 1 }).lean();
   assert.deepEqual(items.map(item => [item._id, item.level ?? null, item.nextCheckAt instanceof Date]), [[100, 66, false], [200, 63, false], [300, null, true]]);
@@ -128,7 +136,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
     await ForeverWorker.updateOne({ _id: "blizzard" }, { $set: { nextRequestAt: new Date(0) } });
     await upgrader.tick();
   }
-  assert.deepEqual(sections.slice(4 * 6), ["varuste-sankari:equipment"], "one request, once");
+  assert.deepEqual(sections.slice(4 * 7), ["varuste-sankari:equipment"], "one request, once");
   const upgraded = (await ForeverCharacterDetail.findOne({ slug: "varuste-sankari" }).lean())!.armory!.gear as { name: string; stats?: unknown; lines?: unknown }[];
   assert.deepEqual(upgraded.map(item => [item.name, Array.isArray(item.stats), item.lines]), [["Known Hood", true, undefined],
     ["Hidden Robe", true, undefined], ["Known Staff", true, undefined]], "stored with its tooltip parts");
@@ -189,7 +197,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(unchanged?.statsNextCheckAt, null);
   assert.ok(unchanged!.nextFetchAt!.getTime() > Date.now() + hour, "level 60s are checked every two hours");
   await drain();
-  assert.equal(sections.length, 4 * 6 + 1, "nothing more is read");
+  assert.equal(sections.length, 4 * 7 + 1, "nothing more is read");
 
   const raids = await buildForeverRaids();
   const deeps = raids.raids.find(raid => raid.key === "barrow-deeps")!;
@@ -224,20 +232,27 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   const [leveler] = (await leaderboard({ search: "varuste" })).characters;
   assert.deepEqual([leveler.slug, leveler.spec?.name, leveler.itemLevel, leveler.professions], ["varuste-sankari", "Fire", records.rows[0].values.itemLevel, records.rows[0].professions]);
 
-  // Item displays from the game tables reach item rows; the 3D model draws the hood and the staff, not the unknown robe.
+  // Item appearances from the game tables are mirrored; the 3D model draws the hood's transmog and the staff, not the unknown robe.
   // The same pass stores talent trees, replacing any tree the tables no longer have.
   await ForeverTalentTree.create({ _id: 1, definitions: [5], tabs: [] });
   const tab = (definition: number, name: string) => ({ columns: 4, rows: 2, edges: [[0, 1]] as [number, number][], nodes: [
     { col: 1, row: 0, entries: [{ definition, name, icon: 135818, maxRanks: 5 }] }, { col: 1, row: 1, entries: [{ definition: definition + 100, name: `${name} II`, icon: 0, maxRanks: 1 }] }] });
-  const appearance = new ForeverAppearanceRunner(async () => new Map([[100, { displayId: 16137, inventoryType: 1 }],
-    [200, { displayId: 31613, inventoryType: 17 }], [999, { displayId: 1, inventoryType: 1 }]]),
+  const tables = new Map<number, StoredAppearance>([[1100, { item: 100, own: true, displayId: 16137, inventoryType: 1, sheatheType: 0 }],
+    [1200, { item: 200, own: true, displayId: 31613, inventoryType: 17, sheatheType: 2 }], [1999, { item: 999, own: true, displayId: 1, inventoryType: 1, sheatheType: 0 }],
+    [5000, { item: 4000, own: true, displayId: 15308, inventoryType: 1, sheatheType: 0 }]]);
+  const appearance = new ForeverAppearanceRunner(async () => new Map(tables),
     async () => [{ _id: 2, definitions: [5, 6, 7, 105, 106, 107], tabs: [tab(6, "Arcane Focus"), tab(5, "Ignite"), tab(7, "Frostbite")] }]);
   await appearance.tick();
   assert.deepEqual((await ForeverTalentTree.find().lean()).map(tree => tree._id), [2]);
-  assert.deepEqual((await ForeverItem.find({ displayId: { $exists: true } }).sort({ _id: 1 }).lean()).map(row => [row._id, row.displayId, row.inventoryType]),
-    [[100, 16137, 1], [200, 31613, 17]], "only items already known are written");
+  assert.deepEqual((await ForeverAppearance.find().sort({ _id: 1 }).lean()).map(row => [row._id, row.item, row.displayId]),
+    [[1100, 100, 16137], [1200, 200, 31613], [1999, 999, 1], [5000, 4000, 15308]]);
+  // A day later the tables no longer list item 999; its row goes and the others are left as they are.
+  tables.delete(1999);
+  await appearance.tick(Date.now() + 25 * hour);
+  assert.deepEqual((await ForeverAppearance.find().sort({ _id: 1 }).lean()).map(row => row._id), [1100, 1200, 5000]);
   const detail = await characterDetail("varuste-sankari");
-  assert.deepEqual(detail.profile?.model, { modelId: 1, items: [[1, 16137], [17, 31613]] });
+  assert.deepEqual(detail.profile?.model, { modelId: 1, items: [[1, 15308]], customizations: [{ optionId: 9034, choiceId: 62211 }],
+    weapons: [{ slot: "main", displayId: 31613, inventoryType: 17, sheatheType: 2, drawn: true }] });
   // The learned Ignite fills the middle tree, which takes its spec's name; the empty trees stay unnamed.
   assert.deepEqual(detail.profile?.talentTree?.tabs.map(tree => [tree.name, tree.points]), [[null, 0], ["Fire", 5], [null, 0]]);
   assert.deepEqual(detail.profile?.talentTree?.tabs[1].nodes, [

@@ -1,68 +1,97 @@
 import logger from "../../utils/logger";
 import { ArmoryError, type ForeverGender } from "./forever-armory";
 import { gameTable, tableColumns } from "./forever-game-tables";
-import { ForeverItem } from "./forever-details.models";
+import { ForeverAppearance } from "./forever-details.models";
+import type { ForeverCustomization } from "./forever-details";
 import { fetchTalentLayouts, storeTalentLayouts, type TalentLayout } from "./forever-talents";
 
-// Profiles draw the character in 3D with Wowhead's model viewer, which needs each item's display ID and inventory
-// type. Blizzard's API gives neither; Forever's game tables do, and wago.tools publishes them for each build
-// (branch "wowf"). The worker reads three tables once a day and stores each item's display on its ForeverItem row;
-// items first seen later are filled from the tables it holds within ten minutes. The same daily pass stores the
-// talent trees (see forever-talents.ts).
+// Profiles draw the character in 3D with Wowhead's model viewer, which needs each worn look's display ID, inventory
+// type and sheath type. Blizzard's API names an item by its ID and a transmog by its item modified appearance ID;
+// Forever's game tables map both to displays, and wago.tools publishes them for each build (branch "wowf"). The
+// worker reads three tables once a day and mirrors every wearable appearance into `forever_appearances`. The same
+// daily pass stores the talent trees (see forever-talents.ts).
 const TICK = 10 * 60_000;
 const DAY = 24 * 3600_000;
-// A build's tables map about 16,000 items; far fewer means a broken download, which must not be stored.
+// A build's tables list about 16,000 wearable items; far fewer means a broken download, which must not be stored.
 const MIN_ITEMS = 1000;
 
-export interface ItemDisplay { displayId: number; inventoryType: number }
+/** How an appearance is drawn. Display 0 draws nothing: the "Hidden" transmogs use it. */
+export interface ItemLook { displayId: number; inventoryType: number; sheatheType: number }
+/** One wearable ItemModifiedAppearance row. `own` marks the look its item has when not transmogrified. */
+export interface StoredAppearance extends ItemLook { item: number; own: boolean }
+/** Gear items' own looks by item ID and transmog looks by item modified appearance ID. */
+export interface CharacterLooks { items: ReadonlyMap<number, ItemLook>; transmogs: ReadonlyMap<number, ItemLook> }
+export interface ForeverModelWeapon extends ItemLook {
+  slot: "main" | "off" | "ranged";
+  /** In hand, or put away on the back or hip. */
+  drawn: boolean;
+}
 export interface ForeverModel {
   /** Wowhead's character model: one per race and gender. */
   modelId: number;
+  /** Armour pieces. */
   items: [inventoryType: number, displayId: number][];
+  /** Main hand, off hand, then ranged weapon, as far as worn and drawn on this class. */
+  weapons: ForeverModelWeapon[];
+  /** Skin colour, face, hair and the rest; empty draws the default look. */
+  customizations: ForeverCustomization[];
 }
 
-/** Item ID to display, joined from the ItemModifiedAppearance, ItemAppearance and Item tables. */
-export function itemDisplays(tables: { modifiedAppearances: string; appearances: string; items: string }): Map<number, ItemDisplay> {
+/** Wearable appearances by item modified appearance ID, joined from the ItemModifiedAppearance, ItemAppearance and Item tables. */
+export function itemAppearances(tables: { modifiedAppearances: string; appearances: string; items: string }): Map<number, StoredAppearance> {
   const displays = new Map(tableColumns(tables.appearances, ["ID", "ItemDisplayInfoID"]).map(([id, display]) => [id, display]));
-  const types = new Map(tableColumns(tables.items, ["ID", "InventoryType"]).map(([id, type]) => [id, type]));
+  const items = new Map(tableColumns(tables.items, ["ID", "InventoryType", "SheatheType"])
+    .map(([id, inventoryType, sheatheType]) => [id, { inventoryType, sheatheType }]));
+  const result = new Map<number, StoredAppearance>();
   // An item's own look is its appearance without a modifier; the lowest order index wins.
-  const chosen = new Map<number, { order: number; appearance: number }>();
-  for (const [item, modifier, appearance, order] of tableColumns(tables.modifiedAppearances, ["ItemID", "ItemAppearanceModifierID", "ItemAppearanceID", "OrderIndex"])) {
-    const previous = chosen.get(item);
-    if (modifier === 0 && (!previous || order < previous.order)) chosen.set(item, { order, appearance });
+  const own = new Map<number, { order: number; id: number }>();
+  for (const [id, item, modifier, appearance, order] of tableColumns(tables.modifiedAppearances,
+    ["ID", "ItemID", "ItemAppearanceModifierID", "ItemAppearanceID", "OrderIndex"])) {
+    const displayId = displays.get(appearance), type = items.get(item);
+    if (displayId === undefined || !type?.inventoryType) continue;
+    result.set(id, { item, own: false, displayId, ...type });
+    const previous = own.get(item);
+    if (modifier === 0 && (!previous || order < previous.order)) own.set(item, { order, id });
   }
-  const result = new Map<number, ItemDisplay>();
-  for (const [item, { appearance }] of chosen) {
-    const displayId = displays.get(appearance), inventoryType = types.get(item);
-    if (displayId && inventoryType) result.set(item, { displayId, inventoryType });
-  }
+  for (const { id } of own.values()) result.get(id)!.own = true;
   return result;
 }
 
-export async function fetchItemDisplays(): Promise<Map<number, ItemDisplay>> {
+export async function fetchItemAppearances(): Promise<Map<number, StoredAppearance>> {
   const [modifiedAppearances, appearances, items] = await Promise.all(["ItemModifiedAppearance", "ItemAppearance", "Item"].map(gameTable));
-  const displays = itemDisplays({ modifiedAppearances, appearances, items });
-  if (displays.size < MIN_ITEMS) throw new ArmoryError("invalid_data");
-  return displays;
+  const result = itemAppearances({ modifiedAppearances, appearances, items });
+  if ([...result.values()].filter(appearance => appearance.own).length < MIN_ITEMS) throw new ArmoryError("invalid_data");
+  return result;
 }
 
-/** Writes displays to item rows that differ. With `onlyMissing`, rows that already have one are not read. */
-export async function storeItemDisplays(displays: ReadonlyMap<number, ItemDisplay>, onlyMissing = false): Promise<number> {
-  const rows = await ForeverItem.find(onlyMissing ? { displayId: { $exists: false } } : {}).select("displayId inventoryType").lean();
-  const writes = rows.flatMap(row => {
-    const display = displays.get(row._id as number);
-    if (!display || (display.displayId === row.displayId && display.inventoryType === row.inventoryType)) return [];
-    return [{ updateOne: { filter: { _id: row._id }, update: { $set: display } } }];
+/** Makes `forever_appearances` match the tables, writing only rows that changed. Returns the number of rows written. */
+export async function storeAppearances(appearances: ReadonlyMap<number, StoredAppearance>): Promise<number> {
+  const stored = new Map((await ForeverAppearance.find().lean()).map(row => [row._id as number, row]));
+  const writes = [...appearances].flatMap(([_id, row]) => {
+    const previous = stored.get(_id);
+    if (previous && previous.item === row.item && previous.own === row.own && previous.displayId === row.displayId
+      && previous.inventoryType === row.inventoryType && previous.sheatheType === row.sheatheType) return [];
+    return [{ replaceOne: { filter: { _id }, replacement: { _id, ...row }, upsert: true } }];
   });
-  if (writes.length) await ForeverItem.bulkWrite(writes, { ordered: false });
-  return writes.length;
+  // Mongoose skips operations that fail validation unless told to throw.
+  if (writes.length) await ForeverAppearance.bulkWrite(writes, { ordered: false, throwOnValidationError: true });
+  const gone = [...stored.keys()].filter(id => !appearances.has(id));
+  if (gone.length) await ForeverAppearance.deleteMany({ _id: { $in: gone } });
+  return writes.length + gone.length;
 }
 
-/** Stored displays by item ID; items the tables do not know are absent. */
-export async function storedItemDisplays(ids: readonly number[]): Promise<Map<number, ItemDisplay>> {
-  if (!ids.length) return new Map();
-  const rows = await ForeverItem.find({ _id: { $in: [...new Set(ids)] }, displayId: { $gt: 0 } }).select("displayId inventoryType").lean();
-  return new Map(rows.map(row => [row._id as number, { displayId: row.displayId!, inventoryType: row.inventoryType! }]));
+/** The stored looks of these items and transmogs; appearances the tables do not know are absent. */
+export async function storedLooks(itemIds: readonly number[], transmogIds: readonly number[]): Promise<CharacterLooks> {
+  const items = new Map<number, ItemLook>(), transmogs = new Map<number, ItemLook>();
+  if (!itemIds.length && !transmogIds.length) return { items, transmogs };
+  const wantedItems = new Set(itemIds), wantedTransmogs = new Set(transmogIds);
+  const rows = await ForeverAppearance.find({ $or: [{ _id: { $in: [...wantedTransmogs] } }, { item: { $in: [...wantedItems] }, own: true }] }).lean();
+  for (const row of rows) {
+    const look = { displayId: row.displayId, inventoryType: row.inventoryType, sheatheType: row.sheatheType };
+    if (wantedTransmogs.has(row._id as number)) transmogs.set(row._id as number, look);
+    if (row.own && wantedItems.has(row.item)) items.set(row.item, look);
+  }
+  return { items, transmogs };
 }
 
 // Model IDs by race, male then female, as the ChrRaceXChrModel table lists them. Both Skyborne races share one.
@@ -70,38 +99,58 @@ const MODELS: Record<string, readonly [number, number]> = {
   Human: [1, 2], Orc: [3, 4], Dwarf: [5, 6], "Night Elf": [7, 8], Undead: [9, 10], Tauren: [11, 12], Gnome: [13, 14], Troll: [15, 16],
   "High Order Skyborne": [218, 219], "Windshaper Skyborne": [218, 219],
 };
-// Jewellery and the ranged slot are not drawn on the character.
-const SHOWN = new Set(["head", "shoulder", "back", "chest", "shirt", "tabard", "wrist", "hand", "waist", "leg", "foot", "weapon", "offhand"]);
+// Jewellery is not drawn on the character; weapons are placed apart (see characterModel).
+const ARMOUR = new Set(["head", "shoulder", "back", "chest", "shirt", "tabard", "wrist", "hand", "waist", "leg", "foot"]);
+// Inventory types of bows, thrown weapons, and guns, crossbows and wands. Relics, idols and librams are never drawn.
+const RANGED_TYPES = new Set([15, 25, 26]);
+// Classes whose ranged weapon is drawn: a hunter aims it with melee weapons put away; rogues and warriors hold their
+// melee weapons with it slung on the back or hip. Other classes are drawn holding their melee weapons, as before.
+const RANGED_CLASSES = new Set(["Hunter", "Rogue", "Warrior"]);
 
+export interface ModelCharacter {
+  race?: string | null; gender?: ForeverGender | null; className?: string | null; customizations?: readonly ForeverCustomization[] | null;
+}
 /** What the model viewer needs to draw the character, or null when its race or gender is unknown. */
-export function characterModel(race: string | null | undefined, gender: ForeverGender | null | undefined,
-  gear: readonly { slot: string; id: number }[], displays: ReadonlyMap<number, ItemDisplay>): ForeverModel | null {
-  const models = race ? MODELS[race] : undefined;
-  if (!models || !gender) return null;
-  return {
-    modelId: models[gender === "male" ? 0 : 1],
-    items: gear.flatMap(item => {
-      const display = SHOWN.has(item.slot) ? displays.get(item.id) : undefined;
-      return display ? [[display.inventoryType, display.displayId] as [number, number]] : [];
-    }),
+export function characterModel(character: ModelCharacter, gear: readonly { slot: string; id: number; transmog?: number }[],
+  looks: CharacterLooks): ForeverModel | null {
+  const models = character.race ? MODELS[character.race] : undefined;
+  if (!models || !character.gender) return null;
+  // A transmog not yet in the tables shows the item's own look. Blizzard reports some ranged weapons as transmogrified
+  // to the main hand's melee look, which the game does not allow; those are drawn as themselves.
+  const look = (item: typeof gear[number]) => {
+    const transmog = item.transmog ? looks.transmogs.get(item.transmog) : undefined;
+    const shown = transmog && (item.slot !== "ranged" || RANGED_TYPES.has(transmog.inventoryType)) ? transmog : looks.items.get(item.id);
+    return shown?.displayId ? shown : undefined;
   };
+  const worn = (slot: string) => { const item = gear.find(entry => entry.slot === slot); return item ? look(item) : undefined; };
+  const items = gear.flatMap(item => {
+    const shown = ARMOUR.has(item.slot) ? look(item) : undefined;
+    return shown ? [[shown.inventoryType, shown.displayId] as [number, number]] : [];
+  });
+  const rangedLook = RANGED_CLASSES.has(character.className ?? "") ? worn("ranged") : undefined;
+  const ranged = rangedLook && RANGED_TYPES.has(rangedLook.inventoryType) ? rangedLook : undefined;
+  const aiming = character.className === "Hunter" && !!ranged;
+  const weapons: ForeverModelWeapon[] = [];
+  for (const [slot, shown, drawn] of [["main", worn("weapon"), !aiming], ["off", worn("offhand"), !aiming], ["ranged", ranged, aiming]] as const) {
+    if (shown) weapons.push({ slot, displayId: shown.displayId, inventoryType: shown.inventoryType, sheatheType: shown.sheatheType, drawn });
+  }
+  return { modelId: models[character.gender === "male" ? 0 : 1], items, weapons, customizations: [...character.customizations ?? []] };
 }
 
-type Loader = () => Promise<Map<number, ItemDisplay>>;
-/** Keeps item displays and talent trees current: the tables are read daily, and new item rows filled every ten minutes. */
+type Loader = () => Promise<Map<number, StoredAppearance>>;
+/** Keeps item appearances and talent trees current: each is read from the game tables once a day, and retried every ten minutes after a failure. */
 export class ForeverAppearanceRunner {
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
-  private displays?: Map<number, ItemDisplay>;
   private loadedAt = 0;
   private talentsLoadedAt = 0;
-  constructor(private readonly load: Loader = fetchItemDisplays, private readonly loadTalents: () => Promise<TalentLayout[]> = fetchTalentLayouts) {}
+  constructor(private readonly load: Loader = fetchItemAppearances, private readonly loadTalents: () => Promise<TalentLayout[]> = fetchTalentLayouts) {}
 
   start() {
     if (this.timer) return;
     const poll = () => {
       if (this.active) return;
-      this.active = this.tick().catch(error => { logger.error("[Forever] Item display update failed", error); })
+      this.active = this.tick().catch(error => { logger.error("[Forever] Item appearance update failed", error); })
         .finally(() => { this.active = undefined; });
     };
     this.timer = setInterval(poll, TICK);
@@ -115,20 +164,17 @@ export class ForeverAppearanceRunner {
   }
 
   async tick(now = Date.now()) {
-    // Talent trees are read on their own schedule, so a failed read of either set never holds back the other;
-    // a failed talent read is retried on the next tick.
+    // Talent trees are read on their own schedule, so a failed read of either set never holds back the other.
     if (now - this.talentsLoadedAt >= DAY) {
       try {
         await storeTalentLayouts(await this.loadTalents());
         this.talentsLoadedAt = now;
       } catch (error) { logger.error("[Forever] Talent tree update failed", error); }
     }
-    const reload = !this.displays || now - this.loadedAt >= DAY;
-    if (reload) {
-      this.displays = await this.load();
+    if (now - this.loadedAt >= DAY) {
+      await storeAppearances(await this.load());
       this.loadedAt = now;
     }
-    await storeItemDisplays(this.displays!, !reload);
   }
 }
 

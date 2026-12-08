@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
 import { ArmoryError, characterRenders, FOREVER_MEDIA_KINDS, fetchForeverAchievements, fetchForeverItem, fetchForeverMedia, fetchForeverPageEquipment,
   fetchForeverSection, type ForeverIdentity, type ForeverItemData, type ForeverMediaKind, type ForeverProfileSection } from "./forever-armory";
-import { detailMediaKeys, mergeBossKills, mergeRaidCriteria, parseAchievements, parseEquipment, parseProfessions, parsePvpSummary,
-  parseSpecializations, parseStatistics, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
+import { detailMediaKeys, mergeBossKills, mergeRaidCriteria, parseAchievements, parseAppearance, parseEquipment, parseProfessions, parsePvpSummary,
+  parseSpecializations, parseStatistics, type ForeverCustomization, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 import { accountTokens, saveAccountTokens } from "./forever-accounts";
 import { level60Classes, level60Estimate, level60Window } from "./forever-level60";
@@ -22,8 +22,10 @@ const HOUR = 3600_000;
 const LOOKUP_RETRY = 7 * 24 * HOUR;
 const ITEMS_PER_TURN = 2;
 const MEDIA_PER_TURN = 4;
-// Read after the achievements document, which comes first and tells whether anything changed.
+// Read after the achievements document, which comes first and tells whether anything changed. The appearance section
+// follows them (see readCustomizations).
 const SECTIONS: readonly ForeverProfileSection[] = ["equipment", "specializations", "professions", "pvp-summary", "achievements/statistics"];
+const pausesWorker = (failure: ArmoryError) => !!failure.retryAfterMs || [429, 401, 403].includes(failure.status);
 
 type Fetchers = {
   section: (identity: ForeverIdentity, section: ForeverProfileSection) => Promise<unknown>;
@@ -82,7 +84,7 @@ export class ForeverBlizzardRunner {
         if (!media) break;
         failure = await this.resolveMedia(media._id, media.misses ?? 0);
       }
-      if (failure && (failure.retryAfterMs || [429, 401, 403].includes(failure.status))) {
+      if (failure && pausesWorker(failure)) {
         nextRequestAt = new Date(Date.now() + Math.max(failure.retryAfterMs, 2 * 60_000));
       }
       await ForeverWorker.updateOne({ _id: "blizzard", leaseToken: token },
@@ -168,7 +170,7 @@ export class ForeverBlizzardRunner {
     } catch (error) {
       const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
       // Rate limits and authorization errors pause the worker and leave the profile queued; anything else skips it.
-      if (!failure.retryAfterMs && ![429, 401, 403].includes(failure.status)) await skip();
+      if (!pausesWorker(failure)) await skip();
       return failure.status === 404 ? undefined : failure;
     }
   }
@@ -183,6 +185,18 @@ export class ForeverBlizzardRunner {
     await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [] }), fetchedAt);
   }
 
+  /**
+   * The character's look, which only the 3D model uses. A failed read keeps the last one instead of holding back raid
+   * tracking; rate limits and authorization errors still pause the worker.
+   */
+  private async readCustomizations(identity: ForeverIdentity, previous: ForeverCustomization[] | undefined) {
+    try { return parseAppearance(await this.fetch.section(identity, "appearance"), identity.slug); }
+    catch (error) {
+      if (error instanceof ArmoryError && pausesWorker(error)) throw error;
+      return previous;
+    }
+  }
+
   private async checkCharacter(character: DueCharacter): Promise<ArmoryError | undefined> {
     const identity = { region: character.region, slug: character.slug } as ForeverIdentity;
     const capped = character.level === 60;
@@ -190,7 +204,7 @@ export class ForeverBlizzardRunner {
     const nextCheck = () => capped ? null : new Date(Date.now() + detailRecheckDelay(character.level!));
     try {
       const previous = await ForeverCharacterDetail.findById(character._id)
-        .select("armory.renderUrl blizzard.bosses blizzard.raidCriteria blizzard.fetchedAt blizzard.modifiedAt").lean();
+        .select("armory.renderUrl armory.customizations blizzard.bosses blizzard.raidCriteria blizzard.fetchedAt blizzard.modifiedAt").lean();
       // Every section shares the character's last save time, so an unchanged achievements document means an
       // unchanged profile. A level 60 is only due after a new save, so it is read unconditionally.
       const first = await this.fetch.achievements(identity, capped ? null : previous?.blizzard?.modifiedAt ?? null);
@@ -200,6 +214,7 @@ export class ForeverBlizzardRunner {
       }
       const payloads = new Map<ForeverProfileSection, unknown>([["achievements", first.body]]);
       for (const section of SECTIONS) payloads.set(section, await this.fetch.section(identity, section));
+      const customizations = await this.readCustomizations(identity, previous?.armory?.customizations as ForeverCustomization[] | undefined);
       const gear = parseEquipment(payloads.get("equipment"), character.slug);
       const specs = parseSpecializations(payloads.get("specializations"), character.slug);
       const professions = parseProfessions(payloads.get("professions"), character.slug);
@@ -213,7 +228,7 @@ export class ForeverBlizzardRunner {
         fetchedAt, previous?.blizzard?.fetchedAt ?? null);
       const renderUrl = character.blizzardId ? characterRenders(identity.region, character.blizzardId).renderUrl : previous?.armory?.renderUrl ?? null;
       await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: identity.region, slug: character.slug,
-        armory: { fetchedAt, sourceUpdatedAt: character.sourceUpdatedAt, gear, specs, professions, ...pvp, renderUrl },
+        armory: { fetchedAt, sourceUpdatedAt: character.sourceUpdatedAt, gear, specs, professions, ...pvp, renderUrl, ...(customizations ? { customizations } : {}) },
         blizzard: { fetchedAt, modifiedAt: first.modifiedAt, achievementPoints: achievements.points, achievementCount: achievements.achievements.length, records: statistics.records,
           achievements: achievements.achievements, bosses, raidCriteria, raidClears: achievements.raidClears },
       } }, { upsert: true });

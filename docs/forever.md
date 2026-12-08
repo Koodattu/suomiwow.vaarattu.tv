@@ -122,7 +122,8 @@ first kills and that raid's recent group kills. Verified 30 November 2026.
 
 **Gear, talents, professions, PvP, statistics and achievements** of every character from level 10 come from
 the official profile API (`profile-forever-eu`): `/equipment`, `/specializations`, `/professions`, `/pvp-summary`,
-`/achievements` and `/achievements/statistics`. The Blizzard worker (`forever-blizzard.worker.ts`, lease
+`/achievements`, `/achievements/statistics` and `/appearance` (the look, for the 3D character; a failed read keeps
+the last one rather than failing the character, unless it is a rate limit or authorization error). The Blizzard worker (`forever-blizzard.worker.ts`, lease
 `blizzard`) reads a level 60 when the profile worker sees a new save (`statsNextCheckAt` set; null once read),
 so idle 60s cost nothing. Below 60 there is no save signal, so characters are checked on a schedule
 (`DETAIL_TIERS` in `forever-policy.ts`): levels 40 to 59 every 12 hours and levels 10 to 39 weekly, with
@@ -177,17 +178,33 @@ the one on Wowhead's item pages, and shows the render image until the model has 
 is no WebGL or the viewer fails. The viewer build is pinned (`35ee72d`) and loads on demand with jQuery from
 cdnjs (with an integrity hash). Wowhead sends no CORS headers, so the viewer and its model files come through
 the `/modelviewer/classicplus/*` rewrite in `next.config.ts`, keeping Wowhead's 30-day cache headers. The
-mouse wheel scrolls the page, and nothing is drawn while the model is off screen. The profile's `model` gives
-Wowhead's model ID for the race and gender (`forever-appearance.ts`; both Skyborne races use 218 and 219) and
-`[inventory type, display ID]` for each worn item except jewellery and the ranged slot. Blizzard's API has no
-display IDs; Forever's game tables do. The appearance worker (`forever-appearance.ts`) reads
-`ItemModifiedAppearance`, `ItemAppearance` and `Item` from wago.tools (branch `wowf`) once a day and stores
-`displayId` and `inventoryType` on each `forever_items` row, filling rows first seen later every ten minutes.
+mouse wheel scrolls the page, and nothing is drawn while the model is off screen. The profile's `model`
+(`characterModel` in `forever-appearance.ts`) gives Wowhead's model ID for the race and gender (both Skyborne races
+use 218 and 219), `[inventory type, display ID]` for each armour piece, the weapons, and the character's
+customization choices from `/appearance` (skin colour, face, hair and the rest; Wowhead's files know the same IDs).
+Each worn item shows its transmog: `/equipment` names it by item modified appearance ID. "Hidden" transmogs have
+display 0 (or an empty display) and draw nothing. A transmog the tables do not know yet shows the item's own look.
+Blizzard reports some ranged weapons as transmogrified to the main hand's melee look (all four ranged transmogs among
+28 level 60s checked on 8 December 2026), which the game does not allow, so a ranged transmog that is not a ranged
+weapon is ignored. Blizzard's API has no display IDs; Forever's game tables do. The appearance worker
+(`forever-appearance.ts`) reads `ItemModifiedAppearance`, `ItemAppearance` and `Item` from wago.tools (branch
+`wowf`) once a day and mirrors every wearable appearance into `forever_appearances` (display, inventory type,
+sheath type, and whether it is the item's own look), writing only rows that changed.
+**Weapons.** Hunters hold their bow, gun or crossbow with melee weapons put away; rogues and warriors hold their
+melee weapons with the ranged weapon slung on the back (thrown weapons on the hip); other classes hold their melee
+weapons, and wands, relics, idols and librams are not drawn. The viewer itself can only hold every weapon or put
+every weapon away, and has two weapon slots. `viewerWeapons` (`frontend/src/lib/forever-model.ts`) assigns weapons
+to its main hand, off hand and quiver slots (the quiver slot carries a third weapon) and picks an attachment point
+for each from its sheath type. `ForeverModelViewer.tsx` patches the viewer's attachment method (`Az` in the pinned
+build) to use those points. If the method is missing, the character gets the viewer's own put-away look and the
+third weapon is left off. Recheck the patch whenever the pinned build changes. A character whose look has not been
+read gets the default look: the viewer draws an empty choice list as a black silhouette, so none is sent.
 Gender comes from the profile summary (or the public Armory page); characters without one are read in full
 once. A guild roster names no gender, so a roster member below 60 without one, which otherwise gets no profile
 reads, is queued for a single read at a time spread over six hours; a read that fails or finds no gender is
-tried again a week later (`coveredMemberSchedule` in `forever-policy.ts`). Limits: every character has the default face, skin and hair (customizations are not in the data we read),
-transmogs and hidden helms or cloaks are not shown, and Wowhead could block or change the files at any time.
+tried again a week later (`coveredMemberSchedule` in `forever-policy.ts`). Limits: a character's look and transmogs
+appear from its next details read; characters read from the public Armory page keep the default look; and Wowhead
+could block or change the files at any time.
 
 **Talent trees.** The talents tile draws the class's three trees as small grids, with learned talents lit and
 arrows between talents; a click opens them full size in a dialog with each talent's name and rank. Forever's
@@ -502,12 +519,12 @@ is read only as the character summary fallback described below.
 | Members' level, class and race IDs, faction, character ID | `/data/wow/guild/<slug>/roster` |
 | Guild name, faction, ruleset, crest, founding time | `/data/wow/guild/<slug>` |
 | Character level, class, race, faction, ruleset, guild, character ID; save time as `Last-Modified` | `/profile/wow/character/<slug>` |
-| Gear, talents, professions, PvP, achievements, statistics (level 60) | the six character sections above |
+| Gear, talents, professions, PvP, achievements, statistics, look | the seven character sections above |
 | Class and race names | `playable-class/index`, `playable-race/index` (`static-forever-eu`, read daily) |
 | Item levels | `/data/wow/item/<id>` (`static-forever-eu`, then `static-classic1x-eu`); Wowhead's tooltip where both lack the item |
 | Icons | `/data/wow/media/<kind>/<id>` (`static-forever-eu`) |
 | Item effects Blizzard leaves out | Wowhead: `nether.wowhead.com/forever/tooltip/item/<id>` (not Blizzard) |
-| Item display IDs for the 3D character | wago.tools game tables, branch `wowf` (not Blizzard) |
+| Item and transmog looks for the 3D character | wago.tools game tables, branch `wowf` (not Blizzard) |
 | Talent tree layouts | wago.tools trait and spell tables, branch `wowf` (not Blizzard) |
 
 Profiles answer `If-Modified-Since` with 304 while the character is unsaved since our copy, so a check
@@ -527,8 +544,8 @@ data, names another character or is marked outdated, the API's 404 stands and mi
 works as before; a 429 or Retry-After from the page pauses the queue like the API's. The details worker
 does the same for gear: when the profile sections answer 404, it reads the equipment the page embeds, which
 is in the API's own `equipped_items` shape, and saves it as the API's would be, with item and icon lookups
-queued as usual. Talents, professions, PvP, achievements and statistics come only from the profile API, so for
-these characters they stay as last read.
+queued as usual. The page's equipment includes transmogs. Talents, professions, PvP, achievements, statistics and
+the look come only from the profile API, so for these characters they stay as last read.
 
 Identity is region plus full-name slug, matching the Armory URL. Renames are not
 automatically linked.
@@ -603,7 +620,7 @@ achievements document. A completion not yet published is checked again with the 
 ## Storage and worker
 
 All feature data is in `forever_characters`, `forever_guilds`, `forever_worker`,
-`forever_request_limits`, `forever_character_details`, `forever_items` and `forever_media`. No retail model, raid, character identity, or CCG
+`forever_request_limits`, `forever_character_details`, `forever_items`, `forever_media` and `forever_appearances`. No retail model, raid, character identity, or CCG
 collection is used. Only the existing Discord session/admin checks and MongoDB
 connection are shared. The request-limit collection has a TTL index. Proposals
 retain the submitter's internal user ID for administration, never in public

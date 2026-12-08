@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { averageItemLevel, creditedGuild, detailMediaKeys, gearTooltip, groupKills, mergeBossKills, mergeRaidCriteria, parseAchievements, parseEquipment,
-  parseProfessions, parsePvpSummary, parseSpecializations, parseStatistics, type KillEntry, type StoredBoss } from "../src/features/forever/forever-details";
+import { averageItemLevel, creditedGuild, detailMediaKeys, gearTooltip, groupKills, mergeBossKills, mergeRaidCriteria, parseAchievements, parseAppearance,
+  parseEquipment, parseProfessions, parsePvpSummary, parseSpecializations, parseStatistics, type KillEntry, type StoredBoss } from "../src/features/forever/forever-details";
 import { FOREVER_RAIDS, raidClearAchievement, raidCriterion, raidFor } from "../src/features/forever/forever-raid-catalog";
 
 // Fixtures follow the profile-forever-eu payload shapes observed on 1 December 2026, trimmed to the fields read.
@@ -27,7 +27,9 @@ const equipment = { character, equipped_items: [
     description: "Forged for the valiant.",
   }),
   item("MAIN_HAND", 281587, "Greatflank Flayer", { inventory_type: { type: "TWOHWEAPON" },
-    weapon: { damage: { display_string: "63 - 118 Damage" }, attack_speed: { display_string: "Speed 2.30" } } }),
+    weapon: { damage: { display_string: "63 - 118 Damage" }, attack_speed: { display_string: "Speed 2.30" } },
+    transmog: { item: { key: { href: "…" }, name: "Knight's Lance", id: 281296 }, display_string: "Transmogrified to:\nKnight's Lance",
+      item_modified_appearance_id: 311887 } }),
   item("FINGER_2", 3, "Band", { inventory_type: { type: "FINGER" } }),
   item("MYSTERY", 2, "Unknown slot"),
   { slot: { type: "HEAD" }, name: "Missing id" },
@@ -45,6 +47,7 @@ test("equipment keeps each part of the tooltip apart; icons are left to the medi
     setItems: [{ name: "Gauntlets of Valor", equipped: true }, { name: "Helm of Valor", equipped: false }],
     setBonuses: [{ count: 2, text: "Set: +200 Armor.", active: true }, { count: 4, text: "Set: +40 Attack Power.", active: false }] });
   assert.deepEqual(gear[2].weapon, { damage: "63 - 118 Damage", speed: "Speed 2.30", dps: null });
+  assert.equal(gear[2].transmog, 311887, "a transmog keeps the appearance it shows");
   assert.throws(() => parseEquipment({ ...equipment, character: { ...character, slug: "someone-else" } }, slug));
 });
 
@@ -108,6 +111,17 @@ test("professions keep the highest tier, PvP its kills and rank, and every icon 
   assert.deepEqual(detailMediaKeys({ gear: [...gear, gear[0]], professions,
     specs: [{ id: 71, name: "Arms", points: 31, talents: [{ id: 5, name: "Deflection", rank: 5, spellId: 16466 }, { id: 7, name: "Old", rank: 1 }] }] }),
   ["item:16737", "item:3", "item:281587", "playable-specialization:71", "spell:16466", "profession:186", "profession:185"]);
+});
+
+test("the appearance section keeps each customization's option and choice", () => {
+  const appearance = { character, playable_race: { name: "Windshaper Skyborne", id: 96 }, gender: { type: "FEMALE" }, customizations: [
+    { option: { name: "Bear Form", id: 901 }, choice: { name: "White", id: 63115, display_order: 70 } },
+    { option: { name: "Skin Color", id: 9034 }, choice: { id: 62211, display_order: 31 } },
+    { option: { name: "Broken" }, choice: { id: 1 } },
+  ] };
+  assert.deepEqual(parseAppearance(appearance, slug), [{ optionId: 901, choiceId: 63115 }, { optionId: 9034, choiceId: 62211 }]);
+  assert.deepEqual(parseAppearance({ character }, slug), []);
+  assert.throws(() => parseAppearance({ ...appearance, character: { ...character, slug: "someone-else" } }, slug));
 });
 
 test("average item level counts empty slots as zero, two-handers twice, and reports unknown items", () => {

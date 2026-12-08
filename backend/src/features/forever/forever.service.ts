@@ -8,10 +8,10 @@ import { normalizeTwitchChannel } from "./forever-twitch";
 import { foreverVisibility, visibleForeverCharacters } from "./forever-visibility";
 import foreverRunner from "./forever.worker";
 import { ForeverCharacterDetail } from "./forever-details.models";
-import { averageItemLevel, detailMediaKeys, gearTooltip, type ForeverGearItem, type ForeverProfession, type ForeverSpec, type StoredBoss } from "./forever-details";
+import { averageItemLevel, detailMediaKeys, gearTooltip, type ForeverCustomization, type ForeverGearItem, type ForeverProfession, type ForeverSpec, type StoredBoss } from "./forever-details";
 import { foreverCharacterRanks, itemLevels, mediaIcons, specIconKey } from "./forever-records";
 import { itemEffects } from "./forever-wowhead";
-import { characterModel, storedItemDisplays } from "./forever-appearance";
+import { characterModel, storedLooks, type ModelCharacter } from "./forever-appearance";
 import { characterTalentTree } from "./forever-talents";
 import { characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
@@ -212,21 +212,22 @@ export async function characterDetail(id: unknown) {
   const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked gender`).lean();
   if (!found || !(await foreverVisibility([found])).includes(found)) throw new ForeverError("not_found", 404);
   const { source: _source, independentlyTracked: _independent, gender, ...character } = found;
-  const [profile, guild, ranks, level60, alts] = await Promise.all([characterProfile(character._id, character.region, character.level, character.race, gender),
+  const [profile, guild, ranks, level60, alts] = await Promise.all([characterProfile(character._id, character.region, character.level, { race: character.race, gender, className: character.className }),
     character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
     foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id)), accountCharacters(character._id)]);
   return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60, alts };
 }
 
 /** Gear, talents, professions, records, boss kills and achievements, each with the time Blizzard data was read. */
-async function characterProfile(id: unknown, region: string, level?: number | null, race?: string | null, gender?: "male" | "female" | null) {
+async function characterProfile(id: unknown, region: string, level: number | null | undefined, appearance: Omit<ModelCharacter, "customizations">) {
   const detail = await ForeverCharacterDetail.findById(id).lean();
   if (!detail) return null;
   const gear = (detail.armory?.gear ?? []) as ForeverGearItem[];
   const specs = (detail.armory?.specs ?? []) as ForeverSpec[], professions = (detail.armory?.professions ?? []) as ForeverProfession[];
   const ids = gear.map(item => item.id);
-  const [levels, effects, icons, displays, talentTree] = await Promise.all([itemLevels(ids), itemEffects(ids),
-    mediaIcons(detailMediaKeys({ gear, specs, professions })), storedItemDisplays(ids), characterTalentTree(specs, region)]);
+  const [levels, effects, icons, looks, talentTree] = await Promise.all([itemLevels(ids), itemEffects(ids),
+    mediaIcons(detailMediaKeys({ gear, specs, professions })), storedLooks(ids, gear.flatMap(item => item.transmog ? [item.transmog] : [])),
+    characterTalentTree(specs, region)]);
   const icon = (stored: string | null | undefined, key: string | null) => stored ?? (key ? icons.get(key) : undefined) ?? null;
   const itemLevel = level === 60 ? averageItemLevel(gear, levels) : null;
   // Dungeon boss statistics are kept for kill tracking history, but profiles show raid bosses only.
@@ -245,7 +246,7 @@ async function characterProfile(id: unknown, region: string, level?: number | nu
     professions: professions.map(profession => ({ name: profession.name, skill: profession.skill, max: profession.max, primary: profession.primary,
       icon: icon(profession.icon, profession.id ? `profession:${profession.id}` : null) })),
     honorableKills: detail.armory?.honorableKills ?? null, pvpRank: detail.armory?.pvpRank ?? null,
-    renderUrl: detail.armory?.renderUrl ?? null, model: characterModel(race, gender, gear, displays),
+    renderUrl: detail.armory?.renderUrl ?? null, model: characterModel({ ...appearance, customizations: detail.armory?.customizations as ForeverCustomization[] | undefined }, gear, looks),
     records: detail.blizzard?.records ?? null,
     achievements: (detail.blizzard?.achievements ?? []).slice(0, 15), achievementCount: detail.blizzard?.achievements?.length ?? 0,
     bosses, raids: characterRaidProgress(detail as Parameters<typeof characterRaidProgress>[0]),

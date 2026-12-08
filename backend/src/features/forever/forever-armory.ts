@@ -310,7 +310,7 @@ export function parseCharacterPage(html: string, expected: ForeverIdentity, now 
     ...(id ? { blizzardId: id, avatarUrl: characterRenders(expected.region, id).avatarUrl } : {}) };
 }
 
-export type ForeverProfileSection = "equipment" | "specializations" | "professions" | "pvp-summary" | "achievements" | "achievements/statistics";
+export type ForeverProfileSection = "equipment" | "specializations" | "professions" | "pvp-summary" | "appearance" | "achievements" | "achievements/statistics";
 export function fetchForeverSection(identity: ForeverIdentity, section: ForeverProfileSection): Promise<unknown> {
   return json(identity.region, characterPath(identity, section));
 }

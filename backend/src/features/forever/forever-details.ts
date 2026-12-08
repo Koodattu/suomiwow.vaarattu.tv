@@ -35,13 +35,19 @@ export interface ForeverGearItem {
   setItems?: { name: string; equipped: boolean }[]; setBonuses?: ForeverSetBonus[];
   /** The flattened tooltip text of items stored before the parts above were kept; newer reads leave it out. */
   lines?: string[];
+  /** The look the item is transmogrified to: Blizzard's item modified appearance ID. */
+  transmog?: number;
 }
+/** One customization choice, such as a skin colour or hair style, by Blizzard's option and choice IDs. */
+export interface ForeverCustomization { optionId: number; choiceId: number }
 export interface ForeverTalent { id: number; spellId?: number; name: string; rank: number; icon?: string | null }
 export interface ForeverSpec { id?: number; name: string; points: number; icon?: string | null; talents: ForeverTalent[] }
 export interface ForeverProfession { id?: number; name: string; icon?: string | null; skill: number; max: number; primary: boolean }
 export interface ForeverArmoryDetails {
   gear: ForeverGearItem[]; specs: ForeverSpec[]; professions: ForeverProfession[];
   honorableKills: number | null; pvpRank: number | null; renderUrl: string | null;
+  /** Absent until the appearance section has been read. */
+  customizations?: ForeverCustomization[];
 }
 
 type Json = Record<string, unknown>;
@@ -66,8 +72,9 @@ function gearItem(value: unknown): ForeverGearItem | null {
   const id = integer(object(item?.item)?.id), name = text(item?.name);
   if (!item || !slot || !id || !name) return null;
   const armor = object(item.armor), weapon = object(item.weapon), set = object(item.set);
-  const armorValue = integer(armor?.value);
+  const armorValue = integer(armor?.value), transmog = integer(object(item.transmog)?.item_modified_appearance_id);
   return {
+    ...(transmog ? { transmog } : {}),
     slot, id, name, quality: text(object(item.quality)?.type, 40) ?? "COMMON",
     inventoryType: text(object(item.inventory_type)?.type, 40), subclass: text(object(item.item_subclass)?.name, 60),
     set: text(set?.display_string) ?? text(object(set?.item_set)?.name), requiredLevel: integer(object(object(item.requirements)?.level)?.value),
@@ -233,6 +240,16 @@ export function parseProfessions(payload: unknown, slug: string): ForeverProfess
     }
   }
   return professions.slice(0, 8);
+}
+
+/** Parses `/appearance`: the character's customization choices. Druid form colours are listed too; the model ignores them. */
+export function parseAppearance(payload: unknown, slug: string): ForeverCustomization[] {
+  const document = object(payload);
+  checkCharacter(document, slug);
+  return listOf(document!.customizations, entry => {
+    const optionId = integer(object(entry.option)?.id), choiceId = integer(object(entry.choice)?.id);
+    return optionId && choiceId ? { optionId, choiceId } : null;
+  }, 40);
 }
 
 /** Parses `/pvp-summary`. */
