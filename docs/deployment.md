@@ -1,17 +1,17 @@
 # Deployment and database backups
 
-## November 2026 runtime update
+## December 2026 runtime update
 
-The backend, worker, and frontend use Node.js 26.13.1 LTS. Both application
+The backend, worker, and frontend use Node.js 26.14.0 LTS. Both application
 Dockerfiles, the root `.nvmrc`, and both npm engine ranges track the same
-[Node.js security release](https://nodejs.org/en/blog/release/v26.13.1).
+[Node.js release](https://nodejs.org/en/blog/release/v26.14.0).
 
 Development and production use MongoDB 7.0.48 for the database and replica-set
 initialization. The published Linux/amd64 image includes mongosh 2.14.2.
 Plan a database major upgrade separately with a tested backup and the required
 replica-set and feature compatibility version transitions.
 
-The reverse proxy uses the official nginx 1.31.9 Alpine slim image.
+The reverse proxy uses the official nginx 1.31.10 Alpine slim image.
 
 ## Client addresses and crawler analytics
 
