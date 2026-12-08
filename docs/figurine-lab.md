@@ -163,7 +163,7 @@ Blizzard OAuth credentials remain server-side in the existing environment
 
 Imported files stay in the browser. One GLB/glTF root and up to 150 MB of files are
 accepted; remote resources are rejected. Meshopt, WebP and KTX2 are supported;
-Draco is not configured. KTX2 uses the self-hosted Three.js r186 transcoder.
+Draco is not configured. KTX2 uses the self-hosted Three.js r187 transcoder.
 
 Run from the repository root:
 

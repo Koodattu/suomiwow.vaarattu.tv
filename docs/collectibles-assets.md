@@ -83,7 +83,7 @@ pixels or overwrite original exporter results. Reports/backups stay in `$work`.
 
 Register world assets in `figurine-props.ts`/`figurine-forest.ts`; bump their
 `PROP_VERSION`/`MODEL_VERSION` after replacement. Catalog hashes/URLs update automatically.
-All GLTF loaders need the renderer's KTX2 loader (`/figurines/basis/r186/`). Archive
+All GLTF loaders need the renderer's KTX2 loader (`/figurines/basis/r187/`). Archive
 retired models and unused catalogs under `.codex-runtime/`, after checking references;
 the test rejects unregistered served GLBs. The 2026-11-02 archive is
 `.codex-runtime/retired-models-2026-11-02/`, with hashes in `manifest.json`.

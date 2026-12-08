@@ -27,7 +27,7 @@ const key = new THREE.DirectionalLight(0xffe2b0, 4); key.position.set(-3, 6, 6);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.45;
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-const ktx2 = new KTX2Loader().setTranscoderPath("/figurines/basis/r186/").detectSupport(renderer);
+const ktx2 = new KTX2Loader().setTranscoderPath("/figurines/basis/r187/").detectSupport(renderer);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
 
 function pose(model, turn = 0) {

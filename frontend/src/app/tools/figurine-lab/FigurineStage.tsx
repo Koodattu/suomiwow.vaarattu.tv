@@ -207,7 +207,7 @@ export default function FigurineStage({ files, boxMode, open, charging = false, 
     // Many independent scenery/box textures queue here even on a fully cached reload.
     // Use up to four workers, leaving a logical core for the main thread on smaller devices.
     const textureWorkers = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
-    const ktx2Loader = new KTX2Loader().setTranscoderPath("/figurines/basis/r186/").setWorkerLimit(textureWorkers).detectSupport(renderer);
+    const ktx2Loader = new KTX2Loader().setTranscoderPath("/figurines/basis/r187/").setWorkerLimit(textureWorkers).detectSupport(renderer);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, 1, 0.4, immersive ? 240 : 140);
     // The world's home shot faces the pedestal head-on, with the shop and the case at either side.

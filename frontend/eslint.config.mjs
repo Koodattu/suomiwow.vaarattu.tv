@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored Basis transcoder copied from Three.js.
+    "public/figurines/basis/**",
   ]),
 ]);
 
