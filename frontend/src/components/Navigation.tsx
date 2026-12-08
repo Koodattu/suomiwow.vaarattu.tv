@@ -7,6 +7,7 @@ import { useState, useEffect, useRef, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { FaGlobe, FaMagnifyingGlass } from "react-icons/fa6";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import { api } from "@/lib/api";
 import { setLocale, useSavedLocale, type Locale } from "@/lib/locale";
 import { formatRealmName, getClassInfoById } from "@/lib/utils";
@@ -763,7 +764,7 @@ export default function Navigation() {
                       className="hidden h-9 cursor-pointer items-center gap-2 rounded-md border border-gray-700 bg-gray-800 px-2 text-sm shadow-sm shadow-black/30 transition-[background-color,border-color,transform] hover:border-indigo-500/60 hover:bg-gray-700 active:scale-[0.96] md:flex"
                       aria-label="User menu"
                     >
-                      <Image src={user.discord.avatarUrl} alt={user.discord.username} width={28} height={28} unoptimized className="h-7 w-7 rounded-full ring-1 ring-indigo-500/70" />
+                      <DiscordAvatar src={user.discord.avatarUrl} alt={user.discord.username} width={28} height={28} className="h-7 w-7 rounded-full ring-1 ring-indigo-500/70" />
                       <span className="text-sm text-white font-medium pr-1">{user.discord.username}</span>
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -962,7 +963,7 @@ export default function Navigation() {
               ) : user ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-3 rounded-md border border-white/10 bg-white/[0.04] px-3 py-2">
-                    <Image src={user.discord.avatarUrl} alt={user.discord.username} width={40} height={40} unoptimized className="w-10 h-10 rounded-full" />
+                    <DiscordAvatar src={user.discord.avatarUrl} alt={user.discord.username} width={40} height={40} className="w-10 h-10 rounded-full" />
                     <span className="text-white font-medium">{user.discord.username}</span>
                   </div>
                   <Link

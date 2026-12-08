@@ -167,6 +167,12 @@ class DiscordBotService {
     return Boolean(this.clientId && this.clientSecret && this.botToken && this.publicKey);
   }
 
+  /** The user's current avatar hash, or null when they use Discord's default avatar. */
+  async getUserAvatar(discordUserId: string): Promise<string | null> {
+    const user = await this.discordRequest<{ avatar: string | null }>("GET", `/users/${encodeURIComponent(discordUserId)}`);
+    return user.avatar;
+  }
+
   getStatus() {
     return {
       enabled: this.isConfigured(),

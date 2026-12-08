@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FaDiscord } from "react-icons/fa6";
 import { FiArrowLeft, FiBarChart2, FiChevronDown, FiGlobe, FiLogOut, FiPlus, FiSettings, FiShield, FiSmile, FiUser, FiUsers } from "react-icons/fi";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { setLocale } from "@/lib/locale";
 import ForeverSearch from "./ForeverSearch";
@@ -74,8 +75,7 @@ function ForeverAccount() {
     <FaDiscord aria-hidden="true" /><span className={styles.toolLabel}>{t("login")}</span>
   </button>;
   return <BarPopover triggerClassName={`${styles.tool} ${styles.trigger}`} panelClassName={styles.menu} trigger={<>
-    {/* eslint-disable-next-line @next/next/no-img-element -- Discord avatars come from an external CDN. */}
-    <img src={user.discord.avatarUrl} alt="" />
+    <DiscordAvatar src={user.discord.avatarUrl} alt="" width={30} height={30} />
     <span className={styles.toolLabel}>{user.discord.username}</span>
     <FiChevronDown aria-hidden="true" />
   </>}>

@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import { api } from "@/lib/api";
 import { showCachedThenFresh } from "@/lib/cached-then-fresh";
 import { pickemDetailsOptions, queryKeys, usePickemReferenceRankings, usePickems, usePickemsGuilds, useRaids } from "@/lib/queries";
@@ -1584,7 +1584,7 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
                             <summary className="p-2.5 cursor-pointer list-none hover:bg-gray-700/20 rounded-lg transition-colors">
                               <div className="flex items-center gap-2">
                                 <span className="text-sm font-bold text-gray-400 w-5 shrink-0">{scoresPending ? "—" : rank}</span>
-                                <Image src={entry.avatarUrl} alt={entry.username} width={24} height={24} unoptimized className="w-6 h-6 rounded-full shrink-0" />
+                                <DiscordAvatar src={entry.avatarUrl} alt={entry.username} width={24} height={24} className="w-6 h-6 rounded-full shrink-0" />
                                 <span className="text-white font-medium truncate text-sm flex-1 min-w-0">{entry.username}</span>
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   {detailPrizeEnabled && prize > 0 && !scoresPending && (

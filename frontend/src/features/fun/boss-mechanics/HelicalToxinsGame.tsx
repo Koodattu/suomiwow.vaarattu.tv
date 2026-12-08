@@ -7,6 +7,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
 import { FaArrowUpRightFromSquare, FaChevronDown } from "react-icons/fa6";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import AlphaFittedCharacterRender from "@/components/ccg/AlphaFittedCharacterRender";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
@@ -838,7 +839,7 @@ export default function HelicalToxinsGame() {
                         <td>
                           <span className={styles.leaderboardPlayer}>
                             <span className={styles.leaderboardRank}>{entry.rank}</span>
-                            <Image src={entry.avatarUrl} alt="" width={24} height={24} unoptimized />
+                            <DiscordAvatar src={entry.avatarUrl} alt="" width={24} height={24} />
                             <span className={styles.leaderboardDifficulty} title={t(DIFFICULTY_BY_ID[entry.difficulty].labelKey)}>{DIFFICULTY_BY_ID[entry.difficulty].emoji}</span>
                             <span className={styles.leaderboardIdentity}>
                               <span className={styles.leaderboardName}>{entry.username}</span>

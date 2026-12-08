@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { FaGift, FaArrowRightFromBracket, FaChevronDown, FaClockRotateLeft, FaGear, FaMagnifyingGlass, FaUser } from "react-icons/fa6";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import { useAuth } from "@/context/AuthContext";
 import styles from "./ccg.module.css";
 
@@ -60,7 +60,7 @@ export default function CcgAccountMenu() {
         aria-haspopup="menu"
         aria-label={tNavigation("profile")}
       >
-        <Image src={user.discord.avatarUrl} alt="" width={30} height={30} unoptimized />
+        <DiscordAvatar src={user.discord.avatarUrl} alt="" width={30} height={30} />
         <span className={styles.accountName}>{user.discord.username}</span>
         <FaChevronDown className={isOpen ? styles.accountChevronOpen : ""} aria-hidden="true" />
       </button>

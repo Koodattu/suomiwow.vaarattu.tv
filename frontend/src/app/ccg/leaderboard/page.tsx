@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +12,7 @@ import type {
   CcgLeaderboardShowcaseCard,
   CcgLeaderboardShowcaseSummary,
 } from "@/types";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { CCG_CLASS_COLORS, CCG_FINISH_COLORS, CCG_RARITY_COLORS, CCG_RARITY_KEYS } from "@/lib/ccg";
 import { useCcgLeaderboard, useCcgLeaderboardMe, useCcgLeaderboardShowcase } from "@/lib/queries";
@@ -240,7 +240,7 @@ function CollectorShowcaseDialog({
         tabIndex={-1}
       >
         <div className={styles.leaderboardCollectorHeading}>
-          <Image src={entry.avatarUrl} alt="" width={72} height={72} unoptimized className={styles.leaderboardCollectorAvatar} />
+          <DiscordAvatar src={entry.avatarUrl} alt="" width={72} height={72} className={styles.leaderboardCollectorAvatar} />
           <h2 id="ccg-collector-showcase-title">{t("showcase.collectorTitle", { name: entry.username })}</h2>
         </div>
         {isLoading ? (
@@ -320,7 +320,7 @@ export default function CcgLeaderboardPage() {
           {entry.rank === 1 ? <FaCrown aria-hidden="true" /> : null}
           #{entry.rank}
         </span>
-        <Image src={entry.avatarUrl} alt="" width={42} height={42} unoptimized className={styles.leaderboardAvatar} />
+        <DiscordAvatar src={entry.avatarUrl} alt="" width={42} height={42} className={styles.leaderboardAvatar} />
         <div>
           <h3>{entry.username}</h3>
           <strong>{t("points", { score: numberFormatter.format(entry.score) })}</strong>
@@ -448,7 +448,7 @@ export default function CcgLeaderboardPage() {
                       }}
                     >
                       <span className={styles.leaderboardRowRank}>#{entry.rank}</span>
-                      <Image src={entry.avatarUrl} alt="" width={42} height={42} unoptimized className={styles.leaderboardAvatar} />
+                      <DiscordAvatar src={entry.avatarUrl} alt="" width={42} height={42} className={styles.leaderboardAvatar} />
                       <div className={styles.leaderboardRowIdentity}>
                         <strong>{entry.username}</strong>
                         <ShowcaseSummary cards={entry.showcase} />

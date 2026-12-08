@@ -1,5 +1,6 @@
 "use client";
 
+import DiscordAvatar from "@/components/DiscordAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -411,7 +412,7 @@ export default function ProfilePage() {
         <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <Image src={profile.discord.avatarUrl} alt={profile.discord.username} width={64} height={64} unoptimized className="w-16 h-16 rounded-full border-2 border-indigo-500" />
+              <DiscordAvatar src={profile.discord.avatarUrl} alt={profile.discord.username} width={64} height={64} className="w-16 h-16 rounded-full border-2 border-indigo-500" />
               <div className="min-w-0">
                 <h2 className="text-2xl font-bold text-white truncate">{profile.discord.username}</h2>
               </div>

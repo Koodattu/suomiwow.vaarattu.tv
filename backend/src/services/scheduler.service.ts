@@ -752,6 +752,16 @@ class UpdateScheduler {
       },
     );
 
+    // NIGHTLY: Replace Discord avatars that were changed since the owner's last login (at 4:40 AM Finnish time,
+    // before the full CCG leaderboard rebuild reads them)
+    this.scheduleCronTask("discord-avatar-refresh", "40 4 * * *", async () => {
+      try {
+        await (await import("./discord-avatar-refresh.service")).refreshStaleDiscordAvatars();
+      } catch (error) {
+        logger.error("[Discord/Avatars] Scheduled avatar refresh failed:", error);
+      }
+    });
+
     // NIGHTLY: Refresh current-season Mythic+ scores and dungeon runs for active/stale characters (at 2 AM Finnish time)
     this.scheduleCronTask(
       "mythic-plus-current-season",

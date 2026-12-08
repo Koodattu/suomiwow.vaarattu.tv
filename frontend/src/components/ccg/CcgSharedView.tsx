@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { FaArrowUpRightFromSquare, FaChevronRight, FaVolumeHigh } from "react-icons/fa6";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import type { CcgOpening, CcgShare, CcgShareAttribution } from "@/types";
 import { api } from "@/lib/api";
 import { playCcgQuip } from "@/lib/ccg-audio";
@@ -31,7 +31,7 @@ function Attribution({ person, className = "" }: { person: CcgShareAttribution; 
   return (
     <div className={`${styles.sharedAttribution} ${className}`}>
       <span>{t("unboxedBy")}</span>
-      <Image src={person.avatarUrl} alt="" width={28} height={28} unoptimized />
+      <DiscordAvatar src={person.avatarUrl} alt="" width={28} height={28} />
       <strong>{person.username}</strong>
     </div>
   );
@@ -167,7 +167,7 @@ function SharedPack({ pack, packCount, unboxedBy }: { pack: CcgOpening; packCoun
           <header className={styles.sharedPackHeader}>
             <div className={styles.sharedPackType}>{packType}</div>
             <h1 id="ccg-shared-pack-title" className={styles.sharedPackTitle}>
-              <Image src={unboxedBy.avatarUrl} alt="" width={36} height={36} unoptimized />
+              <DiscordAvatar src={unboxedBy.avatarUrl} alt="" width={36} height={36} />
               <span>{packCount > 1
                 ? t("sharedBatchBy", { username: unboxedBy.username, count: packCount })
                 : t("sharedPackBy", { username: unboxedBy.username })}</span>

@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { CSSProperties } from "react";
+import DiscordAvatar from "@/components/DiscordAvatar";
 import type { CcgLeaderboardRecordBoard, CcgLeaderboardRecordMetric } from "@/types";
 import { CCG_FINISH_COLORS } from "@/lib/ccg";
 import { useCcgLeaderboardRecords } from "@/lib/queries";
@@ -49,7 +49,7 @@ function RecordBoard({
         {slots.map((entry, index) => entry ? (
           <li key={`${board.key}-${entry.username}-${entry.rank}`} data-rank={entry.rank}>
             <span className={styles.leaderboardRecordRank}>#{entry.rank}</span>
-            <Image src={entry.avatarUrl} alt="" width={32} height={32} unoptimized className={styles.leaderboardRecordAvatar} />
+            <DiscordAvatar src={entry.avatarUrl} alt="" width={32} height={32} className={styles.leaderboardRecordAvatar} />
             <strong title={entry.username}>{entry.username}</strong>
             <span className={styles.leaderboardRecordValue}>{numberFormatter.format(entry.value)}</span>
           </li>
