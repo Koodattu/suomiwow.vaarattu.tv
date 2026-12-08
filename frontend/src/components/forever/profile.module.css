@@ -22,7 +22,7 @@
 .hero { position: relative; overflow-x: clip; border-radius: 12px; scroll-margin-top: 16px;
   background: radial-gradient(ellipse 45% 70% at 50% 58%, color-mix(in srgb, var(--class-color) 24%, transparent), transparent 70%),
     radial-gradient(ellipse 80% 40% at 50% 100%, #00000088, transparent 70%), linear-gradient(180deg, #0e202f, #0a1218 80%); }
-.heroBar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px 24px; padding: 18px 22px 4px; }
+.heroBar { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px 24px; padding: 18px 22px 4px; }
 .heroBar > span:first-child { width: 56px; height: 56px; }
 .nameBlock { min-width: 0; }
 .nameBlock h2 { font: 400 clamp(26px, 3vw, 36px)/1.05 Georgia, serif; overflow-wrap: anywhere; text-shadow: 0 2px 10px #000; }
@@ -62,9 +62,11 @@
 .paperdoll { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 4px 22px 22px; }
 .figure { position: relative; z-index: 0; grid-row: 1; grid-column: 1 / -1; min-height: 520px; pointer-events: none; }
 .figureFit { position: absolute; inset: 6px 0 -4px; }
-/* The 3D character turns when dragged. It spans the whole figure, behind the slot columns, so weapons and turns
-   have room: the camera fits the character by height, so the extra width does not shrink it. */
-.model { position: absolute; inset: 0; pointer-events: auto; cursor: grab; }
+/* The 3D character turns when dragged sideways; a vertical swipe scrolls the page. It spans the whole figure, behind
+   the slot columns, and reaches past it above and below, under the identity bar, so weapons, turns, tall shoulders
+   and helmets have room. The viewer keeps the character the figure's size. The viewer writes its own position and
+   height onto this box, which the !important rules override. */
+.model { position: absolute !important; inset: -80px 0; height: auto !important; pointer-events: auto; cursor: grab; touch-action: pan-y; }
 .model:not([data-ready]) { visibility: hidden; pointer-events: none; }
 .model:active { cursor: grabbing; }
 .model canvas { display: block; }

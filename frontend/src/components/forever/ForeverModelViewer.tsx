@@ -19,6 +19,9 @@ interface ZamActor { isLoaded?: () => boolean; setSheath?: (main: number, off: n
 interface ZamRenderer {
   draw: (...args: unknown[]) => void; actors?: ZamActor[];
   downloads?: Record<string, { total: number; loaded: number }>;
+  // Camera: the turn around the character, the canvas width, and a distance multiplier of (1 + rateStep) ** -current.
+  azimuth: number; width: number; zoom: { current: number; target: number; rateStep: number };
+  onResize: (width: number, height: number, aspect: number) => void;
 }
 interface ZamViewer { renderer?: ZamRenderer; destroy?: () => void }
 declare global {
@@ -106,9 +109,42 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
     // The mouse wheel scrolls the page instead of zooming the character.
     const keepScroll = (event: WheelEvent) => event.stopPropagation();
     container.addEventListener("wheel", keepScroll, { capture: true });
+    // The character only turns around its own axis. The viewer's own drag also tilts the camera and, on touch
+    // screens, stops the page from scrolling, so it never sees a press; with touch-action: pan-y in the CSS,
+    // a vertical swipe scrolls the page and a sideways drag turns the character.
+    const keepPress = (event: Event) => { event.stopPropagation(); if (event.type === "mousedown") event.preventDefault(); };
+    let dragX: number | undefined;
+    const press = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      dragX = event.clientX;
+      container.setPointerCapture(event.pointerId);
+    };
+    const drag = (event: PointerEvent) => {
+      const renderer = viewer?.renderer;
+      if (dragX === undefined || !renderer?.width) return;
+      renderer.azimuth -= (event.clientX - dragX) / renderer.width * 2 * Math.PI;
+      dragX = event.clientX;
+    };
+    const release = () => { dragX = undefined; };
+    container.addEventListener("mousedown", keepPress, { capture: true });
+    container.addEventListener("touchstart", keepPress, { capture: true, passive: true });
+    container.addEventListener("pointerdown", press);
+    container.addEventListener("pointermove", drag);
+    container.addEventListener("pointerup", release);
+    container.addEventListener("pointercancel", release);
     // Nothing is drawn while the figure is off screen.
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
     observer.observe(container);
+    // The viewer sizes its canvas once, so it is resized here whenever the figure changes size. The viewer fits the
+    // character to the canvas height, and the canvas reaches past the figure so tall shoulders and helmets have room;
+    // the camera steps back by as much, so the character keeps the figure's size.
+    const resizes = new ResizeObserver(() => {
+      const renderer = viewer?.renderer, figure = container.parentElement;
+      const { clientWidth: width, clientHeight: height } = container;
+      if (!renderer || !figure?.clientHeight || !width || !height) return;
+      renderer.onResize(width, height, width / height);
+      renderer.zoom.current = renderer.zoom.target = -Math.log(height / figure.clientHeight) / Math.log(1 + renderer.zoom.rateStep);
+    });
 
     loadViewer().then(() => {
       if (cancelled || !window.ZamModelViewer || !window.jQuery) return;
@@ -124,6 +160,7 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
       if (renderer) {
         const draw = renderer.draw.bind(renderer);
         renderer.draw = (...args) => { if (visible) draw(...args); };
+        resizes.observe(container);
       }
       container.querySelector("canvas")?.addEventListener("webglcontextlost", fail);
       const started = Date.now();
@@ -150,7 +187,14 @@ export default function ForeverModelViewer({ model, onState }: { model: ForeverM
       setReady(false);
       window.clearInterval(poll);
       observer.disconnect();
+      resizes.disconnect();
       container.removeEventListener("wheel", keepScroll, { capture: true });
+      container.removeEventListener("mousedown", keepPress, { capture: true });
+      container.removeEventListener("touchstart", keepPress, { capture: true });
+      container.removeEventListener("pointerdown", press);
+      container.removeEventListener("pointermove", drag);
+      container.removeEventListener("pointerup", release);
+      container.removeEventListener("pointercancel", release);
       const canvas = container.querySelector("canvas");
       try { viewer?.destroy?.(); } catch { /* The page is leaving the viewer either way. */ }
       // Browsers allow only a few live WebGL contexts, so the old one is released at once.

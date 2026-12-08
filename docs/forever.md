@@ -178,7 +178,12 @@ the one on Wowhead's item pages, and shows the render image until the model has 
 is no WebGL or the viewer fails. The viewer build is pinned (`35ee72d`) and loads on demand with jQuery from
 cdnjs (with an integrity hash). Wowhead sends no CORS headers, so the viewer and its model files come through
 the `/modelviewer/classicplus/*` rewrite in `next.config.ts`, keeping Wowhead's 30-day cache headers. The
-mouse wheel scrolls the page, and nothing is drawn while the model is off screen. The profile's `model`
+mouse wheel scrolls the page, and nothing is drawn while the model is off screen. The component handles dragging
+itself instead of the viewer: a sideways drag turns the character, the camera never tilts, and on touch screens a
+vertical swipe scrolls the page. The canvas reaches 80px past the figure above and below, under the identity bar,
+so tall shoulders and helmets are not cut off; the component resizes it with the figure and steps the camera back
+by the same ratio, so the character stays the figure's size. These use the renderer's `azimuth`, `zoom` and
+`onResize`, which need the same recheck as the weapon patch when the pin changes. The profile's `model`
 (`characterModel` in `forever-appearance.ts`) gives Wowhead's model ID for the race and gender (both Skyborne races
 use 218 and 219), `[inventory type, display ID]` for each armour piece, the weapons, and the character's
 customization choices from `/appearance` (skin colour, face, hair and the rest; Wowhead's files know the same IDs).
