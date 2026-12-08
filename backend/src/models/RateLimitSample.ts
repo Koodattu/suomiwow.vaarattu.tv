@@ -1,7 +1,5 @@
 import mongoose, { Schema } from "mongoose";
 
-export const RATE_LIMIT_SAMPLE_RETENTION_DAYS = 30;
-
 export interface IRateLimitSample {
   bucket: string;
   /** Start of the minute this sample covers. */
@@ -14,7 +12,7 @@ export interface IRateLimitSample {
   requestsLimit?: number;
 }
 
-/** One row per WCL credential bucket per minute, for the admin usage chart. */
+/** One row per WCL credential bucket per minute, for the admin usage chart. Kept indefinitely. */
 const RateLimitSampleSchema = new Schema<IRateLimitSample>({
   bucket: { type: String, required: true },
   at: { type: Date, required: true },
@@ -26,6 +24,7 @@ const RateLimitSampleSchema = new Schema<IRateLimitSample>({
 }, { collection: "wcl_rate_limit_samples", versionKey: false });
 
 RateLimitSampleSchema.index({ bucket: 1, at: 1 }, { unique: true });
-RateLimitSampleSchema.index({ at: 1 }, { expireAfterSeconds: RATE_LIMIT_SAMPLE_RETENTION_DAYS * 86_400 });
+// History reads every bucket within a time range.
+RateLimitSampleSchema.index({ at: 1 });
 
 export default mongoose.model<IRateLimitSample>("RateLimitSample", RateLimitSampleSchema);
