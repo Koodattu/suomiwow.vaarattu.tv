@@ -1,9 +1,10 @@
 "use client";
 
 import { type CSSProperties, type ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps } from "recharts";
 import { useTranslations } from "next-intl";
 import { formatForeverDate, type ForeverAnalytics } from "@/lib/forever-api";
+import { levelAxisBreak } from "@/lib/forever-level-axis";
 import { classColor } from "./ForeverShared";
 import styles from "./analytics.module.css";
 
@@ -12,6 +13,20 @@ const percent = (count: number, total: number) => `${number.format(total ? 100 *
 const axis = { fill: "#9eb0bf", fontSize: 11 };
 const factionColors = { alliance: "#5794db", horde: "#c75750", unknown: "#b5be89" };
 const date = (timestamp: number) => new Intl.DateTimeFormat("fi-FI", { timeZone: "Europe/Helsinki", day: "numeric", month: "numeric" }).format(timestamp);
+
+/** A bar cut by the axis break: a slanted gap near its top and its true count above it. */
+function LevelBar({ ceiling, lastIndex, ...props }: BarShapeProps & { ceiling: number | undefined; lastIndex: number }) {
+  const count = (props.payload as ForeverAnalytics["levels"][number]).count;
+  if (ceiling === undefined || count <= ceiling) return <Rectangle {...props} radius={[2, 2, 0, 0]} />;
+  const { x, y, width, height, fill, index } = props, right = x + width, bottom = y + height;
+  const cut = y + 12, gap = 2.5, slant = Math.min(3, width / 2);
+  const anchor = index === 0 ? "start" : index === lastIndex ? "end" : "middle";
+  return <g>
+    <polygon fill={fill} points={`${x},${bottom} ${right},${bottom} ${right},${cut - slant + gap} ${x},${cut + slant + gap}`} />
+    <polygon fill={fill} points={`${x},${y} ${right},${y} ${right},${cut - slant - gap} ${x},${cut + slant - gap}`} />
+    <text x={anchor === "start" ? x : anchor === "end" ? right : x + width / 2} y={y - 5} textAnchor={anchor} fill="#d6e2ea" fontSize={10}>{number.format(count)}</text>
+  </g>;
+}
 
 function PopulationBars({ title, entries, total, colored = false }: {
   title: string; entries: ((ForeverAnalytics["classes"][number] | ForeverAnalytics["races"][number]) & { key?: string })[]; total: number; colored?: boolean;
@@ -40,6 +55,7 @@ export default function ForeverAnalyticsCharts({ data, distribution = data.level
 }) {
   const t = useTranslations("forever");
   const distributionTotal = distribution.reduce((sum, entry) => sum + entry.count, 0);
+  const levelBreak = levelAxisBreak(distribution.map(entry => entry.count));
   const activity = data.activity.map(point => ({ ...point, timestamp: Date.parse(point.at) }));
   const latestActivity = activity[activity.length - 1];
   const activeShare = latestActivity?.observed ? Math.round(1000 * latestActivity.active / latestActivity.observed) / 10 : null;
@@ -77,15 +93,16 @@ export default function ForeverAnalyticsCharts({ data, distribution = data.level
       <div className={styles.panelHeading}><h2 id="forever-levels-title">{t("analytics.levelDistribution")}</h2></div>
       <div className={styles.chart}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <BarChart data={distribution} margin={{ top: 12, right: 6, left: 0, bottom: 0 }} aria-label={t("analytics.levelDistribution")}>
+          <BarChart data={distribution} margin={{ top: levelBreak ? 20 : 12, right: 6, left: 0, bottom: 0 }} aria-label={t("analytics.levelDistribution")}>
             <CartesianGrid vertical={false} stroke="#a8c4d825" strokeDasharray="3 4" />
             <XAxis dataKey="level" ticks={[1, 10, 20, 30, 40, 50, 60]} interval={0} tick={axis} tickLine={false} stroke="#2c4a63" />
-            <YAxis domain={[0, distributionMaximum]} allowDataOverflow allowDecimals={false} width={42} tick={axis} axisLine={false} tickLine={false} />
+            <YAxis domain={[0, levelBreak?.ceiling ?? distributionMaximum]} ticks={levelBreak?.ticks} allowDataOverflow={!levelBreak} allowDecimals={false} width={42} tick={axis} axisLine={false} tickLine={false} />
             <Tooltip cursor={{ fill: "#6cc8ef13" }} content={({ active, payload }) => {
               const point = payload?.[0]?.payload as ForeverAnalytics["levels"][number] | undefined;
               return active && point ? <div className={styles.tooltip} role="status"><strong>{t("levelValue", { level: point.level })}</strong><span>{t("analytics.characterCount", { count: point.count })} · {percent(point.count, distributionTotal)}</span></div> : null;
             }} />
-            <Bar dataKey="count" fill="#6cc8ef" isAnimationActive={false} radius={[2, 2, 0, 0]}>
+            <Bar dataKey={(entry: ForeverAnalytics["levels"][number]) => levelBreak ? Math.min(entry.count, levelBreak.ceiling) : entry.count} fill="#6cc8ef" isAnimationActive={false}
+              shape={(props: BarShapeProps) => <LevelBar {...props} ceiling={levelBreak?.ceiling} lastIndex={distribution.length - 1} />}>
               {distribution.map(entry => <Cell key={entry.level} fill={entry.level < minimumLevel ? "#3a5670" : "#6cc8ef"} />)}
             </Bar>
           </BarChart>
