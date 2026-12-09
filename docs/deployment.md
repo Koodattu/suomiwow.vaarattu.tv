@@ -73,7 +73,6 @@ The root crontab on `suomiwow-server` contains these entries:
 ```cron
 * * * * * /bin/bash /root/wow-guild-progress-tracker/scripts/deploy.sh >> /root/wow-guild-progress-tracker/deploy.log 2>&1
 0 * * * * /bin/bash /root/wow-guild-progress-tracker/scripts/backup-db.sh --scheduled >> /root/wow-guild-progress-tracker/backup.log 2>&1
-0 5 * * * truncate -s 0 /root/wow-guild-progress-tracker/deploy.log
 0 5 * * * truncate -s 0 /root/wow-guild-progress-tracker/backup.log
 30 4 * * * /bin/bash /root/wow-guild-progress-tracker/scripts/prune-frontend-cache.sh >> /root/wow-guild-progress-tracker/frontend-cache-prune.log 2>&1
 ```
@@ -87,7 +86,23 @@ for 7 days.
 The backup cron checks hourly, but the script only starts the backup at **11:00
 Europe/Helsinki**. This handles summer and winter time while the VM stays on UTC.
 Ubuntu cron does not support setting a separate scheduling timezone per job.
-Log truncation runs at 05:00 UTC; these logs hold the most recent day's output.
+The backup log is truncated at 05:00 UTC and holds the most recent day's output.
+The deploy log keeps a rolling 7 days instead, so a failed deploy's output survives
+to be read. `/etc/logrotate.d/wow-guild-deploy` rotates it with the system's daily
+logrotate timer:
+
+```
+/root/wow-guild-progress-tracker/deploy.log {
+    daily
+    rotate 6
+    missingok
+    notifempty
+    compress
+    delaycompress
+}
+```
+
+Older days are in `deploy.log.1` and the compressed `deploy.log.2.gz` onwards.
 
 Both scripts acquire `/tmp/wow-guild-deploy.lock` themselves. Do not wrap them in
 another `flock` on that path. Deployment skips a busy lock and retries next minute.
