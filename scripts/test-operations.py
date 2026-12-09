@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -44,6 +45,8 @@ elif name == "docker":
         sys.exit(1 if mode == "fail" else 0)
     elif args[0] == "ps":
         print("container")
+    elif args[:2] == ["volume", "inspect"]:
+        print(os.environ["OPS_TEST_VOLUME"])
 '''
 
 
@@ -96,6 +99,28 @@ class OperationsTests(unittest.TestCase):
         self.assertTrue(any(call[:2] == ["docker", "compose"] for call in self.calls()))
         self.assertFalse(any("mongodump" in call for call in self.calls()))
         self.assertFalse(list(self.backups.iterdir()))
+
+    def test_frontend_cache_prune_removes_only_fetch_entries_older_than_thirty_days(self):
+        volume = self.root / "frontend cache"
+        cache = volume / "fetch-cache"
+        cache.mkdir(parents=True)
+        image = volume / "images" / "old-image"
+        image.parent.mkdir()
+        now = time.time()
+        for path, days in ((cache / "abandoned", 31), (cache / "in-use", 29), (image, 90)):
+            path.write_text(path.name)
+            os.utime(path, (now - days * 86_400,) * 2)
+
+        result = self.run_script("prune-frontend-cache.sh", OPS_TEST_VOLUME=str(volume))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([path.name for path in cache.iterdir()], ["in-use"])
+        self.assertTrue(image.exists())
+        self.assertIn("Removed 1 fetch-cache entries", result.stdout)
+
+    def test_frontend_cache_prune_without_cache_directory_changes_nothing(self):
+        result = self.run_script("prune-frontend-cache.sh", OPS_TEST_VOLUME=str(self.root / "empty volume"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Nothing to prune", result.stdout)
 
     def test_up_to_date_deploy_does_not_rebuild(self):
         result = self.run_script("deploy.sh", OPS_TEST_UP_TO_DATE="1")

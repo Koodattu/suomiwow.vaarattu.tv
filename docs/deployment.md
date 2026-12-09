@@ -75,7 +75,14 @@ The root crontab on `suomiwow-server` contains these entries:
 0 * * * * /bin/bash /root/wow-guild-progress-tracker/scripts/backup-db.sh --scheduled >> /root/wow-guild-progress-tracker/backup.log 2>&1
 0 5 * * * truncate -s 0 /root/wow-guild-progress-tracker/deploy.log
 0 5 * * * truncate -s 0 /root/wow-guild-progress-tracker/backup.log
+30 4 * * * /bin/bash /root/wow-guild-progress-tracker/scripts/prune-frontend-cache.sh >> /root/wow-guild-progress-tracker/frontend-cache-prune.log 2>&1
 ```
+
+The frontend cache prune deletes Next.js fetch-cache entries not written for 30
+days. Next.js never removes them and the cache volume survives deploys. It writes
+one line a day, so its log is not truncated. After each successful deploy,
+`deploy.sh` also prunes Docker build cache unused for 24 hours and images unused
+for 7 days.
 
 The backup cron checks hourly, but the script only starts the backup at **11:00
 Europe/Helsinki**. This handles summer and winter time while the VM stays on UTC.

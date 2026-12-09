@@ -9,7 +9,7 @@ REPO_URL="https://github.com/Koodattu/suomiwow.vaarattu.tv.git"
 # Shared with backup-db.sh. Keep the lock file: flock releases it on process exit.
 LOCKFILE="${LOCKFILE:-/tmp/wow-guild-deploy.lock}"
 COMPOSE_FILE="docker-compose.prod.yml"
-DOCKER_BUILD_CACHE_PRUNE_UNTIL="${DOCKER_BUILD_CACHE_PRUNE_UNTIL:-168h}"
+DOCKER_BUILD_CACHE_PRUNE_UNTIL="${DOCKER_BUILD_CACHE_PRUNE_UNTIL:-24h}"
 DOCKER_IMAGE_PRUNE_UNTIL="${DOCKER_IMAGE_PRUNE_UNTIL:-168h}"
 NGINX_CONTAINER_NAME="wow-prog-nginx"
 
