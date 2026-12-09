@@ -1,6 +1,7 @@
 import { ArmoryError } from "./forever-armory";
 import { gameTable, tableColumns, textColumns } from "./forever-game-tables";
-import { ForeverTalentTree } from "./forever-details.models";
+import { ForeverTalentTree, ForeverWowheadTalentTree } from "./forever-details.models";
+import type { WowheadTalentTree } from "./forever-wowhead";
 
 // Forever's talents are one trait tree per class, drawn like the classic three-tree calculator: each tree is a group
 // of columns, talents sit 600 game units apart, and a few stray nodes far off the grid are not part of it. Blizzard's
@@ -14,7 +15,7 @@ const TABS = 3;
 // Forever has nine classes; fewer trees means a broken download, which must not replace the stored ones.
 const MIN_TREES = 9;
 
-export interface TalentEntry { definition: number; name: string; icon: number; maxRanks: number }
+export interface TalentEntry { definition: number; spell: number; name: string; icon: number; maxRanks: number }
 export interface TalentNode { col: number; row: number; entries: TalentEntry[] }
 export interface TalentTab { columns: number; rows: number; nodes: TalentNode[]; edges: [number, number][] }
 export interface TalentLayout { _id: number; definitions: number[]; tabs: TalentTab[] }
@@ -79,7 +80,7 @@ export function talentLayouts(tables: Tables): TalentLayout[] {
     if (!nodeEntry || !definition) return null;
     const name = definition.name || names.get(definition.spell);
     return name && nodeEntry.maxRanks > 0
-      ? { definition: nodeEntry.definition, name, icon: definition.icon || icons.get(definition.spell) || 0, maxRanks: nodeEntry.maxRanks } : null;
+      ? { definition: nodeEntry.definition, spell: definition.spell, name, icon: definition.icon || icons.get(definition.spell) || 0, maxRanks: nodeEntry.maxRanks } : null;
   };
   const trees = new Map<number, { id: number; x: number; y: number; entries: TalentEntry[] }[]>();
   for (const [id, tree, x, y] of tableColumns(tables.nodes, ["ID", "TraitTreeID", "PosX", "PosY"])) {
@@ -117,10 +118,26 @@ function learnedEntry<T extends Pick<TalentEntry, "definition" | "maxRanks">>(en
   return { shown, rank: Math.min(shown.maxRanks, ranks.get(shown.definition) ?? 0) };
 }
 
+type WowheadTrees = readonly Pick<WowheadTalentTree, "version" | "talents">[];
+/** The character's build as Wowhead's talent calculator links it, such as "vgakgd21-01-1": the version, then each tree's
+ * ranks in Wowhead's order without trailing zeros, trees in tree order. Null until Wowhead's data holds every tree. */
+function wowheadBuild(layout: Pick<TalentLayout, "tabs">, ranks: Ranks, wowhead: WowheadTrees): string | null {
+  const trees = layout.tabs.map(tab => {
+    const definitions = new Set(tab.nodes.flatMap(node => node.entries.map(item => item.definition)));
+    return wowhead.find(tree => tree.talents.some(talent => definitions.has(talent.definition)));
+  });
+  if (!trees.length || trees.some(tree => !tree)) return null;
+  const points = trees.map(tree => tree!.talents.map(talent => Math.min(ranks.get(talent.definition) ?? 0, talent.descriptions.length))
+    .join("").replace(/0+$/, "")).join("-").replace(/-+$/, "");
+  return points ? trees[0]!.version + points : null;
+}
+
 /** A character's talent trees with its learned ranks. A tree takes the name of the Blizzard spec whose talents it holds;
- * a tree without learned talents is named only when Blizzard lists one spec per tree, in tree order. */
-export function publicTalentTree(layout: Pick<TalentLayout, "tabs">, specs: readonly LearnedSpec[], region = "eu") {
+ * a tree without learned talents is named only when Blizzard lists one spec per tree, in tree order. Wowhead's data adds
+ * each talent's description at its rank (the first rank before it is learned) and the build's Wowhead link. */
+export function publicTalentTree(layout: Pick<TalentLayout, "tabs">, specs: readonly LearnedSpec[], region = "eu", wowhead: WowheadTrees = []) {
   const ranks = learnedRanks(specs);
+  const descriptions = new Map(wowhead.flatMap(tree => tree.talents.map(talent => [talent.definition, talent.descriptions] as const)));
   const specName = (tab: TalentTab, index: number) => {
     const definitions = new Set(tab.nodes.flatMap(node => node.entries.map(item => item.definition)));
     const owner = specs.find(spec => spec.talents.some(talent => talent.id && definitions.has(talent.id)));
@@ -130,11 +147,14 @@ export function publicTalentTree(layout: Pick<TalentLayout, "tabs">, specs: read
     const nodes = tab.nodes.map(node => {
       const { shown, rank } = learnedEntry(node.entries, ranks);
       return { col: node.col, row: node.row, name: shown.name, maxRanks: shown.maxRanks, rank,
-        icon: shown.icon ? `https://render.worldofwarcraft.com/forever-${region}/icons/56/${shown.icon}.jpg` : null };
+        icon: shown.icon ? `https://render.worldofwarcraft.com/forever-${region}/icons/56/${shown.icon}.jpg` : null,
+        // Trees stored before spells were kept have none until the next daily read.
+        definition: shown.definition, spell: shown.spell || null,
+        description: descriptions.get(shown.definition)?.[Math.max(rank, 1) - 1] || null };
     });
     return { name: specName(tab, index), points: nodes.reduce((sum, node) => sum + node.rank, 0),
       columns: tab.columns, rows: tab.rows, nodes, edges: tab.edges };
-  }) };
+  }), wowheadBuild: wowheadBuild(layout, ranks, wowhead) };
 }
 export type PublicTalentTree = ReturnType<typeof publicTalentTree>;
 
@@ -142,8 +162,10 @@ export type PublicTalentTree = ReturnType<typeof publicTalentTree>;
 export async function characterTalentTree(specs: readonly LearnedSpec[], region: string): Promise<PublicTalentTree | null> {
   const first = specs.flatMap(spec => spec.talents).find(talent => talent.id);
   if (!first) return null;
-  const layout = await ForeverTalentTree.findOne({ definitions: first.id }).select("tabs").lean<Pick<TalentLayout, "tabs"> | null>();
-  return layout ? publicTalentTree(layout, specs, region) : null;
+  const layout = await ForeverTalentTree.findOne({ definitions: first.id }).select("tabs definitions").lean<Pick<TalentLayout, "tabs" | "definitions"> | null>();
+  if (!layout) return null;
+  const wowhead = await ForeverWowheadTalentTree.find({ "talents.definition": { $in: layout.definitions } }).select("version talents").lean<WowheadTalentTree[]>();
+  return publicTalentTree(layout, specs, region, wowhead);
 }
 
 type SplitLayout = { definitions: number[]; tabs: { nodes: { entries: Pick<TalentEntry, "definition" | "maxRanks">[] }[] }[] };

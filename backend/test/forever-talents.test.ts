@@ -40,9 +40,9 @@ test("talent layouts form three trees on a 600-unit grid, with arrows down each 
   assert.deepEqual(tabs.map(tab => tab.nodes.map(node => [node.col, node.row])), [[[0, 0], [1, 0], [0, 1], [2, 1]], [[0, 0], [0, 1], [1, 2]], [[0, 0], [1, 0], [1, 1]]]);
   assert.deepEqual(tabs.map(tab => [tab.columns, tab.rows]), [[4, 3], [4, 3], [4, 3]]);
   assert.deepEqual(tabs.map(tab => tab.edges), [[[0, 2], [1, 3]], [], [[0, 1]]], "duplicates and arrows between trees are dropped");
-  assert.deepEqual(tabs[0].nodes[1].entries, [{ definition: 290, name: "Choice B", icon: 9390, maxRanks: 2 },
-    { definition: 203, name: 'Fury, "Unbound"', icon: 555, maxRanks: 1 }]);
-  assert.deepEqual(tabs[0].nodes[0].entries, [{ definition: 201, name: "Talent 1", icon: 9301, maxRanks: 5 }]);
+  assert.deepEqual(tabs[0].nodes[1].entries, [{ definition: 290, spell: 390, name: "Choice B", icon: 9390, maxRanks: 2 },
+    { definition: 203, spell: 303, name: 'Fury, "Unbound"', icon: 555, maxRanks: 1 }]);
+  assert.deepEqual(tabs[0].nodes[0].entries, [{ definition: 201, spell: 301, name: "Talent 1", icon: 9301, maxRanks: 5 }]);
   assert.equal(tabs[0].nodes[2].entries[0].name, "Holy, Fire");
   assert.equal(definitions.includes(211) || definitions.includes(212), false, "stray nodes are not on the tree");
 });
@@ -53,14 +53,37 @@ test("a character's ranks fill its tree; a learned choice shows and ranks never 
   const tree = publicTalentTree(layout, specs);
   assert.deepEqual(tree.tabs.map(tab => [tab.name, tab.points]), [["One", 4], ["Two", 0], ["Three", 1]]);
   assert.deepEqual(tree.tabs[0].nodes.slice(0, 2), [
-    { col: 0, row: 0, name: "Talent 1", maxRanks: 5, rank: 3, icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/9301.jpg" },
-    { col: 1, row: 0, name: 'Fury, "Unbound"', maxRanks: 1, rank: 1, icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/555.jpg" },
+    { col: 0, row: 0, name: "Talent 1", maxRanks: 5, rank: 3, icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/9301.jpg",
+      definition: 201, spell: 301, description: null },
+    { col: 1, row: 0, name: 'Fury, "Unbound"', maxRanks: 1, rank: 1, icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/555.jpg",
+      definition: 203, spell: 303, description: null },
   ]);
+  assert.equal(tree.wowheadBuild, null, "no build link before Wowhead's data is read");
   assert.equal(tree.tabs[2].nodes[0].rank, 1);
   assert.equal(publicTalentTree(layout, [], "us").tabs[0].nodes[1].name, "Choice B", "an unlearned choice shows its first option");
   assert.deepEqual(publicTalentTree(layout, specs.slice(0, 2)).tabs.map(tab => tab.name), ["One", null, null],
     "a tree is named by the spec whose talents it holds; empty trees need one spec per tree");
   assert.deepEqual(publicTalentTree(layout, [specs[2], specs[0]]).tabs.map(tab => tab.name), ["One", null, "Three"], "spec order does not matter");
+});
+
+test("Wowhead's data adds each talent's description at its rank and the build's calculator link", () => {
+  const [layout] = talentLayouts(tables);
+  // Wowhead lists a choice's options as separate talents, in its own order.
+  const wowhead = [
+    { version: "vtest", talents: [{ definition: 201, descriptions: ["One at 1", "One at 2", "One at 3", "One at 4", "One at 5"] },
+      { definition: 290, descriptions: ["B at 1", "B at 2"] }, { definition: 203, descriptions: ["Fury"] },
+      { definition: 202, descriptions: ["Two"] }, { definition: 204, descriptions: ["Four"] }] },
+    { version: "vtest", talents: [{ definition: 205, descriptions: ["Five"] }, { definition: 206, descriptions: ["Six"] }, { definition: 207, descriptions: ["Seven"] }] },
+    { version: "vtest", talents: [{ definition: 208, descriptions: ["Eight"] }, { definition: 209, descriptions: [""] }, { definition: 210, descriptions: ["Ten"] }] },
+  ];
+  const specs = [{ name: "One", talents: [{ id: 201, rank: 3 }, { id: 203, rank: 1 }] }, { name: "Three", talents: [{ id: 208, rank: 9 }] }];
+  const tree = publicTalentTree(layout, specs, "eu", wowhead);
+  assert.deepEqual(tree.tabs[0].nodes.map(node => node.description), ["One at 3", "Fury", "Two", "Four"], "an unlearned talent shows its first rank");
+  assert.equal(tree.tabs[2].nodes[1].description, null, "an empty description is left out");
+  assert.equal(tree.wowheadBuild, "vtest301--1", "ranks in Wowhead's order without trailing zeros, capped at the talent's ranks");
+  assert.equal(publicTalentTree(layout, [], "eu", wowhead).wowheadBuild, null, "nothing learned");
+  assert.equal(publicTalentTree(layout, specs, "eu", wowhead.slice(0, 2)).wowheadBuild, null, "a tree Wowhead lacks");
+  assert.equal(publicTalentTree(layout, specs, "eu", wowhead.slice(0, 2)).tabs[0].nodes[0].description, "One at 3");
 });
 
 test("a talent split counts each tree's points in tree order, even when Blizzard lists only the specs with points", () => {

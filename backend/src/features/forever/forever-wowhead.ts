@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
-import { ArmoryError, boundedJson, retryAfter, sameItemName } from "./forever-armory";
-import { ForeverItem } from "./forever-details.models";
+import { ArmoryError, boundedJson, boundedText, retryAfter, sameItemName } from "./forever-armory";
+import { ForeverItem, ForeverWowheadTalentTree } from "./forever-details.models";
 import { ForeverWorker } from "./forever.models";
 
 // Blizzard's Forever API leaves out most "Equip:" effects: in a sample of 162 worn items on 5 December 2026,
@@ -62,6 +62,81 @@ export async function itemEffects(ids: readonly number[]): Promise<Map<number, s
   if (!ids.length) return new Map();
   const rows = await ForeverItem.find({ _id: { $in: [...new Set(ids)] }, effects: { $type: "array" } }).select("effects").lean();
   return new Map(rows.map(row => [row._id as number, row.effects as string[]]));
+}
+
+// Talent descriptions and build links come from the data Wowhead's Forever talent calculator loads: one script of about
+// 1 MB that lists every talent tree with each talent's text at every rank, keyed by Blizzard's talent IDs (trait
+// definitions), and the version Wowhead's build links start with. It is read once a day with the talent trees
+// (forever-appearance.ts). A build link lists each tree's ranks in row and column order, trees in the game's order, which
+// matched the stored trees for every class and talent on 9 December 2026.
+const TALENT_DATA_URL = "https://nether.wowhead.com/forever/data/talents-classic";
+const TALENT_DATA_KEY = "wow.talentCalcClassic.classicplus.data";
+// Nine classes with three trees each; fewer means a broken download, which must not replace the stored trees.
+const MIN_TALENT_TREES = 27;
+
+export interface WowheadTalentTree { _id: number; version: string; talents: { definition: number; descriptions: string[] }[] }
+
+/** The JSON object that starts at `start`, found by matching braces outside strings. */
+function objectAt(text: string, start: number): string {
+  let depth = 0, quoted = false;
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (quoted) {
+      if (char === "\\") index++;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === "{") depth++;
+    else if (char === "}" && --depth === 0) return text.slice(start, index + 1);
+  }
+  throw new ArmoryError("invalid_data");
+}
+
+/** A description as plain text: Wowhead's markers (such as level scaling) and markup removed, line breaks kept. */
+function talentText(html: unknown): string {
+  if (typeof html !== "string") return "";
+  const text = decode(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, ""));
+  return text.split("\n").map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 1000);
+}
+
+const isIndex = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+/** Each talent tree in Wowhead's calculator data. Any malformed talent fails the whole read, since it would shift build links. */
+export function parseWowheadTalents(script: string): WowheadTalentTree[] {
+  const call = script.indexOf(`WH.setPageData(${JSON.stringify(TALENT_DATA_KEY)},`);
+  if (call < 0) throw new ArmoryError("invalid_data");
+  let data: Record<string, unknown>;
+  try { data = JSON.parse(objectAt(script, script.indexOf("{", call))); } catch { throw new ArmoryError("invalid_data"); }
+  const version = data.hashVersion, trees = data.talents;
+  if (typeof version !== "string" || !/^\w{1,20}$/.test(version) || !trees || typeof trees !== "object") throw new ArmoryError("invalid_data");
+  const parsed = Object.entries(trees as Record<string, unknown>).map(([id, tree]) => {
+    if (!/^\d{1,9}$/.test(id) || !tree || typeof tree !== "object") throw new ArmoryError("invalid_data");
+    const talents = Object.values(tree as Record<string, Record<string, unknown> | null>).map(talent => {
+      const ranks = talent?.ranks, descriptions = talent?.descriptions as Record<string, unknown> | undefined;
+      if (!talent || !isIndex(talent.row) || !isIndex(talent.col) || !isIndex(talent.definition) || !talent.definition
+        || !Array.isArray(ranks) || ranks.length < 1 || ranks.length > 9) throw new ArmoryError("invalid_data");
+      return { row: talent.row, col: talent.col, definition: talent.definition,
+        descriptions: ranks.map((_, rank) => talentText(descriptions?.[rank + 1])) };
+    }).sort((a, b) => a.row - b.row || a.col - b.col);
+    return { _id: Number(id), version, talents: talents.map(({ definition, descriptions }) => ({ definition, descriptions })) };
+  });
+  if (parsed.length < MIN_TALENT_TREES) throw new ArmoryError("invalid_data");
+  return parsed;
+}
+
+export async function fetchWowheadTalents(): Promise<WowheadTalentTree[]> {
+  let response: Response;
+  try { response = await fetch(TALENT_DATA_URL, { redirect: "error", signal: AbortSignal.timeout(60_000) }); }
+  catch { throw new ArmoryError("unavailable"); }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ArmoryError("upstream_error", response.status, retryAfter(response.headers.get("retry-after")));
+  }
+  return parseWowheadTalents(await boundedText(response, 10_000_000));
+}
+
+/** Replaces the stored Wowhead talent trees with the given ones. */
+export async function storeWowheadTalents(trees: readonly WowheadTalentTree[]) {
+  await Promise.all(trees.map(tree => ForeverWowheadTalentTree.replaceOne({ _id: tree._id }, tree, { upsert: true })));
+  await ForeverWowheadTalentTree.deleteMany({ _id: { $nin: trees.map(tree => tree._id) } });
 }
 
 type Fetcher = (id: number, expectedName?: string | null) => Promise<WowheadItem | null>;

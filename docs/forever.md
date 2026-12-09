@@ -225,6 +225,18 @@ trees are stored. Table rows show the talent split (such as 31/20/0) worked out 
 (`talentSplit`), because Blizzard lists only the specs with points and their order cannot stand in for tree order;
 before the class's trees are stored the split is left empty.
 
+**Wowhead talent data.** In the dialog each talent links to its Wowhead page at the character's rank
+(`/forever/spell=<spell>?def=<talent ID>&rank=<rank>`, as Wowhead's own calculator links it), and its tooltip adds
+the talent's description at that rank (the first rank while unlearned). The header links the whole build to Wowhead's
+Forever talent calculator. Both come from the data that calculator loads,
+`nether.wowhead.com/forever/data/talents-classic` (about 1 MB, unofficial for other sites), read once a day by the same
+pass (`forever-wowhead.ts`) and stored per tree in `forever_wowhead_talent_trees`; a read with fewer than 27 trees or
+any malformed talent is not stored. A build link is Wowhead's `hashVersion` followed by each tree's ranks in row and
+column order, trailing zeros dropped, trees joined by `-` in tree order (such as `vgakgd21-01-1`). On 9 December 2026
+Wowhead's tree order, rows and columns matched the stored trees for all 467 talents; Wowhead keeps older versions'
+layouts, so earlier links still open after a patch. Until the data is read, talents have no description and there is
+no build link.
+
 **Icons** are not part of the profile API. Each item, talent spell, specialization and profession ID is
 queued once in `forever_media` and resolved from `/data/wow/media/<kind>/<id>` in `static-forever-eu`;
 IDs without media are retried weekly. Pages join the icons when read.
@@ -531,6 +543,7 @@ is read only as the character summary fallback described below.
 | Item effects Blizzard leaves out | Wowhead: `nether.wowhead.com/forever/tooltip/item/<id>` (not Blizzard) |
 | Item and transmog looks for the 3D character | wago.tools game tables, branch `wowf` (not Blizzard) |
 | Talent tree layouts | wago.tools trait and spell tables, branch `wowf` (not Blizzard) |
+| Talent descriptions and build links | Wowhead's Forever talent calculator data (not Blizzard) |
 
 Profiles answer `If-Modified-Since` with 304 while the character is unsaved since our copy, so a check
 of an idle character returns no body. The first API read of each character is unconditional, to record

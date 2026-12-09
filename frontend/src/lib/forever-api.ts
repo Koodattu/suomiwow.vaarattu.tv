@@ -56,7 +56,11 @@ export interface ForeverProfile {
   /** What the 3D viewer draws; null when the character's race or gender is unknown. */
   model: ForeverModel | null;
   /** The class's three talent trees with the character's ranks; null before it has learned any. */
-  talentTree: { tabs: ForeverTalentTab[] } | null;
+  talentTree: {
+    tabs: ForeverTalentTab[];
+    /** The build as Wowhead's talent calculator links it (see foreverWowheadBuildUrl); null until Wowhead's data is read. */
+    wowheadBuild: string | null;
+  } | null;
   records: Partial<Record<ForeverRecordKey, number>> | null;
   achievements: { id: number; name: string; completedAt: string }[]; achievementCount: number;
   bosses: ForeverBossKill[];
@@ -65,7 +69,13 @@ export interface ForeverProfile {
 export interface ForeverTalentTab {
   /** The spec name, when Blizzard lists one spec per tree. */
   name: string | null; points: number; columns: number; rows: number;
-  nodes: { col: number; row: number; name: string; maxRanks: number; rank: number; icon: string | null }[];
+  nodes: {
+    col: number; row: number; name: string; maxRanks: number; rank: number; icon: string | null;
+    /** Blizzard's talent ID and the talent's spell, which Wowhead links use. */
+    definition: number; spell: number | null;
+    /** Wowhead's description at the learned rank, or at the first rank before it is learned. */
+    description: string | null;
+  }[];
   /** Arrows between talents, as indexes into nodes. */
   edges: [from: number, to: number][];
 }
@@ -125,6 +135,14 @@ export function foreverRaiderIoUrl(character: Pick<ForeverCharacter, "region" | 
 /** Wowhead's Forever database, which shows Forever's own version of reused vanilla items. */
 export function foreverWowheadItemUrl(id: number): string {
   return `https://www.wowhead.com/forever/item=${id}`;
+}
+/** A talent on Wowhead at the given rank (the first before it is learned), as Wowhead's own talent calculator links it. */
+export function foreverWowheadTalentUrl(spell: number, definition: number, rank: number): string {
+  return `https://www.wowhead.com/forever/spell=${spell}?def=${definition}&rank=${Math.max(1, rank)}`;
+}
+/** A character's build in Wowhead's Forever talent calculator. */
+export function foreverWowheadBuildUrl(className: string, build: string): string {
+  return `https://www.wowhead.com/forever/talent-calc/${className.toLowerCase().replace(/\s+/g, "")}/${build}`;
 }
 /** EU guilds are addressed by name slug; other regions keep their ID. */
 export function foreverGuildPath(guild: { region?: string; slug: string; _id?: string; id?: string | null }): string {

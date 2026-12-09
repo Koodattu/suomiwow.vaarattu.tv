@@ -4,12 +4,13 @@ import { gameTable, tableColumns } from "./forever-game-tables";
 import { ForeverAppearance } from "./forever-details.models";
 import type { ForeverCustomization } from "./forever-details";
 import { fetchTalentLayouts, storeTalentLayouts, type TalentLayout } from "./forever-talents";
+import { fetchWowheadTalents, storeWowheadTalents, type WowheadTalentTree } from "./forever-wowhead";
 
 // Profiles draw the character in 3D with Wowhead's model viewer, which needs each worn look's display ID, inventory
 // type and sheath type. Blizzard's API names an item by its ID and a transmog by its item modified appearance ID;
 // Forever's game tables map both to displays, and wago.tools publishes them for each build (branch "wowf"). The
 // worker reads three tables once a day and mirrors every wearable appearance into `forever_appearances`. The same
-// daily pass stores the talent trees (see forever-talents.ts).
+// daily pass stores the talent trees (see forever-talents.ts) and Wowhead's talent descriptions (forever-wowhead.ts).
 const TICK = 10 * 60_000;
 const DAY = 24 * 3600_000;
 // A build's tables list about 16,000 wearable items; far fewer means a broken download, which must not be stored.
@@ -138,13 +139,15 @@ export function characterModel(character: ModelCharacter, gear: readonly { slot:
 }
 
 type Loader = () => Promise<Map<number, StoredAppearance>>;
-/** Keeps item appearances and talent trees current: each is read from the game tables once a day, and retried every ten minutes after a failure. */
+/** Keeps item appearances, talent trees and Wowhead's talent data current: each is read once a day, and retried every ten minutes after a failure. */
 export class ForeverAppearanceRunner {
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
   private loadedAt = 0;
   private talentsLoadedAt = 0;
-  constructor(private readonly load: Loader = fetchItemAppearances, private readonly loadTalents: () => Promise<TalentLayout[]> = fetchTalentLayouts) {}
+  private wowheadTalentsLoadedAt = 0;
+  constructor(private readonly load: Loader = fetchItemAppearances, private readonly loadTalents: () => Promise<TalentLayout[]> = fetchTalentLayouts,
+    private readonly loadWowheadTalents: () => Promise<WowheadTalentTree[]> = fetchWowheadTalents) {}
 
   start() {
     if (this.timer) return;
@@ -164,12 +167,18 @@ export class ForeverAppearanceRunner {
   }
 
   async tick(now = Date.now()) {
-    // Talent trees are read on their own schedule, so a failed read of either set never holds back the other.
+    // Each set is read on its own schedule, so a failed read of one never holds back the others.
     if (now - this.talentsLoadedAt >= DAY) {
       try {
         await storeTalentLayouts(await this.loadTalents());
         this.talentsLoadedAt = now;
       } catch (error) { logger.error("[Forever] Talent tree update failed", error); }
+    }
+    if (now - this.wowheadTalentsLoadedAt >= DAY) {
+      try {
+        await storeWowheadTalents(await this.loadWowheadTalents());
+        this.wowheadTalentsLoadedAt = now;
+      } catch (error) { logger.error("[Forever] Wowhead talent data update failed", error); }
     }
     if (now - this.loadedAt >= DAY) {
       await storeAppearances(await this.load());

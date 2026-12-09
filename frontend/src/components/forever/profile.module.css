@@ -219,13 +219,19 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .talentGrid:not([data-full]) .talentNode:not([data-state]) img { opacity: .5; }
 .talentNode[data-state] img, .talentNode[data-state] .talentFallback { border-color: #1eff00; filter: none; }
 .talentNode[data-state="max"] img, .talentNode[data-state="max"] .talentFallback { border-color: #ffd100; }
-.talentNode:focus-visible img, .talentNode:focus-visible .talentFallback { outline: 2px solid #efd58d; outline-offset: 2px; }
+/* In the dialog the icon sits in a link (or a focusable span) that fills the cell. */
+.talentFace { display: grid; place-items: center; width: 100%; height: 100%; outline: none; }
+.talentFace:focus-visible img, .talentFace:focus-visible .talentFallback { outline: 2px solid #efd58d; outline-offset: 2px; }
+a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1px #000, 0 0 0 3px #efd58d66; }
 .talentNode b { position: absolute; right: 0; bottom: 1px; padding: 0 3px; border: 1px solid #000; border-radius: 3px; background: #070e13; color: #9aa7b0;
   font: 700 11px/14px Arial, sans-serif; font-variant-numeric: tabular-nums; }
 .talentNode[data-state] b { color: #1eff00; }
 .talentNode[data-state="max"] b { color: #ffd100; }
 .talentNode .tooltip { top: auto; bottom: calc(100% - 4px); left: 50%; transform: translateX(-50%); min-width: 170px; }
-.talentNode:hover .tooltip, .talentNode:focus-visible .tooltip { display: grid; }
+.talentNode:has(.talentDescription) .tooltip { width: 280px; }
+.talentNode:hover .tooltip, .talentNode:has(.talentFace:focus-visible) .tooltip { display: grid; }
+/* The game shows a talent's description in gold under its rank. */
+.talentDescription { margin-top: 2px; color: #ffd100; white-space: pre-line; }
 .talentDialog { width: max-content; margin: auto; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 0; overflow: auto; border: 1px solid #ffffff1a;
   border-radius: 14px; background: #0b1319; color: inherit; box-shadow: 0 24px 60px #000b; }
 .talentDialog::backdrop { background: #02060acc; }
@@ -233,6 +239,10 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .talentDialog header { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
 .talentDialog h2 { color: #ead8ac; font: 400 22px Georgia, serif; }
 .talentDialog header .treeSplit { margin: 0; font-size: 18px; }
+.talentBuildLink { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 6px 10px; border-radius: 8px; color: #a3b6c6; font-size: 14px; }
+.talentBuildLink:hover { background: #ffffff12; color: #fff; }
+.talentBuildLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 2px; }
+.talentDialog .talentBuildLink + button { margin-left: 0; }
 .talentDialog header button { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; border-radius: 8px; color: #a3b6c6; font-size: 20px; }
 .talentDialog header button:hover { background: #ffffff12; color: #fff; }
 .talentDialog header button:focus-visible { outline: 2px solid #efd58d; outline-offset: 2px; }

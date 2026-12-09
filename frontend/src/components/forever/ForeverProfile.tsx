@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useId, useRef, useState, type CSSProperties, type Ref } from "react";
+import { Fragment, useId, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { FiMaximize2, FiX } from "react-icons/fi";
-import { foreverWowheadItemUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey, type ForeverTalentTab } from "@/lib/forever-api";
+import { FiExternalLink, FiMaximize2, FiX } from "react-icons/fi";
+import { foreverWowheadBuildUrl, foreverWowheadItemUrl, foreverWowheadTalentUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey, type ForeverTalentTab } from "@/lib/forever-api";
 import { getRankColor } from "@/lib/utils";
 import { classColor, ForeverDate, Skeleton } from "./ForeverShared";
 import { CharacterRender, RaidIcon } from "./ForeverIcons";
@@ -91,7 +91,7 @@ function ItemTooltip({ item, id, ref }: { item: ForeverGearItem; id: string; ref
 }
 
 const CURSOR_GAP = 16, VIEWPORT_MARGIN = 8;
-const FOLLOW_PROPERTIES = ["position", "left", "top", "right", "bottom"] as const;
+const FOLLOW_PROPERTIES = ["position", "left", "top", "right", "bottom", "transform"] as const;
 /**
  * As on Wowhead, a mouse-opened tooltip sits above and right of the cursor and moves with it, turning to the
  * left or below where the window ends. Styles are set directly, so following the mouse causes no re-render.
@@ -103,7 +103,7 @@ function followPointer(tooltip: HTMLElement | null, x: number, y: number) {
   if (left + width > window.innerWidth - VIEWPORT_MARGIN) left = x - width - CURSOR_GAP;
   if (top < VIEWPORT_MARGIN) top = Math.min(y + CURSOR_GAP, window.innerHeight - height - VIEWPORT_MARGIN);
   Object.assign(tooltip.style, { position: "fixed", left: `${Math.max(VIEWPORT_MARGIN, left)}px`,
-    top: `${Math.max(VIEWPORT_MARGIN, top)}px`, right: "auto", bottom: "auto" });
+    top: `${Math.max(VIEWPORT_MARGIN, top)}px`, right: "auto", bottom: "auto", transform: "none" });
 }
 /** Back to the slot-anchored place that keyboard focus and touch use. */
 const stopFollowing = (tooltip: HTMLElement | null) => FOLLOW_PROPERTIES.forEach(property => tooltip?.style.removeProperty(property));
@@ -163,11 +163,14 @@ export function ProfileGear({ profile }: { profile?: ForeverProfile }) {
   </div>;
 }
 
-export function ProfileTalents({ profile }: { profile: ForeverProfile }) {
+export function ProfileTalents({ profile, characterClass }: { profile: ForeverProfile; characterClass?: string | null }) {
   const t = useTranslations("forever.profile");
   const spent = profile.specs.reduce((sum, spec) => sum + spec.points, 0);
   if (!profile.specs.length || !spent) return <p className={styles.empty}>{t("noTalents")}</p>;
-  if (profile.talentTree) return <TalentCalculator profile={profile} tabs={profile.talentTree.tabs} />;
+  if (profile.talentTree) {
+    const { tabs, wowheadBuild } = profile.talentTree;
+    return <TalentCalculator profile={profile} tabs={tabs} buildUrl={characterClass && wowheadBuild ? foreverWowheadBuildUrl(characterClass, wowheadBuild) : null} />;
+  }
   // Before the game's trees are read, learned talents are listed per tree.
   const top = Math.max(...profile.specs.map(spec => spec.points));
   return <>
@@ -180,8 +183,8 @@ export function ProfileTalents({ profile }: { profile: ForeverProfile }) {
   </>;
 }
 
-/** The game's three talent trees: small on the tile, full size with ranks and names in a dialog. */
-function TalentCalculator({ profile, tabs }: { profile: ForeverProfile; tabs: ForeverTalentTab[] }) {
+/** The game's three talent trees: small on the tile, full size with ranks, names and Wowhead links in a dialog. */
+function TalentCalculator({ profile, tabs, buildUrl }: { profile: ForeverProfile; tabs: ForeverTalentTab[]; buildUrl: string | null }) {
   const t = useTranslations("forever.profile"), common = useTranslations("common");
   const dialog = useRef<HTMLDialogElement>(null), title = useId();
   const split = tabs.map(tab => tab.points).join(" / ");
@@ -202,6 +205,7 @@ function TalentCalculator({ profile, tabs }: { profile: ForeverProfile; tabs: Fo
       <div>
         <header>
           <h2 id={title}>{t("talents")}</h2><span className={styles.treeSplit}>{split}</span>
+          {buildUrl && <a className={styles.talentBuildLink} href={buildUrl} target="_blank" rel="noreferrer">{t("openInWowhead")}<FiExternalLink aria-hidden="true" /></a>}
           <button type="button" onClick={() => dialog.current?.close()} aria-label={common("close")}><FiX aria-hidden="true" /></button>
         </header>
         <div className={styles.talentTrees}>{tabs.map((tab, index) => <section key={index} data-empty={tab.points === 0 || undefined}>
@@ -243,13 +247,33 @@ function TalentArrow({ from, to }: { from: TalentPoint; to: TalentPoint }) {
 
 function TalentCell({ node, full }: { node: TalentPoint; full: boolean }) {
   const t = useTranslations("forever.profile"), tooltip = useId();
+  const tooltipRef = useRef<HTMLSpanElement>(null);
   const state = node.rank === 0 ? undefined : node.rank >= node.maxRanks ? "max" : "partial";
   const style = { gridColumn: node.col + 1, gridRow: node.row + 1 };
   const icon = node.icon ? <Image src={node.icon} alt="" width={56} height={56} unoptimized /> : <span className={styles.talentFallback} />;
   if (!full) return <span className={styles.talentNode} style={style} data-state={state}>{icon}</span>;
-  return <li className={styles.talentNode} style={style} data-state={state} tabIndex={0} aria-describedby={tooltip}>
-    {icon}<b aria-hidden="true">{node.rank}/{node.maxRanks}</b>
-    <span role="tooltip" id={tooltip} className={styles.tooltip}><strong>{node.name}</strong><span className={styles.tooltipLevel}>{t("talentRankOf", { rank: node.rank, max: node.maxRanks })}</span></span>
+  const face = <>{icon}<b aria-hidden="true">{node.rank}/{node.maxRanks}</b></>;
+  // A click opens the talent on Wowhead at the same rank. The tooltip is placed in the window, as on the paperdoll: by
+  // the mouse while it is over the talent, else by the focused talent, so the dialog's edges never cut it off.
+  const follow = (event: PointerEvent) => { if (event.pointerType === "mouse") followPointer(tooltipRef.current, event.clientX, event.clientY); };
+  const byTalent = (talent: Element) => {
+    const box = talent.getBoundingClientRect();
+    followPointer(tooltipRef.current, box.left + box.width / 2, box.top);
+  };
+  return <li className={styles.talentNode} style={style} data-state={state}
+    onPointerEnter={follow} onPointerMove={follow} onFocus={event => byTalent(event.target)} onBlur={() => stopFollowing(tooltipRef.current)}
+    onPointerLeave={event => {
+      const focused = event.currentTarget.querySelector(":focus-visible");
+      if (focused) byTalent(focused); else stopFollowing(tooltipRef.current);
+    }}>
+    {node.spell
+      ? <a className={styles.talentFace} href={foreverWowheadTalentUrl(node.spell, node.definition, node.rank)} target="_blank" rel="noreferrer"
+        aria-label={node.name} aria-describedby={tooltip}>{face}</a>
+      : <span className={styles.talentFace} tabIndex={0} aria-describedby={tooltip}>{face}</span>}
+    <span role="tooltip" id={tooltip} className={styles.tooltip} ref={tooltipRef}>
+      <strong>{node.name}</strong><span className={styles.tooltipLevel}>{t("talentRankOf", { rank: node.rank, max: node.maxRanks })}</span>
+      {node.description && <span className={styles.talentDescription}>{node.description}</span>}
+    </span>
   </li>;
 }
 

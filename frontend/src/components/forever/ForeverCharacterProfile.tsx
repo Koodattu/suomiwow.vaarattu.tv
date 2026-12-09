@@ -150,7 +150,7 @@ function Profile({ character, loading }: { character: ForeverCharacter; loading:
   const tiles: TileSection[] = hasProfile ? [
     ...(ranked ? [{ key: "records", label: t("profile.recordRanks"), icon: FiAward, span: "third" as const, content: () => <RecordRanks character={character} /> }] : []),
     { key: "raids", label: t("profile.raids"), icon: FiShield, span: ranked ? "twoThirds" : "full", content: () => <ProfileRaids profile={profile!} /> },
-    { key: "talents", label: t("profile.talents"), icon: FiStar, span: "twoThirds", content: () => <ProfileTalents profile={profile!} /> },
+    { key: "talents", label: t("profile.talents"), icon: FiStar, span: "twoThirds", content: () => <ProfileTalents profile={profile!} characterClass={character.className} /> },
     { key: "professions", label: t("profile.professions"), icon: FiTool, span: "third", content: () => <ProfileProfessions profile={profile!} /> },
     { key: "achievements", label: t("profile.achievements"), icon: FiCheckCircle, span: "half",
       title: profile ? t("profile.achievementCount", { count: profile.achievementCount }) : undefined, content: () => <ProfileAchievements profile={profile!} /> },

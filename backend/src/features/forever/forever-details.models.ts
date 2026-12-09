@@ -79,8 +79,8 @@ accountSignalSchema.index({ tokens: 1 });
 
 // One class's talent trees as the talent calculator lays them out, keyed by Forever's trait tree ID and replaced
 // daily from the game tables (forever-talents.ts). `definitions` are Blizzard's talent IDs on the tree, which is how
-// a character's learned talents find it.
-const talentEntrySchema = new Schema({ definition: Number, name: String, icon: Number, maxRanks: Number }, { _id: false });
+// a character's learned talents find it. `spell` is the talent's spell, which Wowhead's talent pages are addressed by.
+const talentEntrySchema = new Schema({ definition: Number, spell: Number, name: String, icon: Number, maxRanks: Number }, { _id: false });
 const talentTreeSchema = new Schema({
   _id: { type: Number, required: true },
   definitions: { type: [Number], default: [] },
@@ -93,9 +93,19 @@ const talentTreeSchema = new Schema({
 }, { collection: "forever_talent_trees" });
 talentTreeSchema.index({ definitions: 1 });
 
+// Wowhead's talent calculator data for one talent tree, keyed by Wowhead's tree ID and replaced daily (forever-wowhead.ts):
+// each talent's description at every rank, in the order Wowhead's build links list them, and the version those links
+// start with.
+const wowheadTalentTreeSchema = new Schema({
+  _id: { type: Number, required: true }, version: { type: String, required: true },
+  talents: { type: [new Schema({ definition: Number, descriptions: [String] }, { _id: false })], default: [] },
+}, { collection: "forever_wowhead_talent_trees" });
+wowheadTalentTreeSchema.index({ "talents.definition": 1 });
+
 export const ForeverCharacterDetail = mongoose.model("ForeverCharacterDetail", detailSchema);
 export const ForeverAccountSignal = mongoose.model("ForeverAccountSignal", accountSignalSchema);
 export const ForeverItem = mongoose.model("ForeverItem", itemSchema);
 export const ForeverAppearance = mongoose.model("ForeverAppearance", appearanceSchema);
 export const ForeverMedia = mongoose.model("ForeverMedia", mediaSchema);
 export const ForeverTalentTree = mongoose.model("ForeverTalentTree", talentTreeSchema);
+export const ForeverWowheadTalentTree = mongoose.model("ForeverWowheadTalentTree", wowheadTalentTreeSchema);

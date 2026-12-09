@@ -6,7 +6,7 @@ import { ArmoryError, type ForeverProfile, type ForeverProfileSection } from "..
 import { ForeverWowheadRunner } from "../src/features/forever/forever-wowhead";
 import { ForeverAppearanceRunner, type StoredAppearance } from "../src/features/forever/forever-appearance";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
-import { ForeverAppearance, ForeverCharacterDetail, ForeverItem, ForeverMedia, ForeverTalentTree } from "../src/features/forever/forever-details.models";
+import { ForeverAppearance, ForeverCharacterDetail, ForeverItem, ForeverMedia, ForeverTalentTree, ForeverWowheadTalentTree } from "../src/features/forever/forever-details.models";
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
 import { ForeverBlizzardRunner } from "../src/features/forever/forever-blizzard.worker";
 import { buildForeverRaids, foreverRaidsCache } from "../src/features/forever/forever-raids";
@@ -233,17 +233,23 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.deepEqual([leveler.slug, leveler.spec?.name, leveler.itemLevel, leveler.professions], ["varuste-sankari", "Fire", records.rows[0].values.itemLevel, records.rows[0].professions]);
 
   // Item appearances from the game tables are mirrored; the 3D model draws the hood's transmog and the staff, not the unknown robe.
-  // The same pass stores talent trees, replacing any tree the tables no longer have.
+  // The same pass stores talent trees and Wowhead's talent data, replacing any tree the sources no longer have.
   await ForeverTalentTree.create({ _id: 1, definitions: [5], tabs: [] });
+  await ForeverWowheadTalentTree.create({ _id: 999, version: "vold", talents: [{ definition: 5, descriptions: ["Old"] }] });
   const tab = (definition: number, name: string) => ({ columns: 4, rows: 2, edges: [[0, 1]] as [number, number][], nodes: [
-    { col: 1, row: 0, entries: [{ definition, name, icon: 135818, maxRanks: 5 }] }, { col: 1, row: 1, entries: [{ definition: definition + 100, name: `${name} II`, icon: 0, maxRanks: 1 }] }] });
+    { col: 1, row: 0, entries: [{ definition, spell: definition + 1000, name, icon: 135818, maxRanks: 5 }] },
+    { col: 1, row: 1, entries: [{ definition: definition + 100, spell: definition + 1100, name: `${name} II`, icon: 0, maxRanks: 1 }] }] });
+  const wowheadTree = (id: number, definition: number, name: string) => ({ _id: id, version: "vtest", talents: [
+    { definition, descriptions: [1, 2, 3, 4, 5].map(rank => `${name} at ${rank}`) }, { definition: definition + 100, descriptions: [`${name} II`] }] });
   const tables = new Map<number, StoredAppearance>([[1100, { item: 100, own: true, displayId: 16137, inventoryType: 1, sheatheType: 0 }],
     [1200, { item: 200, own: true, displayId: 31613, inventoryType: 17, sheatheType: 2 }], [1999, { item: 999, own: true, displayId: 1, inventoryType: 1, sheatheType: 0 }],
     [5000, { item: 4000, own: true, displayId: 15308, inventoryType: 1, sheatheType: 0 }]]);
   const appearance = new ForeverAppearanceRunner(async () => new Map(tables),
-    async () => [{ _id: 2, definitions: [5, 6, 7, 105, 106, 107], tabs: [tab(6, "Arcane Focus"), tab(5, "Ignite"), tab(7, "Frostbite")] }]);
+    async () => [{ _id: 2, definitions: [5, 6, 7, 105, 106, 107], tabs: [tab(6, "Arcane Focus"), tab(5, "Ignite"), tab(7, "Frostbite")] }],
+    async () => [wowheadTree(81, 6, "Arcane Focus"), wowheadTree(41, 5, "Ignite"), wowheadTree(61, 7, "Frostbite")]);
   await appearance.tick();
   assert.deepEqual((await ForeverTalentTree.find().lean()).map(tree => tree._id), [2]);
+  assert.deepEqual((await ForeverWowheadTalentTree.find().sort({ _id: 1 }).lean()).map(tree => tree._id), [41, 61, 81]);
   assert.deepEqual((await ForeverAppearance.find().sort({ _id: 1 }).lean()).map(row => [row._id, row.item, row.displayId]),
     [[1100, 100, 16137], [1200, 200, 31613], [1999, 999, 1], [5000, 4000, 15308]]);
   // A day later the tables no longer list item 999; its row goes and the others are left as they are.
@@ -256,8 +262,10 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   // The learned Ignite fills the middle tree, which takes its spec's name; the empty trees stay unnamed.
   assert.deepEqual(detail.profile?.talentTree?.tabs.map(tree => [tree.name, tree.points]), [[null, 0], ["Fire", 5], [null, 0]]);
   assert.deepEqual(detail.profile?.talentTree?.tabs[1].nodes, [
-    { col: 1, row: 0, name: "Ignite", maxRanks: 5, rank: 5, icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/135818.jpg" },
-    { col: 1, row: 1, name: "Ignite II", maxRanks: 1, rank: 0, icon: null }]);
+    { col: 1, row: 0, name: "Ignite", maxRanks: 5, rank: 5, icon: "https://render.worldofwarcraft.com/forever-eu/icons/56/135818.jpg",
+      definition: 5, spell: 1005, description: "Ignite at 5" },
+    { col: 1, row: 1, name: "Ignite II", maxRanks: 1, rank: 0, icon: null, definition: 105, spell: 1105, description: "Ignite II" }]);
+  assert.equal(detail.profile?.talentTree?.wowheadBuild, "vtest-5", "an empty first tree leaves its place in Wowhead's link");
   assert.deepEqual(detail.profile?.gear.map(item => [item.name, item.itemLevel]), [["Known Hood", 66], ["Hidden Robe", null], ["Known Staff", 63]], "in paperdoll order");
   assert.equal(detail.profile?.itemLevel?.unknown, 1);
   assert.deepEqual(detail.profile?.gear.map(item => item.tooltip.effects), [[], [], [staffEquip]], "tooltips gain the effects Blizzard left out");
