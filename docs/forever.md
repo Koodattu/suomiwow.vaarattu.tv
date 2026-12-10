@@ -283,8 +283,9 @@ boss casts, it uses the raid's icon.
 Raid achievements and their criteria are **account-wide**: on 10 December 2026 five characters had Onyxia's achievement
 without its statistic, and each matched the account of a character that was there. This evidence is therefore counted once per
 account (`accountGroups`), and ignored where a log or statistic already shows a kill by one of the account's
-characters. Onyxia's one-boss achievement adds nothing to her statistic and is not used as a kill. The full clear
-is dated by the "Conqueror" achievement, or by the last boss when logs show a character killing them all. Achievement
+characters. Onyxia's one-boss achievement adds nothing to her statistic and is not used as a kill. A guild has cleared a
+raid once it is credited with every boss, whoever was there for each, and the last of them dates it ("≈" when that kill is
+approximate). The "Conqueror" achievement dates it instead when that is exact or earlier. Achievement
 evidence uses each player's current guild; logs and statistics use the guild when the kill was first read. Each boss
 shows the first Finnish guild to kill it. Guilds rank by bosses killed, then by full clear, then by when they
 reached that count.
@@ -547,14 +548,14 @@ guild-dependent.
 we track, not how many log in Europe. Verified on 10 December 2026.
 
 1. **Same name.** Every hour each approved guild is looked up by name and ruleset (the Forever sites' servers are the
-   rulesets). 23 of 399 had a page on 10 December. A linked guild's reports are listed every ten minutes while it raids and
-   every half hour otherwise.
+   rulesets). 23 of 399 had a page on 10 December. A linked guild's reports are listed every ten minutes.
 2. **Other pages.** Some guilds log elsewhere: EL Forever under "Exploding Labrats", Kartelli under its Anniversary page on
    Spineshatter, and some raiders without a guild. When Blizzard shows a guild's kill that no log explains, two things are
    looked up: guilds of that name on EU Classic realms, and the recent logs of up to eight of those raiders. A report at least
    three of them share is read. This is repeated for each new unexplained boss, and daily.
 3. **Linking.** When a raid credited to our guild was logged under some Warcraft Logs guild, that guild is listed for ours
-   from then on. Names alone never link a guild outside step 1.
+   from then on. When it was a player's personal log, that player's personal logs are. Names alone never link a guild
+   outside step 1.
 
 A log filed under a differently named Classic page cannot be found this way, because characters' recent logs leave such
 reports out. Those kills keep Blizzard's approximate time.
@@ -562,13 +563,13 @@ reports out. Those kills keep Blizzard's approximate time.
 A raid report is read again whenever it grows. Reports filed under dungeons can contain raid bosses: 30 minutes after their
 last event their kills are checked, and they are read only if a raid boss is among them.
 
-`forever_log_guilds` holds each guild's Warcraft Logs guild IDs and last search, `forever_log_reports` each report's schedule,
+`forever_log_guilds` holds each guild's Warcraft Logs guild and uploader IDs and last search, `forever_log_reports` each report's schedule,
 and `forever_log_kills` each raid kill with its players and their guild when it was first read. Encounter IDs are in
 `forever-raid-catalog.ts`. Logs of one kill by several raiders are merged: the same boss within 15 minutes, sharing at least
 half the smaller group. The earliest gives the time.
 
 **Points** are shared with the retail updates (9,000 an hour). Looking up 100 guild names costs about 3 points, listing one
-guild's reports 1, one character's recent reports 1, and reading a report 2, or 1 for its kills alone. The first run on
+guild's reports 1, six players' personal reports 1, one character's recent reports 1, and reading a report 2, or 1 for its kills alone. The first run on
 10 December cost 134 points in all. Never request `fights` in a report list: one such scan cost over 5,000 points. The worker waits
 while less than 30% of the hourly points is left for background work. Its state is the `logs` document in `forever_worker`.
 The admin usage chart only records requests made by production.
