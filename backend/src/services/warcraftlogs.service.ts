@@ -22,6 +22,8 @@ type WclQueryTrackingOptions = {
   estimatedPoints?: number;
   sampleRateLimit?: boolean;
   onRateLimit?: () => never;
+  /** WoW Forever has its own site and API host. The token and the hourly points are shared with retail. */
+  site?: "www" | "forever";
 };
 
 export function parseRetryAfterMs(retryAfter: string | null, nowMs = Date.now()): number {
@@ -287,7 +289,7 @@ class WarcraftLogsService {
 
     const token = endpoint === "client" ? await this.authenticate() : await wclUserAuthService.getAccessToken();
 
-    const response = await this.fetchWithNetworkRetry(`https://www.warcraftlogs.com/api/v2/${endpoint}`, {
+    const response = await this.fetchWithNetworkRetry(`https://${tracking.site ?? "www"}.warcraftlogs.com/api/v2/${endpoint}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

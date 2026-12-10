@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountTokens, consistentAccount, sameAccount } from "../src/features/forever/forever-accounts";
+import { accountGroups, accountTokens, consistentAccount, sameAccount } from "../src/features/forever/forever-accounts";
 
 const slug = "lisko-disko", minute = Date.parse("2026-11-20T18:42:00Z");
 const entry = (id: number, at: number, completed = true) => ({ id, achievement: { id }, criteria: { is_completed: completed }, completed_timestamp: at });
@@ -33,6 +33,14 @@ test("five shared completions with no disagreement mean one account", () => {
   assert.equal(sameAccount(tokens(1, 2, 3, 4, 5, 6, 7), tokens(1, 2, 3, 4, 5)), true);
   // The same achievement at another time means different accounts, however much else matches.
   assert.equal(sameAccount([...tokens(1, 2, 3, 4, 5, 6), `7:${minute}`], [...tokens(1, 2, 3, 4, 5, 6), `7:${minute + 60_000}`]), false);
+});
+
+test("characters are grouped by account, through matches of matches", () => {
+  const groups = accountGroups([{ id: "main", tokens: tokens(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) }, { id: "old-alt", tokens: tokens(1, 2, 3, 4, 5) },
+    { id: "stranger", tokens: tokens(1, 2, 3, 4) }, { id: "new-alt", tokens: tokens(6, 7, 8, 9, 10) }, { id: "unread", tokens: [] }]);
+  assert.equal(groups.get("old-alt"), groups.get("main"));
+  assert.equal(groups.get("new-alt"), groups.get("main"));
+  assert.equal(new Set(groups.values()).size, 3);
 });
 
 test("an account is shown only when no two members disagree", () => {

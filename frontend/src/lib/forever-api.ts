@@ -85,8 +85,9 @@ export interface ForeverCharacterRaid {
 }
 export interface ForeverKillEvent {
   boss: string; instance: string; raidKey: string; clear: boolean; at: string;
-  guild: ForeverPublicGuildRef | null;
+  guild: ForeverPublicGuildRef;
   participants: { id: string; slug: string; name: string; className: string | null }[];
+  log: { report: string; fight: number } | null;
 }
 export interface ForeverPublicGuildRef { id: string | null; name: string; slug: string; crest: GuildCrest | null }
 export interface ForeverBossCredit { guild: ForeverPublicGuildRef; at: string; approximate: boolean; participants: number }
@@ -96,7 +97,7 @@ export interface ForeverRaidProgress {
   guilds: { guild: ForeverPublicGuildRef; killed: number; reachedAt: string; approximate: boolean; clearedAt: string | null;
     bosses: { name: string; at: string; approximate: boolean }[] }[];
 }
-export interface ForeverRaids { raids: ForeverRaidProgress[]; recent: ForeverKillEvent[]; groupKills: number; trackedCharacters: number }
+export interface ForeverRaids { raids: ForeverRaidProgress[]; recent: ForeverKillEvent[]; trackedCharacters: number }
 export const foreverRecordBoards = ["itemLevel", "epicsEquipped", "achievements", "questsCompleted", "mounts", "exalted", "battlegroundsWon", "honorableKills", "duelsWon", "totalKills"] as const;
 export type ForeverRecordBoard = typeof foreverRecordBoards[number];
 export type ForeverRecordRow = {

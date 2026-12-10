@@ -1,21 +1,27 @@
 import { creditedGuild, groupKills, type KillEntry, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
-import { ForeverCharacterDetail } from "./forever-details.models";
+import { accountGroups } from "./forever-accounts";
+import { ForeverAccountSignal, ForeverCharacterDetail, ForeverLogKill } from "./forever-details.models";
+import { LOG_CLOCK_MARGIN, mergeLogKills, type LogKill, type MergedLogKill } from "./forever-log-kills";
 import { ForeverCharacter, ForeverGuild } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 import type { ForeverGuildCrest } from "./forever-armory";
-import { bossNames, FOREVER_RAIDS, raidClearAchievement, raidCriterion, raidFor, type ForeverRaidDefinition } from "./forever-raid-catalog";
+import { bossNames, FOREVER_RAIDS, raidBossKey as key, raidClearAchievement, raidCriterion, raidFor, type ForeverRaidDefinition } from "./forever-raid-catalog";
 
 // Only catalog raids are tracked. Dungeon kills, including Forever's new dungeons, are left out.
-const RECENT = 30;
-// Achievement criteria carry no time. A guild is credited once this many of its tracked members
-// show the boss, dated to the check that saw the last of them.
-const MIN_CRITERIA_MEMBERS = 3;
+const RECENT_PER_RAID = 15;
+const RECENT_PER_GUILD = 8;
+// Achievement criteria carry no time. A guild is credited once half a raid of its tracked members show the boss,
+// dated to the check that saw the third of them: one or two may have killed it with another group.
+const DATING_CRITERIA_MEMBER = 3;
 
 type PublicGuild = { id: string | null; name: string; slug: string; crest: ForeverGuildCrest | null };
 type Participant = { id: string; slug: string; name: string; className: string | null };
+/** A boss kill or full clear by a guild. Kills no guild is credited with (pickup groups) are not shown. */
 export interface ForeverKillEvent {
-  boss: string; instance: string; raidKey: string; clear: boolean; at: string; guild: PublicGuild | null; participants: Participant[];
+  boss: string; instance: string; raidKey: string; clear: boolean; at: string; guild: PublicGuild; participants: Participant[];
+  /** A public Warcraft Logs report of the kill. */
+  log: { report: string; fight: number } | null;
 }
 export interface ForeverBossCredit { guild: PublicGuild; at: string; approximate: boolean; participants: number }
 export interface ForeverGuildProgress {
@@ -27,15 +33,18 @@ export interface ForeverRaidSummary {
   bossCount: number; bosses: { name: string; first: ForeverBossCredit | null }[];
   firstClear: ForeverBossCredit | null; guilds: ForeverGuildProgress[];
 }
-export interface ForeverRaidsSnapshot { raids: ForeverRaidSummary[]; recent: ForeverKillEvent[]; groupKills: number; trackedCharacters: number }
+export interface ForeverRaidsSnapshot { raids: ForeverRaidSummary[]; recent: ForeverKillEvent[]; trackedCharacters: number }
+/** The snapshot also keeps each guild's own latest kills, which the public page leaves out. */
+type StoredRaids = ForeverRaidsSnapshot & { guildKills: Record<string, ForeverKillEvent[]> };
 
-const key = (raid: { key: string }, boss: string) => `${raid.key}:${boss.normalize("NFC").toLocaleLowerCase("en")}`;
 type Credit = { at: number; approximate: boolean; participants: number };
 type DetailRow = { _id: unknown; blizzard?: { bosses?: StoredBoss[]; raidCriteria?: RaidCriterionSeen[];
   raidClears?: { id: number; completedAt: Date }[] } | null };
 
-/** Kill entries with exact times: boss statistics, and raid achievements that date the clearing kill. */
-function exactEntries(detail: DetailRow): KillEntry[] {
+// Raid achievements and their boss progress are account-wide: alts of a raider show them too. Statistics and logs
+// belong to the character that was there, so a one-boss raid's achievement, which says no more, is not used.
+/** Kills that Blizzard's boss statistics date to the second. */
+function statisticKills(detail: DetailRow): KillEntry[] {
   const characterId = String(detail._id), entries: KillEntry[] = [];
   for (const stored of detail.blizzard?.bosses ?? []) {
     const raid = raidFor(stored.instance, stored.boss);
@@ -46,18 +55,38 @@ function exactEntries(detail: DetailRow): KillEntry[] {
     for (const kill of stored.kills ?? []) entries.push({ bossKey, boss: named || stored.boss, instance: raid.instance,
       at: kill.at.getTime(), characterId, guildSlug: kill.guildSlug ?? null });
   }
+  return entries;
+}
+/** Full clears, dated by the raid's achievement. */
+function achievementClears(detail: DetailRow): KillEntry[] {
+  const characterId = String(detail._id), entries: KillEntry[] = [];
   for (const clear of detail.blizzard?.raidClears ?? []) {
     const raid = raidClearAchievement(clear.id);
-    if (!raid || !clear.completedAt) continue;
-    // A one-boss raid's achievement is that boss's kill; otherwise it marks the full clear.
-    const single = raid.bosses.length === 1 ? raid.bosses[0].name : null;
-    entries.push({ bossKey: single ? key(raid, single) : `${raid.key}:clear`, boss: single ?? "", instance: raid.instance,
-      at: clear.completedAt.getTime(), characterId, guildSlug: null });
+    if (!raid || raid.bosses.length === 1 || !clear.completedAt) continue;
+    entries.push({ bossKey: `${raid.key}:clear`, boss: "", instance: raid.instance, at: clear.completedAt.getTime(), characterId, guildSlug: null });
   }
   return entries;
 }
 
-export async function buildForeverRaids(): Promise<ForeverRaidsSnapshot> {
+const bossByKey = new Map(FOREVER_RAIDS.flatMap(raid => bossNames(raid).map(boss => [key(raid, boss), { raid, boss }] as const)));
+const sizeOf = (bossKey: string) => FOREVER_RAIDS.find(raid => bossKey.startsWith(`${raid.key}:`))?.size ?? 0;
+
+/** When logs show a character killing every boss of a raid, the last of their first kills: the raid's achievement. */
+function loggedClears(kills: readonly MergedLogKill[], characterIds: ReadonlyMap<string, string>): KillEntry[] {
+  const first = new Map<string, MergedLogKill>();
+  for (const kill of kills) for (const slug of kill.players.keys()) {
+    const id = `${slug}|${kill.bossKey}`, known = first.get(id);
+    if (characterIds.has(slug) && (!known || kill.at < known.at)) first.set(id, kill);
+  }
+  return FOREVER_RAIDS.filter(raid => !raid.legacy && raid.bosses.length > 1).flatMap(raid => [...characterIds].flatMap(([slug, characterId]) => {
+    const own = bossNames(raid).map(boss => first.get(`${slug}|${key(raid, boss)}`));
+    if (own.some(kill => !kill)) return [];
+    const last = own.reduce((a, b) => b!.at > a!.at ? b : a)!;
+    return [{ bossKey: `${raid.key}:clear`, boss: "", instance: raid.instance, at: last.at, characterId, guildSlug: last.players.get(slug) ?? null }];
+  }));
+}
+
+export async function buildForeverRaids(): Promise<StoredRaids> {
   const visibility = await foreverVisibility();
   const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", level: { $gte: 40 } })
     .select("slug name className guild source independentlyTracked region").lean()).filter(visibility.includes);
@@ -71,17 +100,64 @@ export async function buildForeverRaids(): Promise<ForeverRaidsSnapshot> {
   // Achievements don't say which guild a player was in; use the guild they're in now.
   const currentGuild = (characterId: string) => byId.get(characterId)?.guild?.slug ?? null;
 
-  const entries = details.flatMap(exactEntries).map(entry => ({ ...entry, guildSlug: entry.guildSlug ?? currentGuild(entry.characterId) }));
-  const events = groupKills(entries).map(group => {
-    const slug = creditedGuild(group.entries);
-    return { group, event: {
+  // Logs come first: they name the whole group. Blizzard's dated kills then set the second of the kill they match, whose
+  // log ran on a raider's own clock, and form groups of their own where there is no public log.
+  const idBySlug = new Map(characters.map(character => [character.slug, String(character._id)]));
+  const logKills = mergeLogKills(await ForeverLogKill.find({ "players.slug": { $in: [...idBySlug.keys()] } }).select("-_id").lean<LogKill[]>())
+    .filter(kill => bossByKey.has(kill.bossKey));
+  const logsOf = new Map<string, MergedLogKill[]>();
+  for (const kill of logKills) for (const slug of kill.players.keys()) {
+    const characterId = idBySlug.get(slug);
+    if (characterId) logsOf.set(`${characterId}|${kill.bossKey}`, [...logsOf.get(`${characterId}|${kill.bossKey}`) ?? [], kill]);
+  }
+  const dated = new Set<MergedLogKill>();
+  const unlogged = details.flatMap(statisticKills).filter(entry => {
+    const kill = logsOf.get(`${entry.characterId}|${entry.bossKey}`)?.find(log => Math.abs(log.at - entry.at) <= LOG_CLOCK_MARGIN);
+    if (kill && !dated.has(kill)) { kill.at = entry.at; dated.add(kill); }
+    return !kill;
+  });
+
+  // Account-wide evidence counts once per account, and not at all where a kill already shows who was there.
+  const accounts = accountGroups((await ForeverAccountSignal.find({ _id: { $in: [...byId.keys()] } }).select("tokens").lean())
+    .map(signal => ({ id: String(signal._id), tokens: signal.tokens })));
+  const accountOf = (characterId: string) => accounts.get(characterId) ?? characterId;
+  const witnessed = new Map<string, number>();
+  const note = (characterId: string, bossKey: string, at: number) => {
+    const id = `${accountOf(characterId)}|${bossKey}`;
+    witnessed.set(id, Math.min(at, witnessed.get(id) ?? Infinity));
+  };
+  for (const kill of logKills) for (const slug of kill.players.keys()) if (idBySlug.has(slug)) note(idBySlug.get(slug)!, kill.bossKey, kill.at);
+  for (const entry of unlogged) note(entry.characterId, entry.bossKey, entry.at);
+  const clears = new Map<string, KillEntry>();
+  for (const entry of [...loggedClears(logKills, idBySlug), ...details.flatMap(achievementClears)]) {
+    const id = `${accountOf(entry.characterId)}|${entry.bossKey}`;
+    if (!clears.has(id)) clears.set(id, entry);
+  }
+
+  const withGuild = (entry: KillEntry): KillEntry => ({ ...entry, guildSlug: entry.guildSlug ?? currentGuild(entry.characterId) });
+  const groups = [
+    ...logKills.map(kill => {
+      const { raid, boss } = bossByKey.get(kill.bossKey)!;
+      const entries = [...kill.players].flatMap(([slug, guildSlug]) => {
+        const characterId = idBySlug.get(slug);
+        return characterId ? [withGuild({ bossKey: kill.bossKey, boss, instance: raid.instance, at: kill.at, characterId, guildSlug })] : [];
+      });
+      return { bossKey: kill.bossKey, boss, instance: raid.instance, at: kill.at, entries, size: kill.players.size, log: { report: kill.report, fight: kill.fight } };
+    }),
+    ...groupKills([...unlogged, ...clears.values()].map(withGuild)).map(group => ({ ...group, size: sizeOf(group.bossKey), log: null })),
+  ].sort((a, b) => b.at - a.at || a.bossKey.localeCompare(b.bossKey));
+  const events = groups.flatMap(group => {
+    const guild = guildBySlug.get(creditedGuild(group.entries, group.size) ?? "");
+    if (!guild) return [];
+    return [{ group, event: {
       boss: group.boss, instance: group.instance, raidKey: group.bossKey.slice(0, group.bossKey.indexOf(":")), clear: group.bossKey.endsWith(":clear"),
-      at: new Date(group.at).toISOString(), guild: slug ? guildBySlug.get(slug) ?? null : null,
+      at: new Date(group.at).toISOString(), guild,
       participants: group.entries.flatMap(entry => {
         const character = byId.get(entry.characterId);
         return character ? [{ id: entry.characterId, slug: character.slug, name: character.name || character.slug, className: character.className ?? null }] : [];
       }).sort((a, b) => a.name.localeCompare(b.name, "fi")),
-    } satisfies ForeverKillEvent };
+      log: group.log,
+    } satisfies ForeverKillEvent }];
   });
 
   // Credits per encounter key, per guild: the earliest exact group kill, else criteria evidence.
@@ -92,22 +168,27 @@ export async function buildForeverRaids(): Promise<ForeverRaidsSnapshot> {
     if (!known || (known.approximate && !value.approximate) || (known.approximate === value.approximate && value.at < known.at)) byGuild.set(slug, value);
     credits.set(bossKey, byGuild);
   };
-  for (const { group, event } of events) if (event.guild) credit(group.bossKey, event.guild.slug, { at: group.at, approximate: false, participants: event.participants.length });
-  const seen = new Map<string, number[]>();
+  for (const { group, event } of events) credit(group.bossKey, event.guild.slug, { at: group.at, approximate: false, participants: event.participants.length });
+  const seen = new Map<string, Map<string, number>>();
   for (const detail of details) {
-    const slug = currentGuild(String(detail._id));
+    const characterId = String(detail._id), slug = currentGuild(characterId);
     if (!slug || !guildBySlug.has(slug)) continue;
     for (const criterion of detail.blizzard?.raidCriteria ?? []) {
       const match = raidCriterion(criterion.id);
       if (!match) continue;
-      const id = `${key(match.raid, match.boss)}|${slug}`;
-      seen.set(id, [...(seen.get(id) ?? []), criterion.seenAt.getTime()]);
+      const bossKey = key(match.raid, match.boss), seenAt = criterion.seenAt.getTime();
+      const account = accountOf(characterId);
+      if ((witnessed.get(`${account}|${bossKey}`) ?? Infinity) - LOG_CLOCK_MARGIN <= seenAt) continue;
+      // One entry per account, though both versions of a raid's achievement and every alt can list the boss.
+      const byAccount = seen.get(`${bossKey}|${slug}`) ?? new Map<string, number>();
+      byAccount.set(account, Math.min(seenAt, byAccount.get(account) ?? Infinity));
+      seen.set(`${bossKey}|${slug}`, byAccount);
     }
   }
-  for (const [id, times] of seen) {
-    if (times.length < MIN_CRITERIA_MEMBERS) continue;
-    const [bossKey, slug] = id.split("|");
-    credit(bossKey, slug, { at: times.sort((a, b) => a - b)[MIN_CRITERIA_MEMBERS - 1], approximate: true, participants: times.length });
+  for (const [id, byAccount] of seen) {
+    const [bossKey, slug] = id.split("|"), times = [...byAccount.values()];
+    if (times.length < DATING_CRITERIA_MEMBER || times.length * 2 < sizeOf(bossKey)) continue;
+    credit(bossKey, slug, { at: times.sort((a, b) => a - b)[DATING_CRITERIA_MEMBER - 1], approximate: true, participants: times.length });
   }
 
   const toCredit = (slug: string, value: Credit): ForeverBossCredit => ({ guild: guildBySlug.get(slug)!, at: new Date(value.at).toISOString(),
@@ -145,17 +226,27 @@ export async function buildForeverRaids(): Promise<ForeverRaidsSnapshot> {
     ...FOREVER_RAIDS.filter(raid => !raid.legacy).map(raid => summarize(raid, bossNames(raid))),
     ...FOREVER_RAIDS.filter(raid => raid.legacy && killedNames(raid.instance).length).map(raid => summarize(raid, killedNames(raid.instance))),
   ];
-  return { raids, recent: events.slice(0, RECENT).map(({ event }) => event), groupKills: events.length, trackedCharacters: details.length };
+  const recent = raids.flatMap(raid => events.filter(({ event }) => event.raidKey === raid.key).slice(0, RECENT_PER_RAID))
+    .sort((a, b) => b.group.at - a.group.at).map(({ event }) => event);
+  const guildKills: Record<string, ForeverKillEvent[]> = {};
+  for (const { event } of events) {
+    const own = guildKills[event.guild.slug] ??= [];
+    if (own.length < RECENT_PER_GUILD) own.push(event);
+  }
+  return { raids, recent, guildKills, trackedCharacters: details.length };
 }
 
-// Kill evidence arrives with profile checks every 12 hours; five minutes keeps the page current
+// Logs are listed every ten minutes and profiles checked every two hours; five minutes keeps the page current
 // without rescanning every tracked character's kill history twice a minute.
-export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v3", buildForeverRaids, undefined, 5 * 60_000);
-export function foreverRaids() { return foreverRaidsCache.get(); }
+export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v4", buildForeverRaids, undefined, 5 * 60_000);
+export async function foreverRaids(): Promise<ForeverRaidsSnapshot> {
+  const { guildKills: _guildKills, ...page } = await foreverRaidsCache.get();
+  return page;
+}
 
 /** A guild's own progress in every raid it has credit in, and its latest shared kills. */
 export async function foreverGuildRaids(slug: string) {
-  const snapshot = await foreverRaids();
+  const snapshot = await foreverRaidsCache.get();
   return {
     raids: snapshot.raids.flatMap(raid => {
       const row = raid.guilds.find(entry => entry.guild.slug === slug);
@@ -164,27 +255,37 @@ export async function foreverGuildRaids(slug: string) {
       return [{ key: raid.key, instance: raid.instance, size: raid.size, icon: raid.icon, opensAt: raid.opensAt, bossCount: raid.bossCount, killed: row?.killed ?? 0,
         clearedAt: row?.clearedAt ?? null, bosses: raid.bosses.map(entry => ({ name: entry.name, kill: killed.get(entry.name) ?? null })) }];
     }),
-    recent: snapshot.recent.filter(event => event.guild?.slug === slug).slice(0, 8),
+    recent: snapshot.guildKills[slug] ?? [],
   };
 }
 
-/** One character's raid progress: exact kill times from statistics, or the check that first saw the boss. */
-export function characterRaidProgress(detail: DetailRow | null) {
+/** The publicly logged raid boss kills with any of these characters. */
+export async function characterLogKills(slugs: readonly string[]): Promise<MergedLogKill[]> {
+  return mergeLogKills(await ForeverLogKill.find({ "players.slug": { $in: slugs } }).select("-_id").lean<LogKill[]>());
+}
+
+/**
+ * One character's raid progress: exact kill times from statistics or logs, or the check that first saw the boss.
+ * `logs` also holds the kills of its alts: a boss an alt is known to have killed is not shown as this character's.
+ */
+export function characterRaidProgress(detail: (DetailRow & { slug?: string }) | null, logs: readonly MergedLogKill[] = []) {
   const bosses = detail?.blizzard?.bosses ?? [], criteria = detail?.blizzard?.raidCriteria ?? [], clears = detail?.blizzard?.raidClears ?? [];
-  return FOREVER_RAIDS.filter(raid => !raid.legacy).map(raid => ({
-    key: raid.key, instance: raid.instance, size: raid.size, opensAt: raid.opensAt, icon: raid.icon ?? null,
-    clearedAt: clears.filter(clear => raidClearAchievement(clear.id) === raid).map(clear => clear.completedAt)
-      .sort((a, b) => a.getTime() - b.getTime())[0] ?? null,
-    bosses: bossNames(raid).map(name => {
+  return FOREVER_RAIDS.filter(raid => !raid.legacy).map(raid => {
+    const entries = bossNames(raid).map(name => {
       const stat = bosses.find(entry => raidFor(entry.instance, entry.boss) === raid && key(raid, entry.boss) === key(raid, name));
-      const exact = stat ? stat.firstKillAt ?? null : raid.bosses.length === 1
-        ? clears.filter(clear => raidClearAchievement(clear.id) === raid).map(clear => clear.completedAt)[0] ?? null : null;
-      const seen = criteria.filter(entry => raidCriterion(entry.id)?.raid === raid && raidCriterion(entry.id)?.boss === name)
+      const ofAccount = logs.filter(kill => kill.bossKey === key(raid, name)), logged = ofAccount.filter(kill => kill.players.has(detail?.slug ?? ""));
+      const exact = stat ? stat.firstKillAt ?? null : logged.length ? new Date(Math.min(...logged.map(kill => kill.at))) : null;
+      const seen = criteria.filter(entry => raidCriterion(entry.id)?.raid === raid && raidCriterion(entry.id)?.boss === name
+        && !ofAccount.some(kill => kill.at - LOG_CLOCK_MARGIN <= entry.seenAt.getTime()))
         .sort((a, b) => a.seenAt.getTime() - b.seenAt.getTime())[0];
       const killed = !!stat || !!exact || !!seen;
-      return { name, killed, count: stat?.count ?? (killed ? 1 : 0),
+      return { name, killed, count: stat?.count ?? (killed ? Math.max(1, logged.length) : 0),
         firstKillAt: exact, seenAt: !exact && seen ? seen.seenAt : null, seenAfter: !exact && seen ? seen.after : null,
         beforeTracking: !!stat && !stat.firstKillAt };
-    }),
-  }));
+    });
+    return { key: raid.key, instance: raid.instance, size: raid.size, opensAt: raid.opensAt, icon: raid.icon ?? null,
+      clearedAt: entries.every(entry => entry.killed) ? clears.filter(clear => raidClearAchievement(clear.id) === raid).map(clear => clear.completedAt)
+        .sort((a, b) => a.getTime() - b.getTime())[0] ?? null : null,
+      bosses: entries };
+  });
 }

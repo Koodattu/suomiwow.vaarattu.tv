@@ -16,7 +16,7 @@ export async function foreverHub() {
     generatedAt: analytics.generatedAt, characters: analytics.total, guilds: guilds.length,
     levelsGained24h: analytics.levelsGained24h, milestones, featuredName: names[0]?.name ?? null,
     topItemLevel: top ? { name: top.name, value: top.values.itemLevel! } : null,
-    latestRaidKill: latestRaid ? { boss: latestRaid.boss, guild: latestRaid.guild?.name ?? null, at: latestRaid.at } : null,
+    latestRaidKill: latestRaid ? { boss: latestRaid.boss, guild: latestRaid.guild.name, at: latestRaid.at } : null,
     topGeared: records.rows.slice(0, 5).map(row => ({ name: row.name, slug: row.slug, className: row.className, avatarUrl: row.avatarUrl,
       spec: row.spec, guild: row.guild, itemLevel: row.values.itemLevel! })),
     // Current raids with their leading guild, for the raid race on the hub.

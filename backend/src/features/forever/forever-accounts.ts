@@ -67,6 +67,25 @@ export function consistentAccount(members: readonly (readonly string[])[]): bool
   return times.every((a, index) => times.slice(index + 1).every(b => !contradicts(a, b)));
 }
 
+/** Groups characters by account: each character's ID with the ID that stands for its account. */
+export function accountGroups(characters: readonly { id: string; tokens: readonly string[] }[]): Map<string, string> {
+  const parent = new Map(characters.map(character => [character.id, character.id]));
+  const root = (id: string): string => { while (parent.get(id) !== id) id = parent.get(id)!; return id; };
+  const byToken = new Map<string, number[]>();
+  characters.forEach((character, index) => {
+    const shared = new Map<number, number>();
+    for (const token of character.tokens) {
+      const others = byToken.get(token) ?? [];
+      for (const other of others) shared.set(other, (shared.get(other) ?? 0) + 1);
+      byToken.set(token, [...others, index]);
+    }
+    for (const [other, count] of shared) {
+      if (count >= MIN_SHARED && sameAccount(character.tokens, characters[other].tokens)) parent.set(root(character.id), root(characters[other].id));
+    }
+  });
+  return new Map(characters.map(character => [character.id, root(character.id)]));
+}
+
 export async function saveAccountTokens(id: mongoose.Types.ObjectId, region: ForeverRegion, tokens: string[], readAt: Date) {
   await ForeverAccountSignal.updateOne({ _id: id }, { $set: { region, tokens, readAt } }, { upsert: true });
 }

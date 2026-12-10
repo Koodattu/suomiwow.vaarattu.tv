@@ -415,10 +415,13 @@ export function groupKills(entries: readonly KillEntry[], windowMs = 120_000): K
   return groups.sort((a, b) => b.at - a.at || a.bossKey.localeCompare(b.bossKey));
 }
 
-/** A group kill belongs to a guild when at least three tracked members, and half the tracked group, share it. */
-export function creditedGuild(entries: readonly Pick<KillEntry, "guildSlug">[]): string | null {
+/**
+ * A kill belongs to a guild whose members were at least half of the raid, and at least three. `raidSize` is the number
+ * of players in the fight, or the size of the raid when only our own characters are known to have been there.
+ */
+export function creditedGuild(entries: readonly Pick<KillEntry, "guildSlug">[], raidSize: number): string | null {
   const counts = new Map<string, number>();
   for (const entry of entries) if (entry.guildSlug) counts.set(entry.guildSlug, (counts.get(entry.guildSlug) ?? 0) + 1);
   const [best] = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return best && best[1] >= 3 && best[1] * 2 >= entries.length ? best[0] : null;
+  return best && best[1] >= 3 && best[1] * 2 >= Math.max(entries.length, raidSize) ? best[0] : null;
 }

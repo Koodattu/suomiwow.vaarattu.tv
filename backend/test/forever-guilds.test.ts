@@ -5,7 +5,7 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/f
 import { foreverGuildsCache, publicGuilds, publicGuildDetail } from "../src/features/forever/forever-guilds";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "../src/features/forever/forever-leaderboard.models";
 import { mockSnapshotStorage } from "./helpers/snapshot-cache";
-import { ForeverCharacterDetail, ForeverItem, ForeverTalentTree } from "../src/features/forever/forever-details.models";
+import { ForeverAccountSignal, ForeverCharacterDetail, ForeverItem, ForeverLogKill, ForeverTalentTree } from "../src/features/forever/forever-details.models";
 import { foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecordsCache } from "../src/features/forever/forever-records";
 import { clearForeverVisibilityCache } from "../src/features/forever/forever-visibility";
@@ -74,6 +74,8 @@ test("public roster includes untracked members without exposing admin fields", a
   const level60At = new Date("2026-04-01T18:00:00Z");
   t.after(() => Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop()]));
   t.mock.method(ForeverCharacterDetail, "find", () => query([]));
+  t.mock.method(ForeverLogKill, "find", () => query([]));
+  t.mock.method(ForeverAccountSignal, "find", () => query([]));
   t.mock.method(ForeverItem, "find", () => query([]));
   t.mock.method(ForeverTalentTree, "find", () => query([]));
   t.mock.method(ForeverGuild, "findOne", (filter: unknown) => {

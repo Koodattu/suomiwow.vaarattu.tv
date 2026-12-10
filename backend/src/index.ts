@@ -77,6 +77,7 @@ import { foreverRouter, foreverAdminRouter } from "./features/forever/forever.ro
 import foreverWorker, { initializeForever } from "./features/forever/forever.worker";
 import foreverTwitchWorker from "./features/forever/forever-twitch";
 import foreverBlizzardWorker from "./features/forever/forever-blizzard.worker";
+import foreverLogsWorker from "./features/forever/forever-logs.worker";
 import foreverWowheadWorker from "./features/forever/forever-wowhead";
 import foreverAppearanceWorker from "./features/forever/forever-appearance";
 import guildLanguageWorker from "./features/forever/forever-guild-language.worker";
@@ -701,6 +702,7 @@ const startServer = async () => {
       foreverTwitchWorker.start();
       foreverBlizzardWorker.start();
       foreverWowheadWorker.start();
+      foreverLogsWorker.start();
       foreverAppearanceWorker.start();
       guildLanguageWorker.start();
       namegameWorker.start();
@@ -742,7 +744,7 @@ async function shutdown(): Promise<void> {
   await stopForeverPageCaches();
   logger.info("Shutting down; draining active ingestion...");
   if (isWorkerProcess) {
-    await Promise.all([foreverWorker.stop(), foreverTwitchWorker.stop(), foreverBlizzardWorker.stop(), foreverWowheadWorker.stop(), foreverAppearanceWorker.stop(), guildLanguageWorker.stop(), namegameWorker.stop()]);
+    await Promise.all([foreverWorker.stop(), foreverTwitchWorker.stop(), foreverBlizzardWorker.stop(), foreverWowheadWorker.stop(), foreverLogsWorker.stop(), foreverAppearanceWorker.stop(), guildLanguageWorker.stop(), namegameWorker.stop()]);
     scheduler.stop();
     reporterScheduler.stop();
     backgroundGuildProcessor.stop();

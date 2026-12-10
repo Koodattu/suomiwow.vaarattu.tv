@@ -92,6 +92,7 @@ function boot(t: TestContext, mode: "api" | "both", failWarmup = false) {
     "./features/forever/forever.worker": { initializeForever: async (options?: { maintenance?: boolean }) => { foreverMaintenance.push(options?.maintenance !== false); }, start() {}, stop() {} },
     "./features/forever/forever-blizzard.worker": { start() {}, stop() {} },
     "./features/forever/forever-wowhead": { start() {}, stop() {} },
+    "./features/forever/forever-logs.worker": { start() {}, stop() {} },
     "./features/forever/forever-namegame.worker": { start() {}, stop() {} },
     "./features/forever/forever-guild-language.worker": { start() {}, stop() {} },
     "./features/forever/forever-cache-warmer": { startForeverPageCaches() {}, stopForeverPageCaches() {} },

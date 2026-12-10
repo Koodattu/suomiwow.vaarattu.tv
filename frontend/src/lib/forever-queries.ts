@@ -7,7 +7,7 @@ import { foreverLevelingRefetchInterval } from "./forever-leveling-query";
 
 export type ForeverHubData = {
   generatedAt: string; characters: number; guilds: number; levelsGained24h: number; featuredName: string | null;
-  latestRaidKill: { boss: string; guild: string | null; at: string } | null;
+  latestRaidKill: { boss: string; guild: string; at: string } | null;
   milestones: { name: string; slug: string; className?: string; avatarUrl?: string | null; observedAt: string }[];
   topGeared: { name: string; slug: string; className: string | null; avatarUrl: string | null; spec: ForeverSpec | null; guild: { name: string; slug: string } | null; itemLevel: number }[];
   raids: { key: string; instance: string; icon: string | null; size: number | null; opensAt: string | null; bossCount: number;

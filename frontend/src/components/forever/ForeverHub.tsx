@@ -69,7 +69,7 @@ export default function ForeverHub() {
           <div className={styles.metric}>{field && unit
             ? <><strong>{data ? format.number(data[field]) : "—"}</strong><span>{t(unit, { count: data?.[field] ?? 0 })}</span></>
             : to === "raids" ? data?.latestRaidKill
-              ? <><span>{t("hub.latestKillLabel")}</span><strong className={styles.metricName}>{data.latestRaidKill.boss}{data.latestRaidKill.guild ? ` · ${data.latestRaidKill.guild}` : ""}</strong></>
+              ? <><span>{t("hub.latestKillLabel")}</span><strong className={styles.metricName}>{data.latestRaidKill.boss} · {data.latestRaidKill.guild}</strong></>
               : <span>{t("hub.raidsSoon")}</span>
             : data?.featuredName
               ? <><span>{t("hub.topNameLabel")}</span><strong className={styles.metricName}>{data.featuredName}</strong></>

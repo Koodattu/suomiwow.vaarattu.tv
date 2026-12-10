@@ -102,6 +102,31 @@ const wowheadTalentTreeSchema = new Schema({
 }, { collection: "forever_wowhead_talent_trees" });
 wowheadTalentTreeSchema.index({ "talents.definition": 1 });
 
+// Every public EU report Warcraft Logs lists for Forever, with when to read it next (forever-logs.worker.ts).
+const logReportSchema = new Schema({
+  _id: { type: String, required: true },
+  /** Filed under a raid on Warcraft Logs. Raids logged together with dungeons can be filed under the dungeons. */
+  raid: { type: Boolean, required: true },
+  /** The report's latest event; it moves while the raid is being logged live. */
+  endTime: { type: Date, required: true },
+  readAt: Date, nextReadAt: Date, failures: { type: Number, default: 0 },
+  /** A raid with at least one of our characters, so it is read again as soon as it grows. */
+  followed: Boolean,
+}, { collection: "forever_log_reports" });
+logReportSchema.index({ nextReadAt: 1, _id: 1 }, { partialFilterExpression: { nextReadAt: { $type: "date" } } });
+
+// One raid boss kill in one report. Several raiders can log the same kill (mergeLogKills joins them). Every player is
+// kept, so characters tracked later still find their kills; `guildSlug` is a tracked player's guild when it was read.
+const logKillSchema = new Schema({
+  report: { type: String, required: true }, fight: { type: Number, required: true },
+  bossKey: { type: String, required: true }, at: { type: Date, required: true },
+  players: { type: [new Schema({ slug: { type: String, required: true }, guildSlug: String }, { _id: false })], default: [] },
+}, { collection: "forever_log_kills", versionKey: false });
+logKillSchema.index({ report: 1, fight: 1 }, { unique: true });
+logKillSchema.index({ "players.slug": 1 });
+
+export const ForeverLogReport = mongoose.model("ForeverLogReport", logReportSchema);
+export const ForeverLogKill = mongoose.model("ForeverLogKill", logKillSchema);
 export const ForeverCharacterDetail = mongoose.model("ForeverCharacterDetail", detailSchema);
 export const ForeverAccountSignal = mongoose.model("ForeverAccountSignal", accountSignalSchema);
 export const ForeverItem = mongoose.model("ForeverItem", itemSchema);

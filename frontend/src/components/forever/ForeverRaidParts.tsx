@@ -71,7 +71,9 @@ export function KillFeed({ kills }: { kills: ForeverKillEvent[] }) {
     <ForeverDate value={kill.at} compact />
     <div className={styles.killTitle}>
       <strong>{kill.clear ? t("fullClear") : kill.boss}</strong><small>{kill.instance}</small>
-      {kill.guild ? <GuildName guild={kill.guild} size={18} /> : <span className={styles.muted}>{t("unassigned")}</span>}
+      <GuildName guild={kill.guild} size={18} />
+      {kill.log && <a className={styles.logLink} href={`https://forever.warcraftlogs.com/reports/${encodeURIComponent(kill.log.report)}#fight=${kill.log.fight}`}
+        target="_blank" rel="noopener noreferrer">{t("viewLog")}</a>}
     </div>
     <p className={styles.participants}>
       {kill.participants.slice(0, SHOWN).map(player => <Link key={player.id} href={foreverCharacterPath({ ...player, region: "eu", _id: player.id })}

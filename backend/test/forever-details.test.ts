@@ -192,10 +192,11 @@ test("tracked members' kills dated together form one group kill credited to thei
   const groups = groupKills([entry("a", "kilta"), entry("b", "kilta", 1000), entry("c", "kilta", 90_000), entry("c", "kilta", 90_000),
     entry("d", "muu", 400_000), entry("e", "kilta", 0, "b")]);
   assert.deepEqual(groups.map(group => [group.bossKey, group.entries.map(row => row.characterId)]), [["a", ["d"]], ["a", ["a", "b", "c"]], ["b", ["e"]]]);
-  assert.equal(creditedGuild(groups[1].entries), "kilta");
-  assert.equal(creditedGuild([entry("a", "kilta"), entry("b", "kilta")]), null, "two players are not a guild group");
-  assert.equal(creditedGuild([entry("a", "x"), entry("b", "x"), entry("c", "x"), entry("d", "y"), entry("e", "y"), entry("f", null), entry("g", null)]), null,
-    "a guild needs half the tracked group");
+  assert.equal(creditedGuild(groups[1].entries, 5), "kilta");
+  assert.equal(creditedGuild(groups[1].entries, 40), null, "three members in a raid of forty did not kill it as a guild");
+  assert.equal(creditedGuild([entry("a", "kilta"), entry("b", "kilta")], 2), null, "two players are not a guild group");
+  assert.equal(creditedGuild([entry("a", "x"), entry("b", "x"), entry("c", "x"), entry("d", "y"), entry("e", "y"), entry("f", null), entry("g", null)], 5), null,
+    "a guild needs half the group");
 });
 
 test("raid achievements expose per-boss criteria and dated clears", () => {

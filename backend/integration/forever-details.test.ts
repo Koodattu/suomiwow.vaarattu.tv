@@ -89,6 +89,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
       case "achievements/statistics": return { character, categories: [{ name: "Dungeons & Raids", sub_categories: [{ name: "Boss Kills", statistics: members.includes(slug) ? [
         { id: 501, name: "Chillhowl kills (Barrow Deeps)", quantity: slug === "jasen-yksi" && latestKill !== killAt ? 2 : 1,
           last_updated_timestamp: slug === "jasen-yksi" ? latestKill : killAt },
+        { id: 1098, name: "Onyxia kills (Onyxia's Lair)", quantity: 1, last_updated_timestamp: onyxiaAt },
         // A full tracked group in a dungeon: kept as a statistic, never shown as a raid.
         { id: 502, name: "Edwin VanCleef kills (Deadmines)", quantity: 1, last_updated_timestamp: killAt - 3_600_000 },
       ] : [] }], statistics: [{ id: 1, name: "Equipped epic items in item slots", quantity: own ? 2 : 0 }, { id: 2, name: "Quests completed", quantity: own ? 900 : 0 }] }] };
@@ -201,16 +202,8 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
 
   const raids = await buildForeverRaids();
   const deeps = raids.raids.find(raid => raid.key === "barrow-deeps")!;
-  assert.deepEqual(deeps.guilds.map(row => [row.guild.slug, row.killed, row.approximate, row.bosses.map(entry => [entry.name, entry.approximate])]),
-    [["kilta", 2, true, [["Chillhowl", false], ["Elder Tangleclaw", true]]]]);
-  assert.deepEqual([deeps.bosses[0].first?.guild.slug, deeps.bosses[0].first?.at, deeps.bosses[0].first?.participants], ["kilta", new Date(killAt).toISOString(), 3]);
-  assert.equal(deeps.bosses[1].first?.approximate, true, "criteria-only evidence is marked approximate");
-  assert.equal(deeps.bosses[2].first, null);
-  const lair = raids.raids.find(raid => raid.key === "onyxias-lair")!;
-  assert.deepEqual([lair.bosses[0].first?.guild.slug, lair.bosses[0].first?.approximate, lair.firstClear?.at], ["kilta", false, new Date(onyxiaAt).toISOString()]);
-  assert.deepEqual(raids.recent.slice(0, 2).map(kill => [kill.boss, kill.instance, kill.raidKey, kill.guild?.slug]),
-    [["Onyxia", "Onyxia's Lair", "onyxias-lair", "kilta"], ["Chillhowl", "Barrow Deeps", "barrow-deeps", "kilta"]]);
-  assert.equal(raids.recent.some(kill => kill.instance === "Deadmines"), false, "dungeon kills are not group kills");
+  assert.deepEqual(deeps.guilds, [], "three of a raid's players are not a guild kill (guild credit: forever-raid-logs.test.ts)");
+  assert.deepEqual(raids.recent, [], "nor are they listed as one");
   assert.deepEqual(raids.raids.map(raid => raid.key), ["barrow-deeps", "hyjal-summit", "onyxias-lair"], "dungeons never become raids");
 
   // Records include characters from level 40, whose details are read twice a day; item level ranks level 60s only.
@@ -278,7 +271,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
 
   const guildPage = await publicGuildDetail("kilta");
   assert.equal(guildPage.overview.level60, 3);
-  assert.deepEqual(guildPage.overview.raids.map(raid => [raid.instance, raid.killed]), [["Barrow Deeps", 2], ["Hyjal Summit", 0], ["Onyxia's Lair", 1]]);
+  assert.deepEqual(guildPage.overview.raids.map(raid => [raid.instance, raid.killed]), [["Barrow Deeps", 0], ["Hyjal Summit", 0], ["Onyxia's Lair", 0]]);
   const memberDetail = await characterDetail("jasen-kaksi");
   const memberDeeps = memberDetail.profile!.raids[0];
   assert.deepEqual(memberDeeps.bosses.slice(0, 3).map(entry => [entry.name, entry.killed, entry.firstKillAt?.getTime() ?? null, !!entry.seenAt]),

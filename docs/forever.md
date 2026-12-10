@@ -118,7 +118,7 @@ also shows item level, achievements, quests, mounts, exalted reputations and hon
 headed by their board icons. On phones each row becomes a card instead of scrolling sideways; the extra record
 figures are left out there. Its name search keeps each character's global rank and
 does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
-first kills and that raid's recent group kills. Verified 30 November 2026.
+first kills and that raid's recent guild kills. Verified 30 November 2026.
 
 **Gear, talents, professions, PvP, statistics and achievements** of every character from level 10 come from
 the official profile API (`profile-forever-eu`): `/equipment`, `/specializations`, `/professions`, `/pvp-summary`,
@@ -252,27 +252,40 @@ Raid lockouts allow one kill per boss per reset, and every save is read, so ever
 show as "Before tracking". Up to 30 kill times per boss are kept, with the character's guild at the time.
 Statistics with no kills are omitted by Blizzard, so new raids appear automatically on their first kill.
 
-**Group kills** are tracked players' kills of the same boss dated within two minutes of each other. Guild
-members who kill a boss together share the same second. A group kill is credited to a guild when at least
-three of its tracked members, and half the tracked group, were there. Only catalog raids form group kills;
-dungeon boss statistics are kept but not shown.
+**Group kills** come from public logs first (see [Warcraft Logs](#warcraft-logs)): one kill with everyone who was in
+it. Where no log matches, tracked players' statistic kills of the same boss dated within two minutes of each other form
+a group; guild members who kill a boss together share the same second. A kill is credited to a guild when at
+least three of its tracked members were there and they make up at least half the raid: 5 in Barrow Deeps, 10 in
+Hyjal Summit and 20 in Onyxia's Lair, or half the logged group if that is larger. Kills that no
+guild is credited with, such as pickup groups, are not shown anywhere except on the raiders' own profiles. Only catalog raids form group kills; dungeon boss
+statistics are kept but not shown.
 
 **Raids** are listed in `forever-raid-catalog.ts`, from Blizzard's static achievement data. Barrow Deeps
 (10 players, 8 bosses), Hyjal Summit (20 players, 13 bosses) and Onyxia's Lair (40 players) open worldwide at
 3pm Pacific on 9 December 2026 (01:00 on 10 December in Finland), per community guides. Each raid's
 "Conqueror" achievement names one criterion per encounter. The catalog keeps Blizzard's listing order, which is not a guaranteed kill order. Hyjal Summit's route can vary.
-Both achievement versions per raid map to the same bosses. Vanilla raids appear only once someone has a kill.
+Both achievement versions per raid map to the same bosses. Vanilla raids appear only once a guild has a kill.
 Instances outside the catalog are not raids: a new Forever raid needs a catalog entry. Each entry also
 carries its "Conqueror" achievement icon from Blizzard's achievement media.
 
-**Raid kills** use the best evidence available. A boss kill statistic gives exact times, grouped as above.
-When a boss has no statistic, each character's raid achievement still lists the encounters they have
-completed, without times. Each criterion is stored with the check that first showed it (`seenAt`) and the
-previous check (`after`). A guild is then credited once three tracked members show the boss, dated to the
-check that showed the third, and the page marks it "≈". Exact credit replaces approximate credit. A "Conqueror"
-achievement's completion time dates the full clear exactly; for Onyxia it is the kill itself. Achievement
-evidence uses each player's current guild. Each boss shows the first Finnish guild to kill it. Guilds rank by
-bosses killed, then by full clear, then by when they reached that count.
+**Raid kills** use the best evidence available, in this order:
+
+1. A public log names the boss, the time and the whole group. When a participant's Blizzard statistic dates the same
+   kill, its second replaces the log's, because a log runs on the raider's own clock.
+2. A boss kill statistic gives exact times, grouped as above. As of 10 December 2026 Blizzard has one only for Onyxia.
+3. The raid achievement lists the encounters completed, without times, and only after the player logs out and the
+   profile is checked again. Each criterion is stored with the check that first showed it (`seenAt`) and the previous
+   check (`after`). A guild is credited once half a raid of its members show the boss, dated to the check that showed
+   the third, and the page marks it "≈". Exact credit replaces approximate credit.
+
+Raid achievements and their criteria are **account-wide**: on 10 December 2026 five characters had Onyxia's achievement
+without its statistic, and each matched the account of a character that was there. This evidence is therefore counted once per
+account (`accountGroups`), and ignored where a log or statistic already shows a kill by one of the account's
+characters. Onyxia's one-boss achievement adds nothing to her statistic and is not used as a kill. The full clear
+is dated by the "Conqueror" achievement, or by the last boss when logs show a character killing them all. Achievement
+evidence uses each player's current guild; logs and statistics use the guild when the kill was first read. Each boss
+shows the first Finnish guild to kill it. Guilds rank by bosses killed, then by full clear, then by when they
+reached that count.
 
 **Item level** is not in Forever's profile API. Each new item ID is queued in
 `forever_items` and looked up once in `static-forever-eu`, then `static-classic1x-eu`. A fallback result is
@@ -284,8 +297,8 @@ icons; those take the item level from Wowhead's tooltip (see above) where it has
 Unknown items are left out of the average. Level 60 characters with at most two unknown items are ranked,
 and each row shows its unknown count.
 
-Raid and record pages use the shared page snapshots (`forever:raids:v3`, `forever:records:v3`) and are
-warmed with the other Forever pages. Their source data changes only when a level 60 is saved and read, so they have a
+Raid and record pages use the shared page snapshots (`forever:raids:v4`, `forever:records:v3`) and are
+warmed with the other Forever pages. Their source data changes only when a level 60 is saved and read or a log is read, so they have a
 five-minute lifetime and refresh ahead after half of it, instead of the other pages' 60 seconds. Each records
 board is sorted and indexed once per snapshot, so searches, filters and character ranks scan memory only.
 Guild detail pages read the same snapshots.
@@ -525,6 +538,28 @@ channels or history. Legacy tracked proposals are treated as individually approv
 new proposals promoted automatically through guild approval explicitly remain
 guild-dependent.
 
+## Warcraft Logs
+
+`forever-logs.worker.ts` reads public raid reports from `forever.warcraftlogs.com/api/v2/client` with the existing
+`WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Verified on 10 December 2026.
+
+- **Matching is by character, not guild.** Most reports have no guild, only 23 of our 399 approved guilds matched a
+  Warcraft Logs guild by name, and some use another name there. A character's full name is the same on both sites.
+- Every ten minutes the most recently updated reports are listed, back to the previous listing. On the first run, after a
+  gap of over two hours, or when there are too many new reports, they are listed by start time instead (a catch-up), from four
+  hours before the gap or the raids' opening. Warcraft Logs refuses pages past 25 of any list, so a catch-up takes one half-hour
+  slice per 15-second turn and halves slices that do not fit. Its position is saved in `logsCatchUp`.
+- EU reports are then read, five per turn and raid zones first. A raid with our characters is read again whenever
+  it grows. One without them is checked again hourly or when it ends. Reports filed under dungeons can contain raid bosses
+  and are read once, 30 minutes after their last event.
+- `forever_log_reports` holds each report's schedule, and `forever_log_kills` each raid kill with its players and their guild
+  when it was first read. Encounter IDs are in `forever-raid-catalog.ts`. Logs of one kill by several raiders are
+  merged: the same boss within 15 minutes, sharing at least half the smaller group. The earliest gives the time.
+
+**Points** are shared with the retail updates (9,000 an hour). Listing costs up to two points per 100 reports and reading one
+report two to three. The admin usage chart only records requests made by production, so tests from elsewhere do not show there. Never request `fights` in the report list: one such scan cost over 5,000 points. The worker waits
+while less than 30% of the hourly points is left for background work. Its state is the `logs` document in `forever_worker`.
+
 ## Blizzard API sources
 
 Verified on 1 December 2026 with read-only requests against production characters and guilds. All
@@ -638,7 +673,7 @@ achievements document. A completion not yet published is checked again with the 
 ## Storage and worker
 
 All feature data is in `forever_characters`, `forever_guilds`, `forever_worker`,
-`forever_request_limits`, `forever_character_details`, `forever_items`, `forever_media` and `forever_appearances`. No retail model, raid, character identity, or CCG
+`forever_request_limits`, `forever_log_reports`, `forever_log_kills`, `forever_character_details`, `forever_items`, `forever_media` and `forever_appearances`. No retail model, raid, character identity, or CCG
 collection is used. Only the existing Discord session/admin checks and MongoDB
 connection are shared. The request-limit collection has a TTL index. Proposals
 retain the submitter's internal user ID for administration, never in public
@@ -771,6 +806,7 @@ node --test -r ts-node/register integration/forever-roster.test.ts
 node --test -r ts-node/register test/forever-guild-language.test.ts integration/forever-guild-language.test.ts
 node --test -r ts-node/register test/forever-guild-ruleset.test.ts
 node --test -r ts-node/register test/forever-details.test.ts
+node --test -r ts-node/register test/forever-log-kills.test.ts integration/forever-raid-logs.test.ts
 ```
 
 The integration suite needs a disposable MongoDB replica set. It creates and

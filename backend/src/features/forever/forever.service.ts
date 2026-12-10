@@ -13,7 +13,7 @@ import { foreverCharacterRanks, itemLevels, mediaIcons, specIconKey } from "./fo
 import { itemEffects } from "./forever-wowhead";
 import { characterModel, storedLooks, type ModelCharacter } from "./forever-appearance";
 import { characterTalentTree } from "./forever-talents";
-import { characterRaidProgress } from "./forever-raids";
+import { characterLogKills, characterRaidProgress } from "./forever-raids";
 import { raidFor } from "./forever-raid-catalog";
 import { releaseRosterCoverage } from "./forever-roster-sync";
 import { accountCharacters } from "./forever-accounts";
@@ -212,22 +212,23 @@ export async function characterDetail(id: unknown) {
   const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked gender`).lean();
   if (!found || !(await foreverVisibility([found])).includes(found)) throw new ForeverError("not_found", 404);
   const { source: _source, independentlyTracked: _independent, gender, ...character } = found;
-  const [profile, guild, ranks, level60, alts] = await Promise.all([characterProfile(character._id, character.region, character.level, { race: character.race, gender, className: character.className }),
+  const alts = await accountCharacters(character._id);
+  const [profile, guild, ranks, level60] = await Promise.all([characterProfile(character._id, character.region, character.level, alts.map(alt => alt.slug), { race: character.race, gender, className: character.className }),
     character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
-    foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id)), accountCharacters(character._id)]);
+    foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id))]);
   return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60, alts };
 }
 
 /** Gear, talents, professions, records, boss kills and achievements, each with the time Blizzard data was read. */
-async function characterProfile(id: unknown, region: string, level: number | null | undefined, appearance: Omit<ModelCharacter, "customizations">) {
+async function characterProfile(id: unknown, region: string, level: number | null | undefined, alts: string[], appearance: Omit<ModelCharacter, "customizations">) {
   const detail = await ForeverCharacterDetail.findById(id).lean();
   if (!detail) return null;
   const gear = (detail.armory?.gear ?? []) as ForeverGearItem[];
   const specs = (detail.armory?.specs ?? []) as ForeverSpec[], professions = (detail.armory?.professions ?? []) as ForeverProfession[];
   const ids = gear.map(item => item.id);
-  const [levels, effects, icons, looks, talentTree] = await Promise.all([itemLevels(ids), itemEffects(ids),
+  const [levels, effects, icons, looks, talentTree, logKills] = await Promise.all([itemLevels(ids), itemEffects(ids),
     mediaIcons(detailMediaKeys({ gear, specs, professions })), storedLooks(ids, gear.flatMap(item => item.transmog ? [item.transmog] : [])),
-    characterTalentTree(specs, region)]);
+    characterTalentTree(specs, region), characterLogKills([detail.slug, ...alts])]);
   const icon = (stored: string | null | undefined, key: string | null) => stored ?? (key ? icons.get(key) : undefined) ?? null;
   const itemLevel = level === 60 ? averageItemLevel(gear, levels) : null;
   // Dungeon boss statistics are kept for kill tracking history, but profiles show raid bosses only.
@@ -249,7 +250,7 @@ async function characterProfile(id: unknown, region: string, level: number | nul
     renderUrl: detail.armory?.renderUrl ?? null, model: characterModel({ ...appearance, customizations: detail.armory?.customizations as ForeverCustomization[] | undefined }, gear, looks),
     records: detail.blizzard?.records ?? null,
     achievements: (detail.blizzard?.achievements ?? []).slice(0, 15), achievementCount: detail.blizzard?.achievements?.length ?? 0,
-    bosses, raids: characterRaidProgress(detail as Parameters<typeof characterRaidProgress>[0]),
+    bosses, raids: characterRaidProgress(detail as Parameters<typeof characterRaidProgress>[0], logKills),
   };
 }
 export async function adminOverview(query: { status?: unknown; characterPage?: unknown; guildPage?: unknown; search?: unknown; health?: unknown; guildHealth?: unknown; guildStatus?: unknown; guildSearch?: unknown; guildSort?: unknown } = {}) {

@@ -107,6 +107,10 @@ const workerSchema = new Schema({
   leaderboardRevision: { type: Number, default: 0 },
   /** When level 60 online times started being recorded; earlier days have none. */
   onlineSince: Date,
+  /** Warcraft Logs reports updated up to this time have been listed. */
+  logsListedAt: Date,
+  /** A catch-up after a gap: reports started before `from` have been listed, in a run begun at `startedAt`. */
+  logsCatchUp: { type: new Schema({ from: { type: Date, required: true }, startedAt: { type: Date, required: true } }, { _id: false }) },
   /** When items with a random suffix, once rejected by the item name check, were queued again (once). */
   suffixItemsRequeuedAt: Date,
 }, { collection: "forever_worker" });
