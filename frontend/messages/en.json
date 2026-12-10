@@ -80,7 +80,6 @@
       "recent": "Latest guild kills",
       "noRecent": "No guild kills recorded yet.",
       "viewLog": "View log",
-      "more": "+{count} more",
       "players": "{count}-player",
       "opens": "Opens {date}",
       "notKilled": "Not yet killed",

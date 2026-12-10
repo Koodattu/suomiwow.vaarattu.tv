@@ -81,19 +81,19 @@ export interface ForeverTalentTab {
 }
 export interface ForeverCharacterRaid {
   key: string; instance: string; size: number; opensAt: string | null; icon: string | null; clearedAt: string | null;
-  bosses: { name: string; killed: boolean; count: number; firstKillAt: string | null; seenAt: string | null; seenAfter: string | null; beforeTracking: boolean }[];
+  bosses: { name: string; icon: string | null; killed: boolean; count: number; firstKillAt: string | null; seenAt: string | null; seenAfter: string | null; beforeTracking: boolean }[];
 }
 export interface ForeverKillEvent {
   boss: string; instance: string; raidKey: string; clear: boolean; at: string;
   guild: ForeverPublicGuildRef;
-  participants: { id: string; slug: string; name: string; className: string | null }[];
+  icon: string | null;
   log: { report: string; fight: number } | null;
 }
 export interface ForeverPublicGuildRef { id: string | null; name: string; slug: string; crest: GuildCrest | null }
 export interface ForeverBossCredit { guild: ForeverPublicGuildRef; at: string; approximate: boolean; participants: number }
 export interface ForeverRaidProgress {
   key: string; instance: string; size: number | null; opensAt: string | null; legacy: boolean; icon: string | null; bossCount: number;
-  bosses: { name: string; first: ForeverBossCredit | null }[]; firstClear: ForeverBossCredit | null;
+  bosses: { name: string; icon: string | null; first: ForeverBossCredit | null }[]; firstClear: ForeverBossCredit | null;
   guilds: { guild: ForeverPublicGuildRef; killed: number; reachedAt: string; approximate: boolean; clearedAt: string | null;
     bosses: { name: string; at: string; approximate: boolean }[] }[];
 }

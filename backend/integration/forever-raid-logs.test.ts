@@ -123,10 +123,13 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   assert.deepEqual(credits("barrow-deeps"), [["hiljainen", [["Chillhowl", true, new Date(opened + 202 * MINUTE).toISOString()]]]],
     "without a log, half a raid of members must show the boss; both achievement versions count once");
   assert.equal(raid("barrow-deeps").bosses[0].first?.participants, 10);
-  assert.deepEqual(recent.map(kill => [kill.boss, kill.guild.slug, kill.at, kill.participants.length, kill.log]), [
-    ["Onyxia", "kilta", new Date(unlogged).toISOString(), 20, null],
-    ["Old Gloomlurker", "kilta", new Date(gloomlurker).toISOString(), 20, { report: "kilta1", fight: 2 }],
-    ["Bandalar", "kilta", new Date(bandalar).toISOString(), 20, { report: "kilta1", fight: 1 }]], "each guild kill once; a pickup group's Onyxia is not shown");
+  assert.deepEqual(recent.map(kill => [kill.boss, kill.guild.slug, kill.at, kill.icon?.split("/").pop(), kill.log]), [
+    ["Onyxia", "kilta", new Date(unlogged).toISOString(), "achievement_boss_onyxia.jpg", null],
+    ["Old Gloomlurker", "kilta", new Date(gloomlurker).toISOString(), "spell_shadow_deathscream.jpg", { report: "kilta1", fight: 2 }],
+    ["Bandalar", "kilta", new Date(bandalar).toISOString(), "spell_nature_thorns.jpg", { report: "kilta1", fight: 1 }]], "each guild kill once; a pickup group's Onyxia is not shown");
+
+  assert.deepEqual(raid("barrow-deeps").bosses.filter(boss => boss.icon === raid("barrow-deeps").icon).map(boss => boss.name),
+    ["Del'lynar Songwood", "Ravus and Darlissa", "Sonya Darkhallow"], "bosses without an icon of their own show the raid's");
 
   const page = await publicGuildDetail("kilta");
   assert.deepEqual(page.overview.raids.map(entry => entry.killed), [0, 2, 1]);

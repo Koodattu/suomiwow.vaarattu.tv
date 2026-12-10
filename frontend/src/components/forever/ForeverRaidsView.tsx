@@ -71,6 +71,7 @@ function RaidView({ raid, kills }: { raid: ForeverRaidProgress; kills: ForeverRa
         <h3 id="forever-raid-bosses" className={styles.columnHeading}>{t("firstKills")}</h3>
         <ol className={styles.bossList}>{raid.bosses.map((boss, index) => <li key={`${boss.name}-${index}`} data-killed={boss.first ? true : undefined}>
           <span className={styles.bossNo}>{index + 1}</span>
+          <RaidIcon icon={boss.icon} size={26} />
           <span className={styles.bossName}>{boss.name || t("unknownBoss")}</span>
           <BossCredit credit={boss.first} />
         </li>)}</ol>

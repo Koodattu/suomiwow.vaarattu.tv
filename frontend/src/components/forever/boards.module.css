@@ -67,9 +67,9 @@
 .standings li[data-cleared] .pipRow i[data-on] { background: linear-gradient(#ffd27a, #e08a2a); }
 .standingGuild { display: grid; gap: 2px; min-width: 0; }
 .standingGuild small { color: #90a3b2; font-size: 11px; padding-left: 38px; }
-.bossList li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid var(--row-line); font-size: 14px; }
+.bossList li { display: grid; grid-template-columns: 22px auto minmax(min-content, 1fr) auto; align-items: center; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid var(--row-line); font-size: 14px; }
 .bossNo { color: #8f8a78; font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
-.bossName { color: #c1cfda; overflow-wrap: anywhere; }
+.bossName { color: #c1cfda; overflow-wrap: break-word; }
 .bossList li[data-killed] .bossName { color: #f1e5c9; font-weight: 600; }
 .bossList li[data-killed] .bossNo { color: #1eff00; }
 .credit { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px 10px; font-size: 12px; color: #a3b6c6; text-align: right; }
@@ -86,7 +86,7 @@
 
 /* Kill feed */
 .feed { display: grid; gap: 4px; }
-.kill { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 14px; padding: 9px 14px; border-radius: 10px; background: #0000002e; }
+.kill { display: grid; grid-template-columns: 82px auto minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 7px 14px; border-radius: 10px; background: #0000002e; }
 .kill[data-clear] { background: linear-gradient(110deg, #ffb35c1f, #0000002e 60%); }
 .kill time { color: #a3b6c6; font-size: 12px; font-variant-numeric: tabular-nums; }
 .killTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
@@ -95,10 +95,6 @@
 .killTitle .guildName { align-self: center; font-size: 13px; }
 .logLink { margin-left: auto; color: #90a3b2; font-size: 12px; transition: color .15s; }
 .logLink:hover { color: #f1e5c9; }
-.participants { grid-column: 2; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; }
-.participants a:hover { filter: brightness(1.3); }
-.participants span { color: #90a3b2; }
-
 
 @media (max-width: 900px) {
   .raidColumns { grid-template-columns: 1fr; }
@@ -111,13 +107,13 @@
   .raidColumns { padding: 0 8px 8px; gap: 8px; }
   .raidColumns > section { padding: 12px; }
   .raidFeed { padding: 4px 14px 14px; }
-  .bossList li { grid-template-columns: 22px minmax(0, 1fr); }
-  .bossList li > :last-child { grid-column: 2; justify-content: flex-start; text-align: left; }
+  .bossList li { grid-template-columns: 22px auto minmax(0, 1fr); }
+  .bossList li > :last-child { grid-column: 3; justify-content: flex-start; text-align: left; }
   .value { font-size: 18px; }
-  .kill { grid-template-columns: 1fr; }
-  .participants { grid-column: 1; }
+  .kill { grid-template-columns: auto minmax(0, 1fr); }
+  .kill time { grid-column: 1 / -1; }
 }
-@media (prefers-reduced-motion: reduce) { .tabs a, .tabs a svg, .raidTabs a, .guildName, .participants a, .logLink { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tabs a, .tabs a svg, .raidTabs a, .guildName, .logLink { transition: none; } }
 
 .results[aria-busy] { opacity: .7; transition: opacity .15s; }
 @media (prefers-reduced-motion: reduce) { .results[aria-busy] { transition: none; } }

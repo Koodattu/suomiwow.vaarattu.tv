@@ -6,7 +6,7 @@ import { ForeverCharacter, ForeverGuild } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 import type { ForeverGuildCrest } from "./forever-armory";
-import { bossNames, FOREVER_RAIDS, raidBossKey as key, raidClearAchievement, raidCriterion, raidFor, type ForeverRaidDefinition } from "./forever-raid-catalog";
+import { bossIcon, bossNames, FOREVER_RAIDS, raidBossKey as key, raidClearAchievement, raidCriterion, raidFor, type ForeverRaidDefinition } from "./forever-raid-catalog";
 
 // Only catalog raids are tracked. Dungeon kills, including Forever's new dungeons, are left out.
 const RECENT_PER_RAID = 15;
@@ -16,10 +16,9 @@ const RECENT_PER_GUILD = 8;
 const DATING_CRITERIA_MEMBER = 3;
 
 type PublicGuild = { id: string | null; name: string; slug: string; crest: ForeverGuildCrest | null };
-type Participant = { id: string; slug: string; name: string; className: string | null };
 /** A boss kill or full clear by a guild. Kills no guild is credited with (pickup groups) are not shown. */
 export interface ForeverKillEvent {
-  boss: string; instance: string; raidKey: string; clear: boolean; at: string; guild: PublicGuild; participants: Participant[];
+  boss: string; instance: string; raidKey: string; clear: boolean; at: string; guild: PublicGuild; icon: string | null;
   /** A public Warcraft Logs report of the kill. */
   log: { report: string; fight: number } | null;
 }
@@ -30,7 +29,7 @@ export interface ForeverGuildProgress {
 }
 export interface ForeverRaidSummary {
   key: string; instance: string; size: number | null; opensAt: string | null; legacy: boolean; icon: string | null;
-  bossCount: number; bosses: { name: string; first: ForeverBossCredit | null }[];
+  bossCount: number; bosses: { name: string; icon: string | null; first: ForeverBossCredit | null }[];
   firstClear: ForeverBossCredit | null; guilds: ForeverGuildProgress[];
 }
 export interface ForeverRaidsSnapshot { raids: ForeverRaidSummary[]; recent: ForeverKillEvent[]; trackedCharacters: number }
@@ -151,14 +150,10 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
   const events = groups.flatMap(group => {
     const guild = guildBySlug.get(creditedGuild(group.entries, group.size) ?? "");
     if (!guild) return [];
+    const raid = FOREVER_RAIDS.find(entry => group.bossKey.startsWith(`${entry.key}:`))!;
     return [{ group, event: {
-      boss: group.boss, instance: group.instance, raidKey: group.bossKey.slice(0, group.bossKey.indexOf(":")), clear: group.bossKey.endsWith(":clear"),
-      at: new Date(group.at).toISOString(), guild,
-      participants: group.entries.flatMap(entry => {
-        const character = byId.get(entry.characterId);
-        return character ? [{ id: entry.characterId, slug: character.slug, name: character.name || character.slug, className: character.className ?? null }] : [];
-      }).sort((a, b) => a.name.localeCompare(b.name, "fi")),
-      log: group.log,
+      boss: group.boss, instance: group.instance, raidKey: raid.key, clear: group.bossKey.endsWith(":clear"),
+      at: new Date(group.at).toISOString(), guild, icon: bossIcon(raid, group.boss), log: group.log,
     } satisfies ForeverKillEvent }];
   });
 
@@ -180,7 +175,7 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
   for (const { group, event } of events) if (!group.log && !event.clear) {
     noteUnlogged(group.bossKey, event.guild.slug, group.entries.filter(entry => entry.guildSlug === event.guild.slug).map(entry => entry.characterId));
   }
-  for (const { group, event } of events) credit(group.bossKey, event.guild.slug, { at: group.at, approximate: false, participants: event.participants.length });
+  for (const { group, event } of events) credit(group.bossKey, event.guild.slug, { at: group.at, approximate: false, participants: group.entries.length });
   const seen = new Map<string, Map<string, { at: number; characterId: string }>>();
   for (const detail of details) {
     const characterId = String(detail._id), slug = currentGuild(characterId);
@@ -212,7 +207,7 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
     return best ? toCredit(...best) : null;
   };
   const summarize = (raid: ForeverRaidDefinition, names: string[]): ForeverRaidSummary => {
-    const bosses = names.map(name => ({ name, first: first(key(raid, name)) }));
+    const bosses = names.map(name => ({ name, icon: bossIcon(raid, name), first: first(key(raid, name)) }));
     const progress = new Map<string, ForeverGuildProgress>();
     for (const name of names) for (const [slug, value] of credits.get(key(raid, name)) ?? []) {
       const row = progress.get(slug) ?? { guild: guildBySlug.get(slug)!, killed: 0, reachedAt: "", approximate: false, clearedAt: null, bosses: [] };
@@ -253,7 +248,7 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
 
 // Logs are listed every ten minutes and profiles checked every two hours; five minutes keeps the page current
 // without rescanning every tracked character's kill history twice a minute.
-export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v4", buildForeverRaids, undefined, 5 * 60_000);
+export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v5", buildForeverRaids, undefined, 5 * 60_000);
 export async function foreverRaids(): Promise<ForeverRaidsSnapshot> {
   const { guildKills: _guildKills, unlogged: _unlogged, ...page } = await foreverRaidsCache.get();
   return page;
@@ -294,7 +289,7 @@ export function characterRaidProgress(detail: (DetailRow & { slug?: string }) | 
         && !ofAccount.some(kill => kill.at - LOG_CLOCK_MARGIN <= entry.seenAt.getTime()))
         .sort((a, b) => a.seenAt.getTime() - b.seenAt.getTime())[0];
       const killed = !!stat || !!exact || !!seen;
-      return { name, killed, count: stat?.count ?? (killed ? Math.max(1, logged.length) : 0),
+      return { name, icon: bossIcon(raid, name), killed, count: stat?.count ?? (killed ? Math.max(1, logged.length) : 0),
         firstKillAt: exact, seenAt: !exact && seen ? seen.seenAt : null, seenAfter: !exact && seen ? seen.after : null,
         beforeTracking: !!stat && !stat.firstKillAt };
     });

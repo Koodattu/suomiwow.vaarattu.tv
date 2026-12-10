@@ -379,6 +379,7 @@ export function ProfileRaids({ profile }: { profile: ForeverProfile }) {
       {/* Bosses are listed once the character has a kill there; the pips already say 0/N. */}
       {entered && <ol>{raid.bosses.map(boss => <li key={boss.name} data-killed={boss.killed || undefined}>
         <span aria-hidden="true">{boss.killed ? "✓" : "·"}</span>
+        <RaidIcon icon={boss.icon} size={20} />
         <span>{boss.name}{boss.count > 1 ? <small> ×{boss.count}</small> : null}</span>
         <span>{boss.firstKillAt ? <ForeverDate value={boss.firstKillAt} compact />
           : boss.seenAt ? <KillTime at={boss.seenAt} approximate after={boss.seenAfter} compact />

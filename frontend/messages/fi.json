@@ -80,7 +80,6 @@
       "recent": "Viimeisimmät kiltatapot",
       "noRecent": "Kiltatappoja ei ole vielä kirjattu.",
       "viewLog": "Katso loki",
-      "more": "+{count} muuta",
       "players": "{count} pelaajaa",
       "opens": "Avautuu {date}",
       "notKilled": "Ei vielä kaadettu",

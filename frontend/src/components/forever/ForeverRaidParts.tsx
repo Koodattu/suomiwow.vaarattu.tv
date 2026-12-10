@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useNow, useTranslations } from "next-intl";
-import { foreverCharacterPath, foreverDaysUntil, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverKillEvent, type ForeverRaidProgress } from "@/lib/forever-api";
-import { classColor, ForeverDate } from "./ForeverShared";
-import { GuildBadge } from "./ForeverIcons";
+import { foreverDaysUntil, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverKillEvent, type ForeverRaidProgress } from "@/lib/forever-api";
+import { ForeverDate } from "./ForeverShared";
+import { GuildBadge, RaidIcon } from "./ForeverIcons";
 import styles from "./boards.module.css";
 
-const SHOWN = 12;
 export const guildPath = (guild: { slug: string }) => foreverGuildPath({ region: "eu", slug: guild.slug });
 export const raidOpensAt = (opensAt: string) => Date.parse(opensAt);
 
@@ -69,16 +68,12 @@ export function KillFeed({ kills }: { kills: ForeverKillEvent[] }) {
   if (!kills.length) return <p className={styles.quiet}>{t("noRecent")}</p>;
   return <ol className={styles.feed}>{kills.map(kill => <li key={`${kill.instance}/${kill.boss}/${kill.at}`} className={styles.kill} data-clear={kill.clear || undefined}>
     <ForeverDate value={kill.at} compact />
+    <RaidIcon icon={kill.icon} size={30} />
     <div className={styles.killTitle}>
       <strong>{kill.clear ? t("fullClear") : kill.boss}</strong><small>{kill.instance}</small>
       <GuildName guild={kill.guild} size={18} />
       {kill.log && <a className={styles.logLink} href={`https://forever.warcraftlogs.com/reports/${encodeURIComponent(kill.log.report)}#fight=${kill.log.fight}`}
         target="_blank" rel="noopener noreferrer">{t("viewLog")}</a>}
     </div>
-    <p className={styles.participants}>
-      {kill.participants.slice(0, SHOWN).map(player => <Link key={player.id} href={foreverCharacterPath({ ...player, region: "eu", _id: player.id })}
-        style={{ color: classColor(player.className ?? undefined) }}>{player.name}</Link>)}
-      {kill.participants.length > SHOWN && <span>{t("more", { count: kill.participants.length - SHOWN })}</span>}
-    </p>
   </li>)}</ol>;
 }

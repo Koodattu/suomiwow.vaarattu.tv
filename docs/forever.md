@@ -266,7 +266,9 @@ statistics are kept but not shown.
 "Conqueror" achievement names one criterion per encounter. The catalog keeps Blizzard's listing order, which is not a guaranteed kill order. Hyjal Summit's route can vary.
 Both achievement versions per raid map to the same bosses. Vanilla raids appear only once a guild has a kill.
 Instances outside the catalog are not raids: a new Forever raid needs a catalog entry. Each entry also
-carries its "Conqueror" achievement icon from Blizzard's achievement media.
+carries its "Conqueror" achievement icon from Blizzard's achievement media. Bosses have no achievements of their own here, so each
+boss's icon is that of one of its abilities, chosen in the catalog from Warcraft Logs and Wowhead; until a log shows what a
+boss casts, it uses the raid's icon.
 
 **Raid kills** use the best evidence available, in this order:
 
