@@ -122,7 +122,7 @@ export async function publicGuildDetail(id: Types.ObjectId | string) {
     overview: {
       level60: guild.roster.filter(member => member.level === 60).length,
       classes60: classes60(guild),
-      ...records, raids: raids.raids, recentKills: raids.recent,
+      ...records, raids,
     },
     roster: guild.roster.map(member => {
       const character = tracked.get(member.slug), record = recordBySlug.get(member.slug);

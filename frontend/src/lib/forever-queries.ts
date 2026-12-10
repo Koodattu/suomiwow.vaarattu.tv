@@ -11,7 +11,8 @@ export type ForeverHubData = {
   milestones: { name: string; slug: string; className?: string; avatarUrl?: string | null; observedAt: string }[];
   topGeared: { name: string; slug: string; className: string | null; avatarUrl: string | null; spec: ForeverSpec | null; guild: { name: string; slug: string } | null; itemLevel: number }[];
   raids: { key: string; instance: string; icon: string | null; size: number | null; opensAt: string | null; bossCount: number;
-    leader: { guild: ForeverPublicGuildRef; killed: number; clearedAt: string | null } | null }[];
+    leader: { guild: ForeverPublicGuildRef; killed: number; clearedAt: string | null;
+      bosses: { name: string; icon: string | null; kill: { at: string; approximate: boolean } | null }[] } | null }[];
 };
 
 export function foreverHubOptions() {

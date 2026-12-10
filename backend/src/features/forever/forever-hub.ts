@@ -20,9 +20,12 @@ export async function foreverHub() {
     topGeared: records.rows.slice(0, 5).map(row => ({ name: row.name, slug: row.slug, className: row.className, avatarUrl: row.avatarUrl,
       spec: row.spec, guild: row.guild, itemLevel: row.values.itemLevel! })),
     // Current raids with their leading guild, for the raid race on the hub.
-    raids: raids.raids.filter(raid => !raid.legacy).map(raid => ({ key: raid.key, instance: raid.instance, icon: raid.icon,
-      size: raid.size, opensAt: raid.opensAt, bossCount: raid.bossCount,
-      leader: raid.guilds[0] ? { guild: raid.guilds[0].guild, killed: raid.guilds[0].killed, clearedAt: raid.guilds[0].clearedAt } : null })),
+    raids: raids.raids.filter(raid => !raid.legacy).map(raid => {
+      const [leader] = raid.guilds, kills = new Map(leader?.bosses.map(({ name, at, approximate }) => [name, { at, approximate }]));
+      return { key: raid.key, instance: raid.instance, icon: raid.icon, size: raid.size, opensAt: raid.opensAt, bossCount: raid.bossCount,
+        leader: leader ? { guild: leader.guild, killed: leader.killed, clearedAt: leader.clearedAt,
+          bosses: raid.bosses.map(({ name, icon }) => ({ name, icon, kill: kills.get(name) ?? null })) } : null };
+    }),
   };
 }
 

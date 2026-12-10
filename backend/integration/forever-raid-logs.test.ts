@@ -29,7 +29,7 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   const kilta = raiders("kilta", 20), muu = raiders("muu", 20), hiljainen = raiders("hiljainen", 14);
   const rosters = { kilta, muu, hiljainen };
   for (const [slug, members] of Object.entries(rosters)) {
-    await ForeverGuild.create({ region: "eu", slug, name: slug, ruleset: "PvP", status: "approved", roster: members.map(member => ({ region: "eu", slug: member, name: member, level: 60 })) });
+    await ForeverGuild.create({ region: "eu", slug, name: slug, ruleset: "PvP", faction: "Horde", status: "approved", roster: members.map(member => ({ region: "eu", slug: member, name: member, level: 60 })) });
     await ForeverCharacter.insertMany(members.map(member => ({ region: "eu", slug: member, name: member, ruleset: "PvP", level: 60, status: "tracked", source: "guild",
       guild: { region: "eu", slug, name: slug } })));
   }
@@ -125,6 +125,7 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   await ForeverAccountSignal.insertMany([...hiljainen.map((slug, index) => [slug, index % 10] as const), [muu[6], 20] as const, [kilta[1], 20] as const]
     .map(([slug, index]) => ({ _id: bySlug.get(slug)!._id, region: "eu", tokens: account(index), readAt: new Date() })));
   const { raids, recent } = await buildForeverRaids();
+  assert.equal(recent[0].guild.faction, "Horde", "a guild without a crest shows its faction's emblem");
   const raid = (key: string) => raids.find(entry => entry.key === key)!;
   const credits = (key: string) => raid(key).guilds.map(row => [row.guild.slug, row.bosses.map(boss => [boss.name, boss.approximate, boss.at])]);
   assert.deepEqual(credits("hyjal-summit"), [["kilta", [["Bandalar", false, new Date(bandalar).toISOString()], ["Old Gloomlurker", false, new Date(gloomlurker).toISOString()]]]]);
@@ -141,9 +142,14 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   assert.deepEqual(raid("barrow-deeps").bosses.filter(boss => boss.icon === raid("barrow-deeps").icon).map(boss => boss.name),
     ["Del'lynar Songwood", "Ravus and Darlissa", "Sonya Darkhallow"], "bosses without an icon of their own show the raid's");
 
+  const { overall } = await buildForeverRaids();
+  assert.deepEqual(overall.map(row => [row.guild.slug, row.killed, row.reachedAt]), [["kilta", 3, new Date(unlogged).toISOString()], ["hiljainen", 1, new Date(opened + 202 * MINUTE).toISOString()]],
+    "guilds rank by their bosses in all raids together");
+
   const page = await publicGuildDetail("kilta");
   assert.deepEqual(page.overview.raids.map(entry => entry.killed), [0, 2, 1]);
-  assert.deepEqual(page.overview.recentKills.map(kill => kill.boss), ["Onyxia", "Old Gloomlurker", "Bandalar"]);
+  assert.deepEqual(page.overview.raids.flatMap(entry => entry.bosses.flatMap(({ name, kill }) => kill ? [[name, kill.log]] : [])),
+    [["Bandalar", { report: "kilta1", fight: 1 }], ["Old Gloomlurker", { report: "kilta1", fight: 2 }], ["Onyxia", null]], "each kill links its log, if there is one");
   const own = await ForeverCharacterDetail.findOne({ slug: "kilta-b" }).lean();
   const progress = characterRaidProgress(own as Parameters<typeof characterRaidProgress>[0], await characterLogKills(["kilta-b"])).find(entry => entry.key === "hyjal-summit")!;
   assert.deepEqual(progress.bosses.filter(boss => boss.killed).map(boss => [boss.name, boss.firstKillAt?.getTime(), boss.seenAt]), [["Bandalar", bandalar, null], ["Old Gloomlurker", gloomlurker, null]],
@@ -184,6 +190,11 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   const progressOf = async (slugs: string[]) => characterRaidProgress(alt as Parameters<typeof characterRaidProgress>[0], await characterLogKills(slugs))
     .find(entry => entry.key === "hyjal-summit")!.bosses.filter(boss => boss.killed).length;
   assert.deepEqual([await progressOf([muu[6]]), await progressOf([muu[6], "kilta-b"])], [1, 0]);
+
+  // Two guilds with two bosses each: the one that had both first is ahead.
+  await ForeverLogKill.insertMany(["amethrax", "well of sorrow"].map((name, index) => ({ report: "muu1", fight: index + 1, bossKey: `barrow-deeps:${name}`,
+    at: new Date(opened + (100 + index) * MINUTE), players: muu.slice(0, 10).map(slug => ({ slug, guildSlug: "muu" })) })));
+  assert.deepEqual((await buildForeverRaids()).overall.map(row => [row.guild.slug, row.killed]), [["kilta", 3], ["muu", 2], ["hiljainen", 2]]);
 
   // The last boss is the full clear, though nobody in the guild was there for all of them: each half of it came every other night.
   const rest = raid("hyjal-summit").bosses.slice(1).map(boss => boss.name).filter(name => name !== "Old Gloomlurker");

@@ -10,35 +10,36 @@ import { bossIcon, bossNames, FOREVER_RAIDS, raidBossKey as key, raidClearAchiev
 
 // Only catalog raids are tracked. Dungeon kills, including Forever's new dungeons, are left out.
 const RECENT_PER_RAID = 15;
-const RECENT_PER_GUILD = 8;
 // Achievement criteria carry no time. A guild is credited once half a raid of its tracked members show the boss,
 // dated to the check that saw the third of them: one or two may have killed it with another group.
 const DATING_CRITERIA_MEMBER = 3;
 
-type PublicGuild = { id: string | null; name: string; slug: string; crest: ForeverGuildCrest | null };
+type PublicGuild = { id: string | null; name: string; slug: string; crest: ForeverGuildCrest | null; faction: string | null };
+/** A public Warcraft Logs report of a kill. */
+type KillLog = { report: string; fight: number };
 /** A boss kill or full clear by a guild. Kills no guild is credited with (pickup groups) are not shown. */
 export interface ForeverKillEvent {
   boss: string; instance: string; raidKey: string; clear: boolean; at: string; guild: PublicGuild; icon: string | null;
-  /** A public Warcraft Logs report of the kill. */
-  log: { report: string; fight: number } | null;
+  log: KillLog | null;
 }
-export interface ForeverBossCredit { guild: PublicGuild; at: string; approximate: boolean; participants: number }
+export interface ForeverBossCredit { guild: PublicGuild; at: string; approximate: boolean; participants: number; log: KillLog | null }
 export interface ForeverGuildProgress {
   guild: PublicGuild; killed: number; reachedAt: string; approximate: boolean; clearedAt: string | null; clearApproximate: boolean;
-  bosses: { name: string; at: string; approximate: boolean }[];
+  bosses: { name: string; at: string; approximate: boolean; log: KillLog | null }[];
 }
+/** A guild's bosses killed in all current raids together, and when it reached that count. */
+export interface ForeverOverallProgress { guild: PublicGuild; killed: number; reachedAt: string; approximate: boolean }
 export interface ForeverRaidSummary {
   key: string; instance: string; size: number | null; opensAt: string | null; legacy: boolean; icon: string | null;
   bossCount: number; bosses: { name: string; icon: string | null; first: ForeverBossCredit | null }[];
   firstClear: ForeverBossCredit | null; guilds: ForeverGuildProgress[];
 }
-export interface ForeverRaidsSnapshot { raids: ForeverRaidSummary[]; recent: ForeverKillEvent[]; trackedCharacters: number }
-/** The snapshot also keeps each guild's own latest kills, which the public page leaves out. */
-type StoredRaids = ForeverRaidsSnapshot & { guildKills: Record<string, ForeverKillEvent[]>;
+export interface ForeverRaidsSnapshot { raids: ForeverRaidSummary[]; overall: ForeverOverallProgress[]; recent: ForeverKillEvent[]; trackedCharacters: number }
+type StoredRaids = ForeverRaidsSnapshot & {
   /** Guilds whose kills of these bosses only Blizzard shows, with members who were there: the logs worker looks for their logs. */
   unlogged: Record<string, { bosses: string[]; raiders: string[] }> };
 
-type Credit = { at: number; approximate: boolean; participants: number };
+type Credit = { at: number; approximate: boolean; participants: number; log: KillLog | null };
 type DetailRow = { _id: unknown; blizzard?: { bosses?: StoredBoss[]; raidCriteria?: RaidCriterionSeen[];
   raidClears?: { id: number; completedAt: Date }[] } | null };
 
@@ -80,9 +81,9 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
   const details = await ForeverCharacterDetail.find({ _id: { $in: characters.map(character => character._id) },
     $or: [{ "blizzard.bosses.0": { $exists: true } }, { "blizzard.raidCriteria.0": { $exists: true } }, { "blizzard.raidClears.0": { $exists: true } }] })
     .select("blizzard.bosses blizzard.raidCriteria blizzard.raidClears").lean<DetailRow[]>();
-  const guilds = await ForeverGuild.find({ region: "eu", status: "approved", hidden: { $ne: true } }).select("name slug crest").lean();
+  const guilds = await ForeverGuild.find({ region: "eu", status: "approved", hidden: { $ne: true } }).select("name slug crest faction").lean();
   const guildBySlug = new Map(guilds.map(guild => [guild.slug, { id: String(guild._id), name: guild.name, slug: guild.slug,
-    crest: (guild.crest as ForeverGuildCrest | undefined) ?? null }]));
+    crest: (guild.crest as ForeverGuildCrest | undefined) ?? null, faction: guild.faction ?? null }]));
   // Achievements don't say which guild a player was in; use the guild they're in now.
   const currentGuild = (characterId: string) => byId.get(characterId)?.guild?.slug ?? null;
 
@@ -160,7 +161,7 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
   for (const { group, event } of kills) if (!group.log) {
     noteUnlogged(group.bossKey, event.guild.slug, group.entries.filter(entry => entry.guildSlug === event.guild.slug).map(entry => entry.characterId));
   }
-  for (const { group, event } of kills) credit(group.bossKey, event.guild.slug, { at: group.at, approximate: false, participants: group.entries.length });
+  for (const { group, event } of kills) credit(group.bossKey, event.guild.slug, { at: group.at, approximate: false, participants: group.entries.length, log: group.log });
   const seen = new Map<string, Map<string, { at: number; characterId: string }>>();
   for (const detail of details) {
     const characterId = String(detail._id), slug = currentGuild(characterId);
@@ -182,14 +183,14 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
     if (times.length < DATING_CRITERIA_MEMBER || times.length * 2 < sizeOf(bossKey)) continue;
     // Even when another of the guild's groups logged this boss: this one may have been first.
     noteUnlogged(bossKey, slug, [...byAccount.values()].map(entry => entry.characterId));
-    credit(bossKey, slug, { at: times.sort((a, b) => a - b)[DATING_CRITERIA_MEMBER - 1], approximate: true, participants: times.length });
+    credit(bossKey, slug, { at: times.sort((a, b) => a - b)[DATING_CRITERIA_MEMBER - 1], approximate: true, participants: times.length, log: null });
   }
 
   // A guild has cleared a raid once it has killed every boss, also over several nights with changing rosters. The raid's
   // achievement can date that better when no log shows the last boss.
   for (const group of groupKills([...clears.values()].map(withGuild))) {
     const slug = creditedGuild(group.entries, sizeOf(group.bossKey));
-    if (slug && guildBySlug.has(slug)) credit(group.bossKey, slug, { at: group.at, approximate: false, participants: group.entries.length });
+    if (slug && guildBySlug.has(slug)) credit(group.bossKey, slug, { at: group.at, approximate: false, participants: group.entries.length, log: null });
   }
   for (const raid of FOREVER_RAIDS) if (!raid.legacy && raid.bosses.length > 1) for (const slug of guildBySlug.keys()) {
     const firsts = bossNames(raid).map(boss => credits.get(key(raid, boss))?.get(slug));
@@ -203,7 +204,7 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
     || a.group.bossKey.localeCompare(b.group.bossKey));
 
   const toCredit = (slug: string, value: Credit): ForeverBossCredit => ({ guild: guildBySlug.get(slug)!, at: new Date(value.at).toISOString(),
-    approximate: value.approximate, participants: value.participants });
+    approximate: value.approximate, participants: value.participants, log: value.log });
   const first = (bossKey: string) => {
     const [best] = [...credits.get(bossKey) ?? []].sort((a, b) => a[1].at - b[1].at);
     return best ? toCredit(...best) : null;
@@ -214,7 +215,7 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
     for (const name of names) for (const [slug, value] of credits.get(key(raid, name)) ?? []) {
       const row = progress.get(slug) ?? { guild: guildBySlug.get(slug)!, killed: 0, reachedAt: "", approximate: false, clearedAt: null, clearApproximate: false, bosses: [] };
       const at = new Date(value.at).toISOString();
-      row.bosses.push({ name, at, approximate: value.approximate });
+      row.bosses.push({ name, at, approximate: value.approximate, log: value.log });
       row.killed++; row.approximate ||= value.approximate;
       if (at > row.reachedAt) row.reachedAt = at;
       progress.set(slug, row);
@@ -239,37 +240,37 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
   ];
   const recent = raids.flatMap(raid => events.filter(({ event }) => event.raidKey === raid.key).slice(0, RECENT_PER_RAID))
     .sort((a, b) => b.group.at - a.group.at).map(({ event }) => event);
-  const guildKills: Record<string, ForeverKillEvent[]> = {};
-  for (const { event } of events) {
-    const own = guildKills[event.guild.slug] ??= [];
-    if (own.length < RECENT_PER_GUILD) own.push(event);
+  // The guild with the most bosses leads, and of two with as many, the one that got there first.
+  const totals = new Map<string, ForeverOverallProgress>();
+  for (const raid of raids) if (!raid.legacy) for (const { guild, killed, reachedAt, approximate } of raid.guilds) {
+    const row = totals.get(guild.slug) ?? { guild, killed: 0, reachedAt: "", approximate: false };
+    row.killed += killed; row.approximate ||= approximate;
+    if (reachedAt > row.reachedAt) row.reachedAt = reachedAt;
+    totals.set(guild.slug, row);
   }
+  const overall = [...totals.values()].sort((a, b) => b.killed - a.killed || a.reachedAt.localeCompare(b.reachedAt));
   const toSearch = Object.fromEntries([...unloggedRaiders].map(([slug, entry]) => [slug, { bosses: [...entry.bosses].sort(), raiders: [...entry.raiders] }]));
-  return { raids, recent, guildKills, unlogged: toSearch, trackedCharacters: details.length };
+  return { raids, overall, recent, unlogged: toSearch, trackedCharacters: details.length };
 }
 
 // Logs are listed every ten minutes; five minutes keeps the page current without rescanning every tracked character's
 // kill history twice a minute.
-export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v6", buildForeverRaids, undefined, 5 * 60_000);
+export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v7", buildForeverRaids, undefined, 5 * 60_000);
 export async function foreverRaids(): Promise<ForeverRaidsSnapshot> {
-  const { guildKills: _guildKills, unlogged: _unlogged, ...page } = await foreverRaidsCache.get();
+  const { unlogged: _unlogged, ...page } = await foreverRaidsCache.get();
   return page;
 }
 
-/** A guild's own progress in every raid it has credit in, and its latest shared kills. */
+/** A guild's own progress in every current raid, and in the older ones it has credit in. */
 export async function foreverGuildRaids(slug: string) {
-  const snapshot = await foreverRaidsCache.get();
-  return {
-    raids: snapshot.raids.flatMap(raid => {
-      const row = raid.guilds.find(entry => entry.guild.slug === slug);
-      if (!row && raid.legacy) return [];
-      const killed = new Map(row?.bosses.map(entry => [entry.name, entry]) ?? []);
-      return [{ key: raid.key, instance: raid.instance, size: raid.size, icon: raid.icon, opensAt: raid.opensAt, bossCount: raid.bossCount, killed: row?.killed ?? 0,
-        clearedAt: row?.clearedAt ?? null, clearApproximate: row?.clearApproximate ?? false,
-        bosses: raid.bosses.map(entry => ({ name: entry.name, icon: entry.icon, kill: killed.get(entry.name) ?? null })) }];
-    }),
-    recent: snapshot.guildKills[slug] ?? [],
-  };
+  return (await foreverRaidsCache.get()).raids.flatMap(raid => {
+    const row = raid.guilds.find(entry => entry.guild.slug === slug);
+    if (!row && raid.legacy) return [];
+    const killed = new Map(row?.bosses.map(entry => [entry.name, entry]) ?? []);
+    return [{ key: raid.key, instance: raid.instance, size: raid.size, icon: raid.icon, opensAt: raid.opensAt, bossCount: raid.bossCount, killed: row?.killed ?? 0,
+      clearedAt: row?.clearedAt ?? null, clearApproximate: row?.clearApproximate ?? false,
+      bosses: raid.bosses.map(entry => ({ name: entry.name, icon: entry.icon, kill: killed.get(entry.name) ?? null })) }];
+  });
 }
 
 /** The publicly logged raid boss kills with any of these characters. */

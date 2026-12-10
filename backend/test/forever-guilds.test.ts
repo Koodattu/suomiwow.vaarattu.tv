@@ -102,7 +102,7 @@ test("public roster includes untracked members without exposing admin fields", a
   assert.equal("languageAssessment" in result, false);
   assert.equal("failures" in result, false);
   const { raids, ...overview } = result.overview;
-  assert.deepEqual(overview, { level60: 0, classes60: [], averageItemLevel: null, gearedMembers: 0, topGeared: [], recentKills: [] });
+  assert.deepEqual(overview, { level60: 0, classes60: [], averageItemLevel: null, gearedMembers: 0, topGeared: [] });
   assert.deepEqual(raids.map(raid => [raid.instance, raid.killed, raid.bosses.length]), [["Barrow Deeps", 0, 8], ["Hyjal Summit", 0, 13], ["Onyxia's Lair", 0, 1]],
     "current raids are listed before anyone has a kill");
 });

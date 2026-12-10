@@ -6,11 +6,11 @@ import { FiArrowLeft } from "react-icons/fi";
 import { Suspense, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale, useNow, useTranslations } from "next-intl";
 import { GuildDirectoryBackLink, GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
 import { CharacterIdentity, classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, ProfessionSkills, Skeleton, SkeletonLines, TalentSplit } from "@/components/forever/ForeverShared";
-import { ClassIcon, GuildBadge, recordBoardIcons, SpecIcon } from "@/components/forever/ForeverIcons";
-import { KillFeed, KillTime, RaidCard } from "@/components/forever/ForeverRaidParts";
+import { ClassIcon, GuildBadge, RaidIcon, recordBoardIcons, SpecIcon } from "@/components/forever/ForeverIcons";
+import { BossCount, BossIcons, guildBosses, KillTime, RaidOpens, raidStatus } from "@/components/forever/ForeverRaidParts";
 import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRouteIdentity } from "@/lib/forever-api";
 import { foreverGuildOptions } from "@/lib/forever-queries";
 import { filterForeverRoster, rosterSorts, type ForeverGuildDirectory, type RosterSort, type PublicForeverGuildDetail } from "@/lib/forever-guilds";
@@ -63,21 +63,20 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
 }
 
 function RaidPanel({ raids }: { raids: Overview["raids"] }) {
-  const t = useTranslations("forever");
-  return <section className={`${styles.panel} ${styles.raids}`} aria-labelledby="forever-guild-raids">
+  const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
+  return <section className={styles.panel} aria-labelledby="forever-guild-raids">
     <h3 id="forever-guild-raids">{t("guilds.raidProgress")}<Link href="/forever/raids">{t("guilds.allRaids")}</Link></h3>
-    {raids.length ? <div className={boards.raidCards}>{raids.map(raid => <RaidCard key={raid.key} raid={raid}
-      cleared={raid.clearedAt && <KillTime at={raid.clearedAt} approximate={raid.clearApproximate} compact />}
-      bosses={raid.bosses.map(({ name, icon, kill }) => ({ name, icon, time: kill && <KillTime at={kill.at} approximate={kill.approximate} compact /> }))} />)}</div>
-      : <p className={styles.quiet}>{t("guilds.noRaids")}</p>}
-  </section>;
-}
-
-function KillsPanel({ kills }: { kills: Overview["recentKills"] }) {
-  const t = useTranslations("forever");
-  return <section className={`${styles.panel} ${styles.kills}`} aria-labelledby="forever-guild-kills">
-    <h3 id="forever-guild-kills">{t("guilds.recentKills")}</h3>
-    <KillFeed kills={kills} showGuild={false} />
+    {raids.length ? <ul className={styles.raidRows}>{raids.map(raid => { const bosses = guildBosses(raid.bosses); return <li key={raid.key}>
+      <RaidIcon icon={raid.icon} size={40} />
+      <Link className={styles.raidName} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
+        <strong>{raid.instance}</strong>
+        <small>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={raid.clearApproximate} compact /></>
+          : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
+          : raid.size ? t("raids.players", { count: raid.size }) : null}</small>
+      </Link>
+      <BossCount bosses={bosses} />
+      <BossIcons bosses={bosses} />
+    </li>; })}</ul> : <p className={styles.quiet}>{t("guilds.noRaids")}</p>}
   </section>;
 }
 
@@ -216,8 +215,7 @@ export default function ForeverGuildDetail({ segment }: { segment: string }) {
     {guild && loading && <div aria-busy="true">
       <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} loading />
       {/* The same panels as the loaded page, in the same order, with their content still to come. */}
-      <section className={`${styles.panel} ${styles.raids}`} aria-label={t("guilds.raidProgress")}><h3>{t("guilds.raidProgress")}</h3><SkeletonLines lines={6} /></section>
-      <div className={styles.dashboard}>{[t("guilds.classes60"), t("guilds.topGeared")].map(title =>
+      <div className={styles.dashboard}>{[t("guilds.raidProgress"), t("guilds.classes60"), t("guilds.topGeared")].map(title =>
         <section key={title} className={styles.panel} aria-label={title}><h3>{title}</h3><SkeletonLines lines={6} /></section>)}</div>
       <section className={styles.rosterSection} aria-label={t("guilds.roster")}>
         <h3 className={styles.rosterHeading}>{t("guilds.roster")}</h3>
@@ -226,14 +224,11 @@ export default function ForeverGuildDetail({ segment }: { segment: string }) {
     </div>}
     {guild && !loading && <>
       <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} loading={false} />
-      {guild.overview && <>
+      {guild.overview && <div className={styles.dashboard}>
         <RaidPanel raids={guild.overview.raids} />
-        <div className={styles.dashboard}>
-          {guild.overview.recentKills.length > 0 && <KillsPanel kills={guild.overview.recentKills} />}
-          <ClassPanel overview={guild.overview} />
-          <GearPanel overview={guild.overview} slug={guild.slug} />
-        </div>
-      </>}
+        <ClassPanel overview={guild.overview} />
+        <GearPanel overview={guild.overview} slug={guild.slug} />
+      </div>}
       <Roster guild={guild} />
     </>}
   </div></div>;

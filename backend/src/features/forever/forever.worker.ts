@@ -14,6 +14,8 @@ import { recordOnline } from "./forever-analytics-timeline";
 // One request start every 250 ms at most: about a tenth of the API's per-second limit.
 const SPACING_MS = 250;
 const GUILD_INFO_INTERVAL = 7 * 24 * 3600_000;
+// Many guilds make their crest only weeks after they are founded.
+const CRESTLESS_INFO_INTERVAL = 24 * 3600_000;
 const IDLE_MS = 5_000;
 const LEASE_MS = 90_000;
 const COVERAGE_SWEEP_MS = 30_000;
@@ -143,7 +145,7 @@ export class ForeverRunner {
         return newCharacterTurns >= 3 ? await regular() ?? await first() : await first() ?? await regular();
       };
       const nextGuild = async () => {
-        const fields = "region slug failures lastFetchedAt guildCheckedAt";
+        const fields = "region slug failures lastFetchedAt guildCheckedAt crest";
         const first = () => ForeverGuild.findOne({ ...guildDue, lastFetchedAt: null }).sort({ nextFetchAt: 1, _id: 1 }).select(fields).lean();
         const regular = () => ForeverGuild.findOne({ ...guildDue, lastFetchedAt: { $ne: null } }).sort({ nextFetchAt: 1, _id: 1 }).select(fields).lean();
         return (lease.consecutiveNewGuilds ?? 0) < 3 ? await first() ?? await regular() : await regular() ?? await first();
@@ -172,8 +174,9 @@ export class ForeverRunner {
         // Space request starts, without adding another delay after a slow response.
         nextRequestAt = new Date(Date.now() + SPACING_MS);
         if (useGuild) {
-          // The guild's ruleset applies to every member, so it is read before the first roster and weekly after.
-          if (this.source.guild && (!guild!.guildCheckedAt || guild!.guildCheckedAt.getTime() <= now.getTime() - GUILD_INFO_INTERVAL)) {
+          // The guild's ruleset applies to every member, so it is read before the first roster and weekly after, or daily
+          // while it has no crest.
+          if (this.source.guild && (!guild!.guildCheckedAt || guild!.guildCheckedAt.getTime() <= now.getTime() - (guild!.crest ? GUILD_INFO_INTERVAL : CRESTLESS_INFO_INTERVAL))) {
             info = await this.source.guild(identity);
           }
           roster = await this.source.roster(identity);

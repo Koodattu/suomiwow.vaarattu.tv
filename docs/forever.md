@@ -30,7 +30,7 @@ epics equipped (from the records snapshot, so from level 40) and when it reached
 
 **Guild data** comes from the profile API (`/data/wow/guild/<slug>?namespace=profile-forever-eu`;
 Forever guilds have no realm): name, faction, ruleset, crest and founding time. The profile worker reads
-it in the same turn as a guild's first roster, then weekly (`guildCheckedAt`). A failed read fails that
+it in the same turn as a guild's first roster, then weekly, or daily while the guild has no crest (`guildCheckedAt`). A failed read fails that
 roster turn and keeps the stored data. Crest artwork names match the retail crest files the site already
 serves. As on the retail pages, crests are drawn at 128px, where their layer offsets are tuned, and scaled
 down with CSS.
@@ -117,8 +117,9 @@ figures, talent split and primary professions with their skill (gold when maxed)
 also shows item level, achievements, quests, mounts, exalted reputations and honorable kills beside its own figure,
 headed by their board icons. On phones each row becomes a card instead of scrolling sideways; the extra record
 figures are left out there. Its name search keeps each character's global rank and
-does not change the podium. `/forever/raids` shows one raid at a time (`?raid=`), with guild standings,
-first kills and that raid's recent guild kills. Verified 30 November 2026.
+does not change the podium. `/forever/raids` opens on every current raid together: guilds rank by bosses killed, then by who
+reached that count first. `?raid=` shows one raid, with its standings, first kills and recent guild kills. A killed boss's icon opens
+its log, there and on guild pages. Verified 10 December 2026.
 
 **Gear, talents, professions, PvP, statistics and achievements** of every character from level 10 come from
 the official profile API (`profile-forever-eu`): `/equipment`, `/specializations`, `/professions`, `/pvp-summary`,
@@ -300,7 +301,7 @@ icons; those take the item level from Wowhead's tooltip (see above) where it has
 Unknown items are left out of the average. Level 60 characters with at most two unknown items are ranked,
 and each row shows its unknown count.
 
-Raid and record pages use the shared page snapshots (`forever:raids:v4`, `forever:records:v3`) and are
+Raid and record pages use the shared page snapshots (`forever:raids`, `forever:records`) and are
 warmed with the other Forever pages. Their source data changes only when a level 60 is saved and read or a log is read, so they have a
 five-minute lifetime and refresh ahead after half of it, instead of the other pages' 60 seconds. Each records
 board is sorted and indexed once per snapshot, so searches, filters and character ranks scan memory only.

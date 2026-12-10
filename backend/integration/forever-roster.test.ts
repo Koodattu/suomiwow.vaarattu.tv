@@ -123,7 +123,7 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       assert.equal((await find("existing-member")).nextFetchAt, null, "a member with a gender stays unscheduled");
     });
 
-    await t.test("the guild's ruleset, faction and crest come from Blizzard's guild API, read before the first roster and weekly after", async () => {
+    await t.test("the guild's ruleset, faction and crest come from Blizzard's guild API, read before the first roster and weekly after, or daily without a crest", async () => {
       await guild(); await tracked("known-one");
       let infoCalls = 0;
       const runner = (data: () => Promise<ForeverGuildData>) => new ForeverRunner({ roster: async () => roster([member("known-one"), member("young-member", 5)]),
@@ -134,10 +134,16 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       for (const slug of ["known-one", "young-member"]) assert.equal((await find(slug)).ruleset, "PvP", `${slug} shares the guild's ruleset`);
       await dueGuild(); await ready(); await runner(async () => info).tick();
       assert.equal(infoCalls, 1, "the guild itself is read weekly, not with every roster");
+      await ForeverGuild.updateOne({}, { $set: { guildCheckedAt: new Date(Date.now() - 2 * DAY) } });
+      await dueGuild(); await ready(); await runner(async () => info).tick();
+      assert.equal(infoCalls, 2, "a guild without a crest is read daily, as it may have made one");
+      await ForeverGuild.updateOne({}, { $set: { guildCheckedAt: new Date(Date.now() - 2 * DAY), crest: { emblem: { id: 1 } } } });
+      await dueGuild(); await ready(); await runner(async () => info).tick();
+      assert.equal(infoCalls, 2);
       await ForeverGuild.updateOne({}, { $set: { guildCheckedAt: new Date(Date.now() - 8 * DAY) } });
       await dueGuild(); await ready(); await runner(async () => { throw new ArmoryError("upstream_error", 500); }).tick();
       const failed = (await ForeverGuild.findOne().lean())!;
-      assert.deepEqual([infoCalls, failed.failures, failed.ruleset, failed.roster.length], [2, 1, "PvP", 2], "a failed read keeps the guild's data");
+      assert.deepEqual([infoCalls, failed.failures, failed.ruleset, failed.roster.length], [3, 1, "PvP", 2], "a failed read keeps the guild's data");
     });
 
     await t.test("without the guild's ruleset, members keep their own; sub-10 members never enter the profile queue", async () => {

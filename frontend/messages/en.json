@@ -74,6 +74,7 @@
     },
     "raids": {
       "bossCount": "{count, plural, one {# boss} other {# bosses}}",
+      "overall": "Overall",
       "title": "Raids",
       "bosses": "{killed}/{total}",
       "recent": "Latest guild kills",
@@ -164,7 +165,6 @@
       "classes60": "Classes at 60",
       "topGeared": "Best geared",
       "raidProgress": "Raid progress",
-      "recentKills": "Latest guild kills",
       "noRaids": "No raid kills yet.",
       "title": "Guilds",
       "description": "Guilds and their rosters.",

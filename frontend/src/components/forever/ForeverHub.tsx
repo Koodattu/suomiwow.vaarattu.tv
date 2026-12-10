@@ -8,7 +8,7 @@ import { foreverCharacterPath } from "@/lib/forever-api";
 import { foreverHubOptions, type ForeverHubData } from "@/lib/forever-queries";
 import { classColor, ForeverDate, ForeverErrorMessage, Portrait } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon, SpecIcon } from "@/components/forever/ForeverIcons";
-import { RaidOpens, RaidPips, raidStatus } from "@/components/forever/ForeverRaidParts";
+import { BossCount, BossIcons, guildBosses, RaidOpens, raidStatus } from "@/components/forever/ForeverRaidParts";
 import ForeverHeader from "@/components/forever/ForeverHeader";
 import styles from "@/components/forever/hub.module.css";
 import world from "@/components/forever/forever.module.css";
@@ -24,7 +24,9 @@ const destinations = [
 
 function RaidRace({ raids }: { raids: ForeverHubData["raids"] }) {
   const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
-  return <ul className={styles.raids}>{raids.map(raid => <li key={raid.key} data-raid={raid.key}>
+  return <ul className={styles.raids}>{raids.map(raid => {
+    const bosses = raid.leader && guildBosses(raid.leader.bosses);
+    return <li key={raid.key} data-raid={raid.key}>
     <Link href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
       <RaidIcon icon={raid.icon} size={52} />
       <span className={styles.raidText}>
@@ -32,14 +34,15 @@ function RaidRace({ raids }: { raids: ForeverHubData["raids"] }) {
         <small>{[raid.size ? t("raids.players", { count: raid.size }) : null, t("raids.bossCount", { count: raid.bossCount })].filter(Boolean).join(" · ")}</small>
       </span>
       <span className={styles.raidState}>
-        {raid.leader ? <>
-          <span className={styles.leader}><GuildBadge crest={raid.leader.guild.crest} size={20} />{raid.leader.guild.name}</span>
-          <RaidPips killed={raid.leader.killed} total={raid.bossCount} compact />
+        {raid.leader && bosses ? <>
+          <span className={styles.leader}><GuildBadge crest={raid.leader.guild.crest} faction={raid.leader.guild.faction} size={24} />{raid.leader.guild.name}</span>
+          <BossCount bosses={bosses} />
         </> : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
           : <small>{t("raids.noKillsShort")}</small>}
       </span>
+      {bosses && <BossIcons bosses={bosses} size={24} />}
     </Link>
-  </li>)}</ul>;
+  </li>; })}</ul>;
 }
 
 export default function ForeverHub() {

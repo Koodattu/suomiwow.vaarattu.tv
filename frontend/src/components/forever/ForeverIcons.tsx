@@ -38,21 +38,25 @@ export function CharacterRender({ src, priority = false }: { src: string; priori
   return <AlphaFittedCharacterRender src={src} className={styles.render} priority={priority} />;
 }
 
-export function RaidIcon({ icon, size = 40 }: { icon: string | null | undefined; size?: number }) {
-  return <span className={styles.raidIcon} style={{ width: size, height: size }} aria-hidden="true">
+/** A raid's or boss's icon, grey for a boss not killed. It shrinks to fit a narrower column. */
+export function RaidIcon({ icon, size = 40, grey = false }: { icon: string | null | undefined; size?: number; grey?: boolean }) {
+  return <span className={styles.raidIcon} data-grey={grey || undefined} style={{ width: size }} aria-hidden="true">
     {icon && <Image src={icon} width={size} height={size} alt="" unoptimized />}
   </span>;
 }
 
 const CREST_SIZE = 128;
+// Without the faction circle only the banner is drawn, which hangs this far below the middle.
+const BANNER_DROP = 5.5;
 /**
  * The guild's in-game crest; guilds without one show their faction emblem. As in the retail pages, the
  * crest is always drawn at 128px, where its layer offsets are tuned, and scaled down to the requested size.
  */
 export function GuildBadge({ crest, faction, size = 32 }: { crest?: GuildCrestData | null; faction?: string | null; size?: number }) {
+  const circle = size >= 64;
   return <span className={styles.crest} style={{ width: size, height: size }} aria-hidden="true">
-    {crest ? <span className={styles.crestScale} style={{ transform: `scale(${size / CREST_SIZE})` }}>
-      <GuildCrest crest={crest} faction={faction ?? undefined} size={CREST_SIZE} drawFactionCircle={size >= 64} />
+    {crest ? <span className={styles.crestScale} style={{ transform: `scale(${size / CREST_SIZE}) translateY(${circle ? 0 : -BANNER_DROP}px)` }}>
+      <GuildCrest crest={crest} faction={faction ?? undefined} size={CREST_SIZE} drawFactionCircle={circle} />
     </span>
       : faction === "Horde" || faction === "Alliance"
         ? <Image src={`/custom_components/${faction.toLowerCase()}_circle.png`} width={size} height={size} alt="" />

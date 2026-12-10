@@ -14,7 +14,7 @@
 
 /* Raid race */
 .raids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.raids a { --banner: #2a3a2e; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; height: 100%; padding: 12px 16px;
+.raids a { --banner: #2a3a2e; display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; align-content: start; gap: 10px 14px; height: 100%; padding: 12px 16px;
   border-radius: 12px; background: radial-gradient(ellipse at 0% 0%, var(--banner), transparent 70%), var(--surface); transition: background-color .15s, transform .15s; }
 .raids li[data-raid="barrow-deeps"] a { --banner: #1f4a57; }
 .raids li[data-raid="hyjal-summit"] a { --banner: #2f5a2c; }
@@ -23,8 +23,9 @@
 .raidText { display: grid; gap: 3px; min-width: 0; }
 .raidText strong { color: #f1d49a; font: 400 22px/1.1 "Forever Display", Georgia, serif; overflow-wrap: anywhere; }
 .raidText small { color: #a3b6c6; font-size: 12px; }
-.raidState { display: grid; justify-items: end; gap: 6px; max-width: 140px; color: #a3b6c6; text-align: end; }
-.leader { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; color: #ecd5a1; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.raidState { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 10px; color: #a3b6c6; }
+.raidState + * { grid-column: 1 / -1; }
+.leader { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #ecd5a1; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 
 /* Destinations */
 .shortcuts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
