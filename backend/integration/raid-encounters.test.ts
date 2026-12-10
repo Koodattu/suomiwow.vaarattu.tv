@@ -10,7 +10,7 @@ process.env.BLIZZARD_CLIENT_SECRET ||= "local-test";
 
 test("adding a Kith'ix kill to the production clone changes only lair progress", async () => {
   const uri = process.env.RAID_SCOPE_TEST_URI;
-  assert(uri?.startsWith("mongodb://127.0.0.1:27028/"), "Use only the disposable local raid-scope database on port 27028");
+  assert(uri && uri.startsWith("mongodb://127.0.0.1:27028/"), "Use only the disposable local raid-scope database on port 27028");
   await mongoose.connect(uri, { autoIndex: false, maxPoolSize: 2 });
   const reportCode = "RAIDSCOPELOCAL01";
   try {

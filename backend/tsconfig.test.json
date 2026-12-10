@@ -1,8 +1,12 @@
 {
+  // Checks the types of the app and its tests once. The tests themselves run without checking: each file is its own process,
+  // and checking the whole app again in every one took three times as long and 17 GB of memory.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".",
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.test.tsbuildinfo"
   },
   "include": ["src/**/*", "test/**/*", "integration/**/*"]
 }
