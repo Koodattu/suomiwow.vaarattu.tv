@@ -238,7 +238,7 @@ Wowhead's tree order, rows and columns matched the stored trees for all 467 tale
 layouts, so earlier links still open after a patch. Until the data is read, talents have no description and there is
 no build link.
 
-**Icons** are not part of the profile API. Each item, talent spell, specialization and profession ID is
+**Icons** are not part of the profile API. Each item, talent spell, specialization, profession and achievement ID is
 queued once in `forever_media` and resolved from `/data/wow/media/<kind>/<id>` in `static-forever-eu`;
 IDs without media are retried weekly. Pages join the icons when read.
 

@@ -386,8 +386,8 @@ export async function fetchForeverItem(id: number, expectedName?: string | null,
 }
 
 /** Icons the profile pages show; the profile API names these but leaves their artwork to the media endpoints. */
-export type ForeverMediaKind = "item" | "spell" | "playable-specialization" | "profession";
-export const FOREVER_MEDIA_KINDS: readonly ForeverMediaKind[] = ["item", "spell", "playable-specialization", "profession"];
+export type ForeverMediaKind = "item" | "spell" | "playable-specialization" | "profession" | "achievement";
+export const FOREVER_MEDIA_KINDS: readonly ForeverMediaKind[] = ["item", "spell", "playable-specialization", "profession", "achievement"];
 /** The icon URL, or null when Blizzard has no media for it. Only Blizzard's render host is accepted. */
 export async function fetchForeverMedia(kind: ForeverMediaKind, id: number, region: ForeverRegion = "eu"): Promise<string | null> {
   if (!Number.isSafeInteger(id) || id <= 0) throw new ArmoryError("invalid_data");

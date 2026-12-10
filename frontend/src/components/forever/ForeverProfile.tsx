@@ -8,7 +8,7 @@ import { FiExternalLink, FiMaximize2, FiX } from "react-icons/fi";
 import { foreverWowheadBuildUrl, foreverWowheadItemUrl, foreverWowheadTalentUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey, type ForeverTalentTab } from "@/lib/forever-api";
 import { getRankColor } from "@/lib/utils";
 import { classColor, ForeverDate, Skeleton } from "./ForeverShared";
-import { CharacterRender } from "./ForeverIcons";
+import { CharacterRender, recordBoardIcons } from "./ForeverIcons";
 import ForeverModelViewer from "./ForeverModelViewer";
 import { KillTime, RaidCard } from "./ForeverRaidParts";
 import boards from "./boards.module.css";
@@ -353,12 +353,16 @@ function KillTable({ rows }: { rows: ForeverBossKill[] }) {
   </table></div>;
 }
 
+// Stands in until the achievement's own icon has been read.
+const NoIcon = recordBoardIcons.achievements;
+
 export function ProfileAchievements({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever.profile");
   if (!profile.statsFetchedAt) return <p className={styles.empty}>{t("noStats")}</p>;
   if (!profile.achievements.length) return <p className={styles.empty}>{t("noAchievements")}</p>;
   return <ol className={styles.achievements}>{profile.achievements.map(achievement => <li key={achievement.id}>
-    <span>{achievement.name}</span><ForeverDate value={achievement.completedAt} compact />
+    {achievement.icon ? <Image src={achievement.icon} width={32} height={32} alt="" unoptimized /> : <NoIcon aria-hidden="true" />}
+    <strong>{achievement.name}</strong><ForeverDate value={achievement.completedAt} compact="date" />
   </li>)}</ol>;
 }
 

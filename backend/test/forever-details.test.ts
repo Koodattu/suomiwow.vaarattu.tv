@@ -108,9 +108,9 @@ test("professions keep the highest tier, PvP its kills and rank, and every icon 
   assert.deepEqual(professions, [{ id: 186, name: "Mining", skill: 285, max: 300, primary: true }, { id: 185, name: "Cooking", skill: 300, max: 300, primary: false }]);
   assert.deepEqual(parsePvpSummary({ character, honorable_kills: 773, pvp_rank: 4, pvp_map_statistics: [] }, slug), { honorableKills: 773, pvpRank: 4 });
   const gear = parseEquipment(equipment, slug);
-  assert.deepEqual(detailMediaKeys({ gear: [...gear, gear[0]], professions,
+  assert.deepEqual(detailMediaKeys({ gear: [...gear, gear[0]], professions, achievements: [{ id: 855 }, { id: 855 }],
     specs: [{ id: 71, name: "Arms", points: 31, talents: [{ id: 5, name: "Deflection", rank: 5, spellId: 16466 }, { id: 7, name: "Old", rank: 1 }] }] }),
-  ["item:16737", "item:3", "item:281587", "playable-specialization:71", "spell:16466", "profession:186", "profession:185"]);
+  ["item:16737", "item:3", "item:281587", "playable-specialization:71", "spell:16466", "profession:186", "profession:185", "achievement:855"]);
 });
 
 test("the appearance section keeps each customization's option and choice", () => {

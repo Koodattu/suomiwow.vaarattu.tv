@@ -122,8 +122,8 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.deepEqual(items.map(item => [item._id, item.level ?? null, item.nextCheckAt instanceof Date]), [[100, 66, false], [200, 63, false], [300, null, true]]);
   assert.ok(items[2].nextCheckAt!.getTime() > Date.now() + 6 * 86_400_000, "unknown items wait a week");
   const media = await ForeverMedia.find().sort({ _id: 1 }).lean();
-  assert.deepEqual(media.map(entry => [entry._id, !!entry.icon, entry.nextCheckAt instanceof Date]), [["item:100", true, false], ["item:200", true, false],
-    ["item:300", true, false], ["playable-specialization:63", true, false], ["profession:197", false, true], ["spell:12846", true, false]]);
+  assert.deepEqual(media.map(entry => [entry._id, !!entry.icon, entry.nextCheckAt instanceof Date]), [["achievement:61996", true, false], ["achievement:684", true, false],
+    ["achievement:9", true, false], ["item:100", true, false], ["item:200", true, false], ["item:300", true, false], ["playable-specialization:63", true, false], ["profession:197", false, true], ["spell:12846", true, false]]);
   assert.equal(await ForeverCharacter.countDocuments({ statsNextCheckAt: { $type: "null" } }), 4, "read until the next save");
   const settled = await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean();
   assert.deepEqual([settled?.estimatedLevel60At?.getTime(), settled?.level60NextCheckAt], [finishedAt, null], "the class milestone dates the finish");
@@ -250,6 +250,9 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   await appearance.tick(Date.now() + 25 * hour);
   assert.deepEqual((await ForeverAppearance.find().sort({ _id: 1 }).lean()).map(row => row._id), [1100, 1200, 5000]);
   const detail = await characterDetail("varuste-sankari");
+  assert.deepEqual(detail.profile?.achievements.map(entry => [entry.name, entry.icon]),
+    [["Master Mage", "https://render.worldofwarcraft.com/forever-eu/icons/56/achievement-61996.jpg"],
+      ["Artisan Tailor", "https://render.worldofwarcraft.com/forever-eu/icons/56/achievement-9.jpg"]]);
   assert.deepEqual(detail.profile?.model, { modelId: 1, items: [[1, 15308]], customizations: [{ optionId: 9034, choiceId: 62211 }],
     weapons: [{ slot: "main", displayId: 31613, inventoryType: 17, sheatheType: 2, drawn: true }] });
   // The learned Ignite fills the middle tree, which takes its spec's name; the empty trees stay unnamed.

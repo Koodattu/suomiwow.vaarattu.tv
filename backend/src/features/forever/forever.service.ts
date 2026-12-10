@@ -225,9 +225,10 @@ async function characterProfile(id: unknown, region: string, level: number | nul
   if (!detail) return null;
   const gear = (detail.armory?.gear ?? []) as ForeverGearItem[];
   const specs = (detail.armory?.specs ?? []) as ForeverSpec[], professions = (detail.armory?.professions ?? []) as ForeverProfession[];
+  const achievements = detail.blizzard?.achievements ?? [];
   const ids = gear.map(item => item.id);
   const [levels, effects, icons, looks, talentTree, logKills] = await Promise.all([itemLevels(ids), itemEffects(ids),
-    mediaIcons(detailMediaKeys({ gear, specs, professions })), storedLooks(ids, gear.flatMap(item => item.transmog ? [item.transmog] : [])),
+    mediaIcons(detailMediaKeys({ gear, specs, professions, achievements })), storedLooks(ids, gear.flatMap(item => item.transmog ? [item.transmog] : [])),
     characterTalentTree(specs, region), characterLogKills([detail.slug, ...alts])]);
   const icon = (stored: string | null | undefined, key: string | null) => stored ?? (key ? icons.get(key) : undefined) ?? null;
   const itemLevel = level === 60 ? averageItemLevel(gear, levels) : null;
@@ -249,7 +250,8 @@ async function characterProfile(id: unknown, region: string, level: number | nul
     honorableKills: detail.armory?.honorableKills ?? null, pvpRank: detail.armory?.pvpRank ?? null,
     renderUrl: detail.armory?.renderUrl ?? null, model: characterModel({ ...appearance, customizations: detail.armory?.customizations as ForeverCustomization[] | undefined }, gear, looks),
     records: detail.blizzard?.records ?? null,
-    achievements: (detail.blizzard?.achievements ?? []).slice(0, 15), achievementCount: detail.blizzard?.achievements?.length ?? 0,
+    achievements: achievements.map(({ id, name, completedAt }) => ({ id, name, completedAt, icon: icon(null, `achievement:${id}`) })),
+    achievementCount: achievements.length,
     bosses, raids: characterRaidProgress(detail as Parameters<typeof characterRaidProgress>[0], logKills),
   };
 }

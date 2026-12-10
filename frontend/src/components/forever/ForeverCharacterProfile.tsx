@@ -18,7 +18,7 @@ import styles from "@/components/forever/forever.module.css";
 import profileStyles from "@/components/forever/profile.module.css";
 
 type Section = { key: string; label: string; icon: IconType };
-type Span = "third" | "half" | "twoThirds" | "full";
+type Span = "third" | "twoThirds" | "full";
 type TileSection = Section & { span: Span; title?: string; content: () => ReactNode };
 const sectionId = (key: string) => `forever-${key}`;
 // Older links opened a tab; they now scroll to the matching section.
@@ -134,7 +134,7 @@ function Rail({ sections }: { sections: Section[] }) {
 }
 
 /** A bento tile. `label` names a tile whose content brings its own heading. */
-function Tile({ id, title, label, span, children }: { id: string; title?: string; label?: string; span: "third" | "half" | "twoThirds" | "full"; children: ReactNode }) {
+function Tile({ id, title, label, span, children }: { id: string; title?: string; label?: string; span: Span; children: ReactNode }) {
   return <section id={sectionId(id)} className={profileStyles.tile} data-span={span} aria-label={label} aria-labelledby={title ? `${sectionId(id)}-title` : undefined}>
     {title && <h3 id={`${sectionId(id)}-title`}>{title}</h3>}{children}
   </section>;
@@ -152,9 +152,9 @@ function Profile({ character, loading }: { character: ForeverCharacter; loading:
     { key: "raids", label: t("profile.raids"), icon: FiShield, span: ranked ? "twoThirds" : "full", content: () => <ProfileRaids profile={profile!} /> },
     { key: "talents", label: t("profile.talents"), icon: FiStar, span: "twoThirds", content: () => <ProfileTalents profile={profile!} characterClass={character.className} /> },
     { key: "professions", label: t("profile.professions"), icon: FiTool, span: "third", content: () => <ProfileProfessions profile={profile!} /> },
-    { key: "achievements", label: t("profile.achievements"), icon: FiCheckCircle, span: "half",
+    { key: "achievements", label: t("profile.achievements"), icon: FiCheckCircle, span: "twoThirds",
       title: profile ? t("profile.achievementCount", { count: profile.achievementCount }) : undefined, content: () => <ProfileAchievements profile={profile!} /> },
-    { key: "statistics", label: t("profile.statistics"), icon: FiBarChart2, span: "half", content: () => <ProfileRecords profile={profile!} /> },
+    { key: "statistics", label: t("profile.statistics"), icon: FiBarChart2, span: "third", content: () => <ProfileRecords profile={profile!} /> },
   ] : [];
   const sections: Section[] = [
     ...(hasProfile ? [{ key: "gear", label: t("profile.gear"), icon: FiUser }] : []),

@@ -51,7 +51,7 @@ const itemSchema = new Schema({
 itemSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });
 itemSchema.index({ effectsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { effectsNextCheckAt: { $type: "date" } } });
 
-// Icon URLs keyed by `<media kind>:<id>` (item, spell, playable-specialization, profession). Icons never
+// Icon URLs keyed by `<media kind>:<id>` (item, spell, playable-specialization, profession, achievement). Icons never
 // change, so each is read once; IDs without media are retried weekly.
 const mediaSchema = new Schema({
   _id: { type: String, required: true }, icon: String, checkedAt: Date, nextCheckAt: Date, misses: { type: Number, default: 0 },

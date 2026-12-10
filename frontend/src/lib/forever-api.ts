@@ -62,7 +62,7 @@ export interface ForeverProfile {
     wowheadBuild: string | null;
   } | null;
   records: Partial<Record<ForeverRecordKey, number>> | null;
-  achievements: { id: number; name: string; completedAt: string }[]; achievementCount: number;
+  achievements: { id: number; name: string; completedAt: string; icon: string | null }[]; achievementCount: number;
   bosses: ForeverBossKill[];
   raids: ForeverCharacterRaid[];
 }

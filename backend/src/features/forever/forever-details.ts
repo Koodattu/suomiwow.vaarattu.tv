@@ -260,12 +260,13 @@ export function parsePvpSummary(payload: unknown, slug: string): { honorableKill
 }
 
 /** Every icon a details document refers to, as `forever_media` keys. */
-export function detailMediaKeys(details: Pick<ForeverArmoryDetails, "gear" | "specs" | "professions">): string[] {
+export function detailMediaKeys(details: Pick<ForeverArmoryDetails, "gear" | "specs" | "professions"> & { achievements: readonly { id?: number | null }[] }): string[] {
   return [...new Set([
     ...details.gear.map(item => `item:${item.id}`),
     ...details.specs.flatMap(spec => [...(spec.id ? [`playable-specialization:${spec.id}`] : []),
       ...spec.talents.flatMap(talent => talent.spellId ? [`spell:${talent.spellId}`] : [])]),
     ...details.professions.flatMap(profession => profession.id ? [`profession:${profession.id}`] : []),
+    ...details.achievements.flatMap(achievement => achievement.id ? [`achievement:${achievement.id}`] : []),
   ])];
 }
 

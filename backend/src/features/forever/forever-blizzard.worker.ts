@@ -165,7 +165,7 @@ export class ForeverBlizzardRunner {
       const gear = parseEquipment(await this.fetch.section({ region: detail.region, slug: detail.slug } as ForeverIdentity, "equipment"), detail.slug);
       // A full read since then already wrote the new format.
       await ForeverCharacterDetail.updateOne({ _id: detail._id, "armory.gear.lines": { $exists: true } }, { $set: { "armory.gear": gear } });
-      await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [] }), new Date());
+      await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [], achievements: [] }), new Date());
       return undefined;
     } catch (error) {
       const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
@@ -182,7 +182,7 @@ export class ForeverBlizzardRunner {
     await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: identity.region, slug: character.slug,
       "armory.fetchedAt": fetchedAt, "armory.sourceUpdatedAt": character.sourceUpdatedAt, "armory.gear": gear,
       ...(character.blizzardId ? { "armory.renderUrl": characterRenders(identity.region, character.blizzardId).renderUrl } : {}) } }, { upsert: true });
-    await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [] }), fetchedAt);
+    await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [], achievements: [] }), fetchedAt);
   }
 
   /**
@@ -233,7 +233,7 @@ export class ForeverBlizzardRunner {
           achievements: achievements.achievements, bosses, raidCriteria, raidClears: achievements.raidClears },
       } }, { upsert: true });
       await saveAccountTokens(character._id, identity.region, accountTokens(achievementPayload, character.slug), fetchedAt);
-      await queueLookups(gear, detailMediaKeys({ gear, specs, professions }), fetchedAt);
+      await queueLookups(gear, detailMediaKeys({ gear, specs, professions, achievements: achievements.achievements }), fetchedAt);
       await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0 } });
       if (capped) await settleLevel60(character, achievementPayload);
       return undefined;
