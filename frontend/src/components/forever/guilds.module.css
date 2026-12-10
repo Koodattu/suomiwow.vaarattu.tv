@@ -55,16 +55,17 @@
 .heroLink img { width: 28px; height: 28px; object-fit: contain; }
 
 /* Dashboard panels */
-.dashboard { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+/* Raids get the width their longest row of bosses needs. */
+.dashboard { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, .8fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .panel { min-width: 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--surface); }
 .panel > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #6cc8ef; font: 600 12px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .panel > h3 :is(a, small) { color: #90a3b2; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .panel > h3 a { color: #ecd5a1; transition: color .15s; }
 .panel > h3 a:hover { color: #e6f6fd; }
-/* One raid: name and count, with the bosses' icons below. */
-.raidRows { display: grid; gap: 12px; }
-.raidRows li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
-.raidRows li > :last-child { grid-column: 1 / -1; justify-self: start; }
+/* One raid: name, boss icons and count in columns shared by all raids. */
+.raidRows { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 18px 10px; }
+.raidRows li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.raidRows li > :last-child { justify-self: end; }
 .raidName { display: grid; gap: 2px; min-width: 0; }
 .raidName strong { color: #f1e5c9; font: 400 15px/1.2 Georgia, serif; transition: color .15s; }
 .raidName:hover strong { color: #e6f6fd; }
@@ -101,7 +102,7 @@
 .quietCell { color: #77735f; }
 .quietText { color: #b1c1ce; }
 
-@media (max-width: 1100px) {
+@media (max-width: 1360px) {
   .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard > :first-child { grid-column: 1 / -1; }
 }
@@ -109,6 +110,11 @@
 @media (max-width: 1240px) {
   .columnHeadings, .guildRow { grid-template-columns: minmax(180px, 2.2fr) 84px 64px 64px 72px minmax(90px, 1fr) minmax(150px, 1.4fr) 88px; }
   .master { display: none; }
+}
+/* The key numbers move below the name. */
+@media (max-width: 1000px) {
+  .hero { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+  .heroStats { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; gap: 6px 22px; padding-left: 6px; }
 }
 @media (max-width: 900px) {
   .columnHeadings, .guildRow { grid-template-columns: minmax(160px, 2fr) 72px 56px 56px 64px minmax(70px, 1fr) minmax(110px, 1.2fr) 76px; gap: 12px; }
@@ -122,8 +128,10 @@
   .guildRow .number { text-align: left; }
   .guildRow .number::after { content: attr(data-label); display: block; margin-top: 2px; color: #95a4b1; font-size: 10px; }
   .guildRow:target { box-shadow: none; background: #6cc8ef0c; }
-  .hero { grid-template-columns: auto auto minmax(0, 1fr) auto; }
-  .heroStats { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; gap: 6px 22px; padding-left: 6px; }
+  /* The boss icons move below the raid's name. */
+  .raidRows { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 12px; }
+  .raidRows li { row-gap: 6px; }
+  .raidRows li > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }
 @media (max-width: 760px) {
   .scroll { overflow: visible; }

@@ -79,8 +79,8 @@ function RaidPanel({ raids }: { raids: Overview["raids"] }) {
           {raid.worldRank && <b title={t("guilds.worldRankSource")}>{t("guilds.rankWorld", { place: raid.worldRank })}</b>}
         </small>
       </Link>
-      <BossCount bosses={bosses} />
       <BossIcons bosses={bosses} />
+      <BossCount bosses={bosses} />
     </li>; })}</ul> : <p className={styles.quiet}>{t("guilds.noRaids")}</p>}
   </section>;
 }
