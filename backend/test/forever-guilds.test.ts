@@ -31,7 +31,9 @@ test("public directory requires approved visible guilds and returns only summari
   setupCache(t);
   t.mock.method(ForeverGuild, "find", (filter: Record<string, unknown>) => {
     if (filter.hidden === true) return query([]); // The visibility policy.
-    assert.deepEqual(filter, { status: "approved", hidden: { $ne: true } });
+    const { $nor, ...visible } = filter;
+    assert.deepEqual(visible, { status: "approved", hidden: { $ne: true } });
+    assert.ok($nor, "guilds Blizzard no longer finds are left out");
     // The US guild has no Guild Master in its roster; its level 59 does not count among the classes at 60.
     const level60s = [["Priest", 60], ["Warrior", 60], ["Priest", 60], ["Mage", 59]].map(([className, level], index) =>
       ({ region: "us" as const, slug: `member-${index}`, name: `Member ${index}`, className, level, rank: 3 }));

@@ -3,6 +3,7 @@ import { ForeverCharacter, ForeverGuild } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
 import { armoryUrl, normalizeSlug } from "./forever-armory";
 import { ForeverError } from "./forever-errors";
+import { missingGuilds } from "./forever-policy";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 import { foreverGuildRecords, foreverRecordsCache } from "./forever-records";
 import { foreverGuildRaids, foreverRaids } from "./forever-raids";
@@ -53,7 +54,8 @@ function summary(guild: Guild, characters: ReadonlyMap<string, Activity>) {
 }
 
 export const foreverGuildsCache = new ForeverSnapshotCache("forever:guilds:v3", async () => {
-  const guilds = await ForeverGuild.find(publicGuildFilter).select(guildFields).lean<Guild[]>();
+  // A missing guild keeps its page: its raid kills and old links lead there.
+  const guilds = await ForeverGuild.find({ ...publicGuildFilter, $nor: [missingGuilds(new Date())] }).select(guildFields).lean<Guild[]>();
   if (!guilds.length) return { guilds: [] };
   const since = new Date(Date.now() - WEEK);
   const [visibility, recent] = await Promise.all([

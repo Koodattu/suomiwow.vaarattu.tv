@@ -85,6 +85,7 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   await at(65);
   assert.deepEqual([matched, listed, reads], [[], [], []], "a guild is listed every ten minutes");
   await at(72);
+  assert.equal(matched.length, 1, "new Warcraft Logs pages are looked for every ten minutes");
   assert.deepEqual([listed, uploaders, reads], [[[1]], [[51]], ["kilta1", "kilta4"]], "only new reports and the one that grew are read, also from a raider who uploads without the guild");
   const stored = await ForeverLogKill.findOne({ report: "kilta1", fight: 1 }).lean();
   assert.equal(stored?.players.find(player => player.slug === "kilta-a")?.guildSlug, "kilta", "a kill keeps the guild its players had");

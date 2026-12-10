@@ -43,6 +43,14 @@ export function missingCharacters(now: Date) {
   return { status: "tracked" as const, rosterCoverageUntil: null, failures: { $gte: 5 }, errorCode: { $in: ["not_found", "upstream_error"] },
     $or: [{ lastFetchedAt: { $lt: cutoff } }, { lastFetchedAt: null, createdAt: { $lt: cutoff } }] };
 }
+// Blizzard answers "not found" for a guild that was renamed or disbanded. Its members are usually in another guild we
+// track by then, where they would be counted twice.
+export const GUILD_MISSING_AFTER = 3 * 24 * 60 * MINUTE;
+/** Guilds Blizzard has not found for three days. They are still checked daily and return with their first roster. */
+export function missingGuilds(now: Date) {
+  const cutoff = new Date(now.getTime() - GUILD_MISSING_AFTER);
+  return { errorCode: "not_found", $or: [{ lastFetchedAt: { $lt: cutoff } }, { lastFetchedAt: null, createdAt: { $lt: cutoff } }] };
+}
 
 function identityPhase(identity: { region: string; slug: string }, interval: number) {
   return createHash("sha256").update(`${identity.region}:${identity.slug}`).digest().readUInt32BE(0) % interval;

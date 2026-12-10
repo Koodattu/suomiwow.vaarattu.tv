@@ -22,7 +22,7 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models"
 // reports 1, one player's less, one character's 1, and reading a report 2, or 1 for its kills alone.
 const INTERVAL = 15_000;
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
-const MATCH_INTERVAL = HOUR;
+const MATCH_INTERVAL = 10 * MINUTE;
 const NAMES_PER_REQUEST = 100;
 const GUILDS_PER_TURN = 25;
 const READS_PER_TURN = 5;

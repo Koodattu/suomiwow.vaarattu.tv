@@ -4,7 +4,7 @@
 
 The Forever hub and navigation link to `/forever/guilds`. The public directory at
 `GET /api/forever/guilds` includes every approved, non-hidden guild, including those
-waiting for their first roster, with its crest, founding date, level 60 count, average item level of ranked
+waiting for their first roster but not those Blizzard has not found for three days (renamed or disbanded; `missingGuilds`), with its crest, founding date, level 60 count, average item level of ranked
 members and bosses killed and place in each current raid (from the record and raid snapshots), its Guild Master
 (the roster's rank 0) and its level 60s per class, drawn as one bar in class colours. It also counts
 members seen online in the last 7 days (Blizzard saves a character only while it is online) and members who
@@ -15,7 +15,8 @@ Browsing choices are kept in the URL. Returning from a roster restores the filte
 page and focuses the guild's row. On phones, rows keep member counts visible without
 horizontal scrolling. Below 1,240px the Guild Master column is left out. Unfetched roster sizes sort after known sizes in either direction.
 
-`GET /api/forever/guilds/:id` applies the same visibility rules and returns the saved
+`GET /api/forever/guilds/:id` applies the same visibility rules, except that a guild Blizzard no longer finds keeps its
+page for old links and its raid kills. It returns the saved
 roster, including untracked members, with each member's guild rank (0 is the Guild Master; Blizzard sends no
 rank names) and when tracked members were last seen online. Only publicly
 tracked characters receive profile links. Neither endpoint exposes moderation data.
@@ -548,7 +549,7 @@ guild-dependent.
 `WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Only the logs of approved guilds are read, so the cost follows the number of guilds
 we track, not how many log in Europe. Verified on 10 December 2026.
 
-1. **Same name.** Every hour each approved guild is looked up by name and ruleset (the Forever sites' servers are the
+1. **Same name.** Every ten minutes each approved guild is looked up by name and ruleset (the Forever sites' servers are the
    rulesets). 23 of 399 had a page on 10 December. A linked guild's reports are listed every ten minutes.
 2. **Other pages.** Some guilds log elsewhere: EL Forever under "Exploding Labrats", Kartelli under its Anniversary page on
    Spineshatter, and some raiders without a guild. When Blizzard shows a guild's kill that no log explains, two things are
@@ -569,7 +570,7 @@ and `forever_log_kills` each raid kill with its players and their guild when it 
 `forever-raid-catalog.ts`. Logs of one kill by several raiders are merged: the same boss within 15 minutes, sharing at least
 half the smaller group. The earliest gives the time.
 
-**Points** are shared with the retail updates (9,000 an hour). Looking up 100 guild names costs about 3 points, listing one
+**Points** are shared with the retail updates (9,000 an hour). Looking up 100 guild names costs about 3 points (some 75 an hour for 400 guilds), listing one
 guild's reports 1, six players' personal reports 1, one character's recent reports 1, and reading a report 2, or 1 for its kills alone. The first run on
 10 December cost 134 points in all. Never request `fights` in a report list: one such scan cost over 5,000 points. The worker waits
 while less than 30% of the hourly points is left for background work. Its state is the `logs` document in `forever_worker`.
