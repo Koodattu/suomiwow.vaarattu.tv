@@ -559,6 +559,13 @@ we track, not how many log in Europe. Verified on 10 December 2026.
    from then on. When it was a player's personal log, that player's personal logs are. Names alone never link a guild
    outside step 1.
 
+**World ranks.** Every hour each linked Warcraft Logs guild's progress rank in each current raid is read (`worldRanks` in
+`forever_log_guilds`). Guild pages show it beside the guild's place among Finnish guilds, in raids the guild has a kill in:
+Warcraft Logs also ranks guilds that have only tried the bosses. It ranks no raid team across raids, so only the Finnish rank
+covers all raids together, and some guilds have no rank there at all, such as EL Forever, whose page is under another name.
+Raider.IO's Forever API has one world rank for all raids (`raid_rankings`), but on 10 December it knew 1 of EL Forever's 16 kills
+and none of most others', so it is not used.
+
 A log filed under a differently named Classic page cannot be found this way, because characters' recent logs leave such
 reports out. Those kills keep Blizzard's approximate time.
 
@@ -571,7 +578,7 @@ and `forever_log_kills` each raid kill with its players and their guild when it 
 half the smaller group. The earliest gives the time.
 
 **Points** are shared with the retail updates (9,000 an hour). Looking up 100 guild names costs about 3 points (some 75 an hour for 400 guilds), listing one
-guild's reports 1, six players' personal reports 1, one character's recent reports 1, and reading a report 2, or 1 for its kills alone. The first run on
+guild's reports 1, six players' personal reports 1, one character's recent reports 1, reading a report 2, or 1 for its kills alone, and one guild's world ranks 1.5. The first run on
 10 December cost 134 points in all. Never request `fights` in a report list: one such scan cost over 5,000 points. The worker waits
 while less than 30% of the hourly points is left for background work. Its state is the `logs` document in `forever_worker`.
 The admin usage chart only records requests made by production.

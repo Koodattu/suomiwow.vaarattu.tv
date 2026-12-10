@@ -55,7 +55,9 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   const byGuild = new Map([[1, [report("kilta1", 3002, bandalar), report("kilta2", 3002, bandalar + 134_000), report("luola", 3000, opened + 20 * MINUTE), report("vanha", 3000, opened - MINUTE)]], [7, [] as ListedReport[]], [8, [] as ListedReport[]], [9, [] as ListedReport[]]]);
   const byUploader = new Map<number, ListedReport[]>();
   const byCharacter = new Map<string, ListedReport[]>();
-  const matched: string[][] = [], listed: number[][] = [], uploaders: number[][] = [], asked: string[][] = [], reads: string[] = [], checked: string[] = [];
+  const worldRanks = new Map([[1, [{ raid: "hyjal-summit", rank: 27 }, { raid: "barrow-deeps", rank: 49 }]], [8, [{ raid: "barrow-deeps", rank: 300 }, { raid: "hyjal-summit", rank: 90 }]],
+    [9, [{ raid: "barrow-deeps", rank: 400 }]]]);
+  const matched: string[][] = [], listed: number[][] = [], uploaders: number[][] = [], asked: string[][] = [], reads: string[] = [], checked: string[] = [], ranked: number[][] = [];
   let limited = false;
   const logs = new ForeverLogsRunner({ hasBudget: async () => true,
     guildIds: async guilds => { matched.push(guilds.map(guild => `${guild.name}/${guild.ruleset}`)); return guilds.map(guild => guild.name === "kilta" ? 1 : null); },
@@ -63,16 +65,20 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
     uploaderReports: async ids => { uploaders.push(ids); return ids.map(id => byUploader.get(id) ?? []); },
     classicGuildIds: async name => { asked.push([name]); return name === "hiljainen" ? [7, 8] : []; },
     characterReports: async characters => { asked.push(characters.map(character => character.name)); return characters.map(character => byCharacter.get(character.name) ?? []); },
+    worldRanks: async ids => { ranked.push(ids); if (limited) throw new Error("unreadable"); return ids.map(id => worldRanks.get(id) ?? []); },
     killed: async code => { checked.push(code); return (reports.get(code)?.fights ?? []).map(fight => fight.encounterID); },
     report: async code => { if (limited) throw new LogsRateLimited(); reads.push(code); return reports.get(code) ?? null; } });
-  const clear = () => { for (const calls of [matched, listed, uploaders, asked, reads, checked]) calls.length = 0; };
+  const clear = () => { for (const calls of [matched, listed, uploaders, asked, reads, checked, ranked]) calls.length = 0; };
   const at = async (minutes: number) => { t.mock.timers.setTime(opened + minutes * MINUTE); clear(); await logs.tick(); };
 
   await at(60);
   assert.deepEqual(matched, [["hiljainen/PvP", "kilta/PvP", "muu/PvP"]]);
   assert.deepEqual([listed, reads.sort(), checked], [[[1]], ["kilta1", "kilta2"], ["luola"]], "only our guild's own logs are read, and a dungeon report only for its kills");
 
+  assert.deepEqual(ranked, [[1]]);
+
   await at(61);
+  assert.deepEqual(ranked, [], "world ranks are read hourly");
   assert.deepEqual([uploaders, reads], [[[51]], []], "the uploader of a personal log is listed from then on");
 
   // The raid goes on live: its report has grown and is read again. A player changed guild meanwhile.
@@ -149,6 +155,8 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
 
   const page = await publicGuildDetail("kilta");
   assert.deepEqual(page.overview.raids.map(entry => entry.killed), [0, 2, 1]);
+  assert.deepEqual([page.overview.raidRank, page.overview.raids.map(entry => [entry.rank, entry.worldRank])], [1, [[null, null], [1, 27], [1, null]]],
+    "its places among Finnish guilds, and in the world where it has a kill");
   assert.deepEqual(page.overview.raids.flatMap(entry => entry.bosses.flatMap(({ name, kill }) => kill ? [[name, kill.log]] : [])),
     [["Bandalar", { report: "kilta1", fight: 1 }], ["Old Gloomlurker", { report: "kilta1", fight: 2 }], ["Onyxia", null]], "each kill links its log, if there is one");
   const own = await ForeverCharacterDetail.findOne({ slug: "kilta-b" }).lean();
@@ -184,6 +192,16 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   assert.deepEqual([asked.map(names => names.length), listed.some(ids => ids.includes(8))], [[8], true], "namesakes are looked up once, then only listed");
   await at(426);
   assert.deepEqual([reads, (await ForeverLogGuild.findById("hiljainen").lean())?.ids], [["vanhasivu"], [9, 8]]);
+  await at(490);
+  assert.deepEqual((await ForeverLogGuild.findById("hiljainen").lean())?.worldRanks, [{ raid: "barrow-deeps", rank: 400 }, { raid: "hyjal-summit", rank: 90 }],
+    "of two Warcraft Logs guilds, the one followed first counts");
+  // Ranks that cannot be read leave the old ones, and the logs are still listed.
+  limited = true;
+  await assert.rejects(at(551), /unreadable/);
+  assert.deepEqual([ranked.length, listed.length, (await ForeverLogGuild.findById("kilta").lean())?.worldRanks.length], [1, 1, 2]);
+  limited = false;
+  await at(557);
+  assert.deepEqual([ranked.length, (await ForeverWorker.findById("logs").lean())?.errorCode], [0, undefined], "and wait for the next hour");
   await ForeverLogKill.deleteMany({ report: "vanhasivu" });
 
   // An alt of a logged raider: the boss was not its own kill.

@@ -98,7 +98,7 @@
 
 /* A row of boss icons, shrinking together where they would not fit. */
 .bossIcons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, var(--boss-icon)); gap: 3px; }
-.bossIcons > * { display: grid; grid-template-columns: minmax(0, 1fr); }
+.bossIcons > :not([popover]) { display: grid; grid-template-columns: minmax(0, 1fr); }
 .bossIcons > a { border-radius: 4px; transition: filter .15s; }
 .bossIcons > a:hover { filter: brightness(1.25); transition-duration: 0s; }
 .bossCount { color: #f2d498; font: 400 18px/1 Georgia, serif; font-variant-numeric: tabular-nums; }

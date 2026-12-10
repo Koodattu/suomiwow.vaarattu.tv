@@ -5,7 +5,7 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/f
 import { foreverGuildsCache, publicGuilds, publicGuildDetail } from "../src/features/forever/forever-guilds";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "../src/features/forever/forever-leaderboard.models";
 import { mockSnapshotStorage } from "./helpers/snapshot-cache";
-import { ForeverAccountSignal, ForeverCharacterDetail, ForeverItem, ForeverLogKill, ForeverTalentTree } from "../src/features/forever/forever-details.models";
+import { ForeverAccountSignal, ForeverCharacterDetail, ForeverItem, ForeverLogGuild, ForeverLogKill, ForeverTalentTree } from "../src/features/forever/forever-details.models";
 import { foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecordsCache } from "../src/features/forever/forever-records";
 import { clearForeverVisibilityCache } from "../src/features/forever/forever-visibility";
@@ -77,6 +77,7 @@ test("public roster includes untracked members without exposing admin fields", a
   t.after(() => Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop()]));
   t.mock.method(ForeverCharacterDetail, "find", () => query([]));
   t.mock.method(ForeverLogKill, "find", () => query([]));
+  t.mock.method(ForeverLogGuild, "findById", () => query(null));
   t.mock.method(ForeverAccountSignal, "find", () => query([]));
   t.mock.method(ForeverItem, "find", () => query([]));
   t.mock.method(ForeverTalentTree, "find", () => query([]));
@@ -104,7 +105,7 @@ test("public roster includes untracked members without exposing admin fields", a
   assert.equal("languageAssessment" in result, false);
   assert.equal("failures" in result, false);
   const { raids, ...overview } = result.overview;
-  assert.deepEqual(overview, { level60: 0, classes60: [], averageItemLevel: null, gearedMembers: 0, topGeared: [] });
+  assert.deepEqual(overview, { level60: 0, classes60: [], averageItemLevel: null, gearedMembers: 0, topGeared: [], raidRank: null });
   assert.deepEqual(raids.map(raid => [raid.instance, raid.killed, raid.bosses.length]), [["Barrow Deeps", 0, 8], ["Hyjal Summit", 0, 13], ["Onyxia's Lair", 0, 1]],
     "current raids are listed before anyone has a kill");
 });

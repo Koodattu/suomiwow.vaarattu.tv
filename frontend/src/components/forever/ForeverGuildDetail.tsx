@@ -36,6 +36,7 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
       note: overview?.gearedMembers ? t("guilds.geared", { count: overview.gearedMembers }) : undefined },
     { label: t("guilds.bossesKilled"), value: current.length ? t("raids.bosses", { killed: current.reduce((sum, raid) => sum + raid.killed, 0),
       total: current.reduce((sum, raid) => sum + raid.bossCount, 0) }) : "—" },
+    ...overview?.raidRank ? [{ label: t("guilds.finnishRank"), value: t("guilds.placing", { place: overview.raidRank }) }] : [],
   ];
   return <section className={styles.hero} aria-labelledby="forever-guild-name">
     <Suspense fallback={<Link className={styles.back} href="/forever/guilds" aria-label={t("guilds.back")}><FiArrowLeft aria-hidden="true" /></Link>}>
@@ -70,9 +71,13 @@ function RaidPanel({ raids }: { raids: Overview["raids"] }) {
       <RaidIcon icon={raid.icon} size={40} />
       <Link className={styles.raidName} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
         <strong>{raid.instance}</strong>
-        <small>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={raid.clearApproximate} compact /></>
-          : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
-          : raid.size ? t("raids.players", { count: raid.size }) : null}</small>
+        <small>
+          <span>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={raid.clearApproximate} compact /></>
+            : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
+            : raid.size ? t("raids.players", { count: raid.size }) : null}</span>
+          {raid.rank && <b>{t("guilds.rankFinland", { place: raid.rank })}</b>}
+          {raid.worldRank && <b title={t("guilds.worldRankSource")}>{t("guilds.rankWorld", { place: raid.worldRank })}</b>}
+        </small>
       </Link>
       <BossCount bosses={bosses} />
       <BossIcons bosses={bosses} />

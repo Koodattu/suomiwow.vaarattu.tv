@@ -109,6 +109,8 @@ const workerSchema = new Schema({
   onlineSince: Date,
   /** When our guilds were last looked up on Warcraft Logs, and when logs of unlogged kills were last searched for. */
   logGuildsMatchedAt: Date, logsSearchedAt: Date,
+  /** When their world ranks were last read there. */
+  logRanksReadAt: Date,
   /** When items with a random suffix, once rejected by the item name check, were queued again (once). */
   suffixItemsRequeuedAt: Date,
 }, { collection: "forever_worker" });

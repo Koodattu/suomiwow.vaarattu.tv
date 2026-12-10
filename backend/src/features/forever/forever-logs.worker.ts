@@ -19,7 +19,8 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models"
 // raid was logged, that Warcraft Logs guild, or the player whose personal log it was, is listed from then on.
 //
 // The hourly points are shared with the retail guild updates. Roughly: a name lookup 0.03 points, one guild's list of
-// reports 1, one player's less, one character's 1, and reading a report 2, or 1 for its kills alone.
+// reports 1, one player's less, one character's 1, reading a report 2, or 1 for its kills alone, and one guild's world
+// ranks 1.5.
 const INTERVAL = 15_000;
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const MATCH_INTERVAL = 10 * MINUTE;
@@ -34,17 +35,20 @@ const SEARCH_INTERVAL = 10 * MINUTE;
 const SEARCH_AGAIN = 24 * HOUR;
 const SEARCHED_RAIDERS = 8;
 const SEARCHES_PER_TURN = 5;
+const RANKS_INTERVAL = HOUR;
 /** This many of the raiders looked up must share a report for it to be read as their guild's raid. */
 const SHARED_BY = 3;
 const MAX_FAILURES = 5;
 const LEASE = 10 * MINUTE;
 /** Points left for everything else; below this the worker waits for the next hour. */
 const MIN_CAPACITY = 0.3;
-const RAID_ZONES = new Set([3001, 3002, 3003]);
+const RANKED_RAIDS = FOREVER_RAIDS.flatMap(({ key, zone }) => zone ? [{ key, zone }] : []);
+const RAID_ZONES = new Set(RANKED_RAIDS.map(raid => raid.zone));
 const OPENED = Math.min(...FOREVER_RAIDS.flatMap(raid => raid.opensAt ? [Date.parse(raid.opensAt)] : []));
 
 export interface ListedReport { code: string; endTime: number; zone: { id: number } | null }
 export interface LoggedName { name: string; ruleset: string }
+export interface WorldRank { raid: string; rank: number }
 export interface LogsSource {
   /** The Warcraft Logs guild with each name, if there is one. */
   guildIds: (guilds: LoggedName[]) => Promise<(number | null)[]>;
@@ -59,6 +63,8 @@ export interface LogsSource {
   report: (code: string) => Promise<LogReportPayload | null>;
   /** The encounters killed in a report, for half the points of reading it. */
   killed: (code: string) => Promise<number[]>;
+  /** Each guild's world ranks, in the raids it has one in. */
+  worldRanks: (ids: number[]) => Promise<WorldRank[][]>;
   /** Whether the shared hourly points leave room for this worker. */
   hasBudget: () => Promise<boolean>;
 }
@@ -129,6 +135,15 @@ const warcraftLogs: LogsSource = {
       `query($code: String) { reportData { report(code: $code) { fights(killType: Kills) { encounterID } } } }`, { code }, false, 2, tracking(2));
     return (reportData.report?.fights ?? []).map(fight => fight.encounterID);
   },
+  async worldRanks(ids) {
+    type Ranking = { progress: { worldRank: { number: number } | null } | null } | null;
+    const zones = RANKED_RAIDS.map(({ zone }) => `z${zone}: zoneRanking(zoneId: ${zone}) { progress { worldRank { number } } }`).join(" ");
+    return (await each<Record<string, Ranking>>("guildData", ids.map(id => `guild(id: ${id}) { ${zones} }`), Math.ceil(ids.length * 1.5)))
+      .map(guild => RANKED_RAIDS.flatMap(({ key, zone }) => {
+        const rank = guild?.[`z${zone}`]?.progress?.worldRank?.number;
+        return rank ? [{ raid: key, rank }] : [];
+      }));
+  },
   async hasBudget() {
     await rateLimitService.refreshSharedState("client");
     return rateLimitService.canProceedBackground("client")
@@ -184,6 +199,11 @@ export class ForeverLogsRunner {
         await this.searchUnlogged(now);
         await save({ $set: { logsSearchedAt: now } });
       }
+      if (due(lease.logRanksReadAt, RANKS_INTERVAL)) {
+        // Marked first: ranks that cannot be read wait for the next hour instead of holding up the logs.
+        await save({ $set: { logRanksReadAt: now } });
+        await this.readWorldRanks();
+      }
       await save({ $set: { lastSuccessAt: new Date() }, $unset: { errorCode: 1 } });
     } catch (error) {
       nextRequestAt = new Date(Date.now() + 5 * MINUTE);
@@ -217,6 +237,19 @@ export class ForeverLogsRunner {
     if (ids.length) await this.saveListed((await this.source.guildReports(ids)).flat(), now.getTime());
     if (uploaders.length) await this.saveListed((await this.source.uploaderReports(uploaders)).flat(), now.getTime());
     await ForeverLogGuild.updateMany({ _id: { $in: guilds.map(guild => guild._id) } }, { $set: { nextListAt: new Date(now.getTime() + LIST_INTERVAL) } });
+  }
+
+  private async readWorldRanks() {
+    const guilds = await ForeverLogGuild.find({ "ids.0": { $exists: true } }).select("ids").sort({ _id: 1 }).lean();
+    for (let start = 0; start < guilds.length; start += GUILDS_PER_TURN) {
+      const batch = guilds.slice(start, start + GUILDS_PER_TURN), ids = [...new Set(batch.flatMap(guild => guild.ids))];
+      const ranks = new Map((await this.source.worldRanks(ids)).map((ranks, index) => [ids[index], ranks]));
+      await ForeverLogGuild.bulkWrite(batch.map(guild => {
+        // A guild can log under several pages; the one followed first counts where more than one has a rank.
+        const worldRanks = RANKED_RAIDS.flatMap(({ key }) => guild.ids.flatMap(id => ranks.get(id)!.filter(entry => entry.raid === key)).slice(0, 1));
+        return { updateOne: { filter: { _id: guild._id }, update: { $set: { worldRanks } } } };
+      }), { ordered: false });
+    }
   }
 
   /** Looks for the logs of guild kills that only Blizzard shows, under the guild's old pages and through the raiders who were there. */

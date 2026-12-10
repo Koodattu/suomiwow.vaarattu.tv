@@ -114,6 +114,8 @@ const logGuildSchema = new Schema({
   namesakes: { type: [Number], default: undefined },
   /** The last search for logs through its raiders, and the unlogged boss kills it was for. */
   searchedAt: Date, searchedFor: { type: [String], default: [] },
+  /** Its place among all guilds in the world in each raid, by progress, as Warcraft Logs ranks it. */
+  worldRanks: { type: [new Schema({ raid: { type: String, required: true }, rank: { type: Number, required: true } }, { _id: false })], default: [] },
 }, { collection: "forever_log_guilds", versionKey: false });
 logGuildSchema.index({ nextListAt: 1 }, { partialFilterExpression: { nextListAt: { $type: "date" } } });
 

@@ -1,6 +1,6 @@
 import { creditedGuild, groupKills, type KillEntry, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
 import { accountGroups } from "./forever-accounts";
-import { ForeverAccountSignal, ForeverCharacterDetail, ForeverLogKill } from "./forever-details.models";
+import { ForeverAccountSignal, ForeverCharacterDetail, ForeverLogGuild, ForeverLogKill } from "./forever-details.models";
 import { LOG_CLOCK_MARGIN, mergeLogKills, type LogKill, type MergedLogKill } from "./forever-log-kills";
 import { ForeverCharacter, ForeverGuild } from "./forever.models";
 import { foreverVisibility } from "./forever-visibility";
@@ -261,16 +261,21 @@ export async function foreverRaids(): Promise<ForeverRaidsSnapshot> {
   return page;
 }
 
-/** A guild's own progress in every current raid, and in the older ones it has credit in. */
+/** A guild's place among `rows`, best first, or null when it is not among them. */
+const placeOf = (rows: readonly { guild: PublicGuild }[], slug: string) => rows.findIndex(row => row.guild.slug === slug) + 1 || null;
+/** A guild's own progress and ranks in every current raid, and in the older ones it has credit in; and its rank in all current raids together. */
 export async function foreverGuildRaids(slug: string) {
-  return (await foreverRaidsCache.get()).raids.flatMap(raid => {
+  const [{ raids, overall }, logs] = await Promise.all([foreverRaidsCache.get(), ForeverLogGuild.findById(slug).select("worldRanks").lean()]);
+  return { raidRank: placeOf(overall, slug), raids: raids.flatMap(raid => {
     const row = raid.guilds.find(entry => entry.guild.slug === slug);
     if (!row && raid.legacy) return [];
     const killed = new Map(row?.bosses.map(entry => [entry.name, entry]) ?? []);
     return [{ key: raid.key, instance: raid.instance, size: raid.size, icon: raid.icon, opensAt: raid.opensAt, bossCount: raid.bossCount, killed: row?.killed ?? 0,
-      clearedAt: row?.clearedAt ?? null, clearApproximate: row?.clearApproximate ?? false,
+      clearedAt: row?.clearedAt ?? null, clearApproximate: row?.clearApproximate ?? false, rank: placeOf(raid.guilds, slug),
+      // Warcraft Logs also ranks guilds that have only tried the bosses.
+      worldRank: row ? logs?.worldRanks.find(entry => entry.raid === raid.key)?.rank ?? null : null,
       bosses: raid.bosses.map(entry => ({ name: entry.name, icon: entry.icon, kill: killed.get(entry.name) ?? null })) }];
-  });
+  }) };
 }
 
 /** The publicly logged raid boss kills with any of these characters. */

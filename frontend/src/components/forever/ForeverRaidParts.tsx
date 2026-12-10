@@ -40,21 +40,20 @@ export function BossIcons({ bosses, size = 26 }: { bosses: BossKill[]; size?: nu
     tooltip.style.top = `${top - offsetHeight - 6 >= 8 ? top - offsetHeight - 6 : bottom + 6}px`;
   }, [open]);
   const killed = bosses.filter(boss => boss.time).map(boss => boss.name).join(", ");
-  return <>
-    <span ref={row} className={styles.bossIcons} role={bosses.some(boss => boss.log) ? "group" : "img"} aria-label={killed || t("noKillsShort")} style={{ "--boss-icon": `${size}px` } as CSSProperties}
-      onPointerLeave={() => setOpen(null)}>
-      {bosses.map((boss, index) => {
-        const icon = <RaidIcon icon={boss.icon} size={size} grey={!boss.time} />;
-        return boss.log ? <a key={boss.name} href={logUrl(boss.log)} target="_blank" rel="noopener noreferrer" aria-label={`${boss.name}: ${t("viewLog")}`}
-          onPointerEnter={() => setOpen(index)} onFocus={() => setOpen(index)} onBlur={() => setOpen(null)}>{icon}</a>
-          : <span key={boss.name} onPointerEnter={() => setOpen(index)}>{icon}</span>;
-      })}
-    </span>
+  return <span ref={row} className={styles.bossIcons} role={bosses.some(boss => boss.log) ? "group" : "img"} aria-label={killed || t("noKillsShort")} style={{ "--boss-icon": `${size}px` } as CSSProperties}
+    onPointerLeave={() => setOpen(null)}>
+    {bosses.map((boss, index) => {
+      const icon = <RaidIcon icon={boss.icon} size={size} grey={!boss.time} />;
+      return boss.log ? <a key={boss.name} href={logUrl(boss.log)} target="_blank" rel="noopener noreferrer" aria-label={`${boss.name}: ${t("viewLog")}`}
+        onPointerEnter={() => setOpen(index)} onFocus={() => setOpen(index)} onBlur={() => setOpen(null)}>{icon}</a>
+        : <span key={boss.name} onPointerEnter={() => setOpen(index)}>{icon}</span>;
+    })}
+    {/* Inside the row: beside it, it would count as an item of the layout around the icons and move them from under the pointer. */}
     {open !== null && bosses[open] && <span key={open} ref={tip} popover="manual" className={styles.bossTip} aria-hidden="true">
       <strong>{bosses[open].name}</strong>{bosses[open].time ?? t("notKilled")}
       {bosses[open].log && <em>{t("viewLog")}</em>}
     </span>}
-  </>;
+  </span>;
 }
 
 /** An exact kill time, or the profile check that first showed the boss ("≈"). */

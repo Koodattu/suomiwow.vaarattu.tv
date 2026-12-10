@@ -117,14 +117,14 @@ export async function publicGuildDetail(id: Types.ObjectId | string) {
   const visibility = await foreverVisibility(members);
   const characters = members.filter(visibility.includes).map(({ source: _source, independentlyTracked: _independent, ...member }) => member);
   const tracked = new Map(characters.map(character => [character.slug, character]));
-  const [records, raids, { rows }] = await Promise.all([foreverGuildRecords(guild.slug), foreverGuildRaids(guild.slug), foreverRecordsCache.get()]);
+  const [records, progress, { rows }] = await Promise.all([foreverGuildRecords(guild.slug), foreverGuildRaids(guild.slug), foreverRecordsCache.get()]);
   const recordBySlug: Map<string, (typeof rows)[number]> = guild.region === "eu" ? new Map(rows.filter(row => row.guild?.slug === guild.slug).map(row => [row.slug, row])) : new Map();
   return {
     ...summary(guild, new Map(characters.map(character => [`${character.region}:${character.slug}`, character]))), armoryUrl: armoryUrl(guild, "guild"),
     overview: {
       level60: guild.roster.filter(member => member.level === 60).length,
       classes60: classes60(guild),
-      ...records, raids,
+      ...records, ...progress,
     },
     roster: guild.roster.map(member => {
       const character = tracked.get(member.slug), record = recordBySlug.get(member.slug);
