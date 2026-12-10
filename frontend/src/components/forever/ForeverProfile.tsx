@@ -164,37 +164,38 @@ export function ProfileGear({ profile }: { profile?: ForeverProfile }) {
   </div>;
 }
 
+/** Points per talent tree, such as "31 / 0 / 20"; nothing before any are spent. */
+export function TalentSplit({ profile }: { profile: ForeverProfile }) {
+  const t = useTranslations("forever.profile");
+  if (!profile.specs.some(spec => spec.points)) return null;
+  return <p className={styles.treeSplit} aria-label={t("talentSplit")}>{(profile.talentTree?.tabs ?? profile.specs).map(tree => tree.points).join(" / ")}</p>;
+}
+
 export function ProfileTalents({ profile, characterClass }: { profile: ForeverProfile; characterClass?: string | null }) {
   const t = useTranslations("forever.profile");
-  const spent = profile.specs.reduce((sum, spec) => sum + spec.points, 0);
-  if (!profile.specs.length || !spent) return <p className={styles.empty}>{t("noTalents")}</p>;
+  if (!profile.specs.some(spec => spec.points)) return <p className={styles.empty}>{t("noTalents")}</p>;
   if (profile.talentTree) {
     const { tabs, wowheadBuild } = profile.talentTree;
     return <TalentCalculator profile={profile} tabs={tabs} buildUrl={characterClass && wowheadBuild ? foreverWowheadBuildUrl(characterClass, wowheadBuild) : null} />;
   }
   // Before the game's trees are read, learned talents are listed per tree.
   const top = Math.max(...profile.specs.map(spec => spec.points));
-  return <>
-    <p className={styles.treeSplit} aria-label={t("talentSplit")}>{profile.specs.map(spec => spec.points).join(" / ")}</p>
-    <div className={styles.trees}>{profile.specs.map(spec => <section key={spec.name} className={styles.tree} data-main={spec.points === top || undefined} data-empty={spec.points === 0 || undefined}>
+  return <div className={styles.trees}>{profile.specs.map(spec => <section key={spec.name} className={styles.tree} data-main={spec.points === top || undefined} data-empty={spec.points === 0 || undefined}>
       <h4>{spec.icon && <Image src={spec.icon} alt="" width={36} height={36} unoptimized />}<span>{spec.name}</span><b>{spec.points}</b></h4>
       {spec.talents.length > 0 ? <ul>{spec.talents.map(talent => <Talent key={talent.id} talent={talent} />)}</ul>
         : <p className={styles.empty}>{t("noTreePoints")}</p>}
-    </section>)}</div>
-  </>;
+    </section>)}</div>;
 }
 
 /** The game's three talent trees: small on the tile, full size with ranks, names and Wowhead links in a dialog. */
 function TalentCalculator({ profile, tabs, buildUrl }: { profile: ForeverProfile; tabs: ForeverTalentTab[]; buildUrl: string | null }) {
   const t = useTranslations("forever.profile"), common = useTranslations("common");
   const dialog = useRef<HTMLDialogElement>(null), title = useId();
-  const split = tabs.map(tab => tab.points).join(" / ");
   const heading = (tab: ForeverTalentTab) => {
     const icon = profile.specs.find(spec => spec.name === tab.name)?.icon;
     return <>{icon && <Image src={icon} alt="" width={36} height={36} unoptimized />}{tab.name && <span>{tab.name}</span>}<b>{tab.points}</b></>;
   };
   return <>
-    <p className={styles.treeSplit} aria-label={t("talentSplit")}>{split}</p>
     <button type="button" className={styles.talentPreview} aria-haspopup="dialog" aria-label={t("openTalentTrees")} onClick={() => dialog.current?.showModal()}>
       {tabs.map((tab, index) => <span key={index} className={styles.previewTree} data-empty={tab.points === 0 || undefined}>
         <span className={styles.talentHeading}>{heading(tab)}</span><TalentGrid tab={tab} />
@@ -205,7 +206,7 @@ function TalentCalculator({ profile, tabs, buildUrl }: { profile: ForeverProfile
     <dialog ref={dialog} className={styles.talentDialog} aria-labelledby={title} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
       <div>
         <header>
-          <h2 id={title}>{t("talents")}</h2><span className={styles.treeSplit}>{split}</span>
+          <h2 id={title}>{t("talents")}</h2><TalentSplit profile={profile} />
           {buildUrl && <a className={styles.talentBuildLink} href={buildUrl} target="_blank" rel="noreferrer">{t("openInWowhead")}<FiExternalLink aria-hidden="true" /></a>}
           <button type="button" onClick={() => dialog.current?.close()} aria-label={common("close")}><FiX aria-hidden="true" /></button>
         </header>
@@ -290,15 +291,16 @@ function Talent({ talent }: { talent: ForeverProfile["specs"][number]["talents"]
 export function ProfileProfessions({ profile }: { profile: ForeverProfile }) {
   const t = useTranslations("forever.profile");
   if (!profile.professions.length) return <p className={styles.empty}>{t("noProfessions")}</p>;
-  const groups = [[t("primaryProfessions"), profile.professions.filter(entry => entry.primary)], [t("secondarySkills"), profile.professions.filter(entry => !entry.primary)]] as const;
+  const primary = profile.professions.filter(entry => entry.primary), secondary = profile.professions.filter(entry => !entry.primary);
   const list = (rows: ForeverProfile["professions"]) => <ul className={styles.professions}>{rows.map(profession => <li key={profession.name} data-maxed={profession.skill >= profession.max || undefined}>
     {profession.icon && <Image src={profession.icon} alt="" width={32} height={32} unoptimized />}
     <div><span>{profession.name}</span><strong>{profession.skill} / {profession.max}</strong>
       <meter min={0} max={profession.max} value={profession.skill} aria-label={profession.name} /></div>
   </li>)}</ul>;
-  return <div className={styles.professionGroups}>{groups.filter(([, rows]) => rows.length).map(([label, rows]) => <section key={label}>
-    <h4 className={styles.subheading}>{label}</h4>{list(rows)}
-  </section>)}</div>;
+  return <div className={styles.professionGroups}>
+    {primary.length > 0 && list(primary)}
+    {secondary.length > 0 && <section><h4 className={styles.subheading}>{t("secondarySkills")}</h4>{list(secondary)}</section>}
+  </div>;
 }
 
 // A short selection of Blizzard's statistics; epics equipped already leads the page.
@@ -361,7 +363,7 @@ export function ProfileAchievements({ profile }: { profile: ForeverProfile }) {
   if (!profile.statsFetchedAt) return <p className={styles.empty}>{t("noStats")}</p>;
   if (!profile.achievements.length) return <p className={styles.empty}>{t("noAchievements")}</p>;
   return <ol className={styles.achievements}>{profile.achievements.map(achievement => <li key={achievement.id}>
-    {achievement.icon ? <Image src={achievement.icon} width={32} height={32} alt="" unoptimized /> : <NoIcon aria-hidden="true" />}
+    {achievement.icon ? <Image src={achievement.icon} width={24} height={24} alt="" unoptimized /> : <NoIcon aria-hidden="true" />}
     <strong>{achievement.name}</strong><ForeverDate value={achievement.completedAt} compact="date" />
   </li>)}</ol>;
 }

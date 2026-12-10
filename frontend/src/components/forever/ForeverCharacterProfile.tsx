@@ -13,13 +13,13 @@ import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl
 import { CharacterDetails, useForeverCharacter } from "@/components/forever/ForeverCharacterDetails";
 import { classColor, Faction, ForeverDate, ForeverErrorMessage, Portrait, Skeleton, SkeletonLines, StreamerLink } from "@/components/forever/ForeverShared";
 import { GuildBadge, SpecIcon } from "@/components/forever/ForeverIcons";
-import { ProfileAchievements, ProfileGear, ProfileProfessions, ProfileRaids, ProfileRecords, ProfileTalents, RecordRanks } from "@/components/forever/ForeverProfile";
+import { ProfileAchievements, ProfileGear, ProfileProfessions, ProfileRaids, ProfileRecords, ProfileTalents, RecordRanks, TalentSplit } from "@/components/forever/ForeverProfile";
 import styles from "@/components/forever/forever.module.css";
 import profileStyles from "@/components/forever/profile.module.css";
 
 type Section = { key: string; label: string; icon: IconType };
 type Span = "third" | "twoThirds" | "full";
-type TileSection = Section & { span: Span; title?: string; content: () => ReactNode };
+type TileSection = Section & { span: Span; title?: string; aside?: () => ReactNode; content: () => ReactNode };
 const sectionId = (key: string) => `forever-${key}`;
 // Older links opened a tab; they now scroll to the matching section.
 const LEGACY_TABS: Record<string, string> = { overview: "gear", raids: "raids", talents: "talents", professions: "professions",
@@ -133,10 +133,10 @@ function Rail({ sections }: { sections: Section[] }) {
   </li>)}</ul></nav>;
 }
 
-/** A bento tile. `label` names a tile whose content brings its own heading. */
-function Tile({ id, title, label, span, children }: { id: string; title?: string; label?: string; span: Span; children: ReactNode }) {
+/** A bento tile. `label` names a tile whose content brings its own heading; `aside` sits at the end of the heading row. */
+function Tile({ id, title, label, span, aside, children }: { id: string; title?: string; label?: string; span: Span; aside?: ReactNode; children: ReactNode }) {
   return <section id={sectionId(id)} className={profileStyles.tile} data-span={span} aria-label={label} aria-labelledby={title ? `${sectionId(id)}-title` : undefined}>
-    {title && <h3 id={`${sectionId(id)}-title`}>{title}</h3>}{children}
+    {title && <header className={profileStyles.tileHead}><h3 id={`${sectionId(id)}-title`}>{title}</h3>{aside}</header>}{children}
   </section>;
 }
 
@@ -150,7 +150,7 @@ function Profile({ character, loading }: { character: ForeverCharacter; loading:
   const tiles: TileSection[] = hasProfile ? [
     ...(ranked ? [{ key: "records", label: t("profile.recordRanks"), icon: FiAward, span: "third" as const, content: () => <RecordRanks character={character} /> }] : []),
     { key: "raids", label: t("profile.raids"), icon: FiShield, span: ranked ? "twoThirds" : "full", content: () => <ProfileRaids profile={profile!} /> },
-    { key: "talents", label: t("profile.talents"), icon: FiStar, span: "twoThirds", content: () => <ProfileTalents profile={profile!} characterClass={character.className} /> },
+    { key: "talents", label: t("profile.talents"), icon: FiStar, span: "twoThirds", aside: () => <TalentSplit profile={profile!} />, content: () => <ProfileTalents profile={profile!} characterClass={character.className} /> },
     { key: "professions", label: t("profile.professions"), icon: FiTool, span: "third", content: () => <ProfileProfessions profile={profile!} /> },
     { key: "achievements", label: t("profile.achievements"), icon: FiCheckCircle, span: "twoThirds",
       title: profile ? t("profile.achievementCount", { count: profile.achievementCount }) : undefined, content: () => <ProfileAchievements profile={profile!} /> },
@@ -175,7 +175,7 @@ function Profile({ character, loading }: { character: ForeverCharacter; loading:
         {hasProfile ? <ProfileGear profile={profile} /> : <p className={profileStyles.notice}>{t("profile.noProfile")}</p>}
       </section>
       <div className={profileStyles.bento}>
-        {tiles.map(tile => <Tile key={tile.key} id={tile.key} title={tile.title ?? tile.label} span={tile.span}>{loading ? <SkeletonLines /> : tile.content()}</Tile>)}
+        {tiles.map(tile => <Tile key={tile.key} id={tile.key} title={tile.title ?? tile.label} span={tile.span} aside={loading ? null : tile.aside?.()}>{loading ? <SkeletonLines /> : tile.content()}</Tile>)}
         <Tile id="journey" label={t("profile.journey")} span="full">{loading ? <SkeletonLines lines={6} /> : <CharacterDetails key={character._id} character={character} />}</Tile>
       </div>
       {profile && <p className={profileStyles.sources}>
