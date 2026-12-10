@@ -2,68 +2,128 @@ import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
 import rateLimitService from "../../services/rate-limit.service";
 import warcraftLogsService from "../../services/warcraftlogs.service";
-import { FOREVER_RAIDS } from "./forever-raid-catalog";
+import { creditedGuild } from "./forever-details";
+import { FOREVER_RAIDS, raidEncounter } from "./forever-raid-catalog";
 import { parseLogReport, type LogReportPayload } from "./forever-log-kills";
-import { ForeverLogKill, ForeverLogReport } from "./forever-details.models";
-import { ForeverCharacter, ForeverWorker } from "./forever.models";
+import { buildForeverRaids } from "./forever-raids";
+import { ForeverLogGuild, ForeverLogKill, ForeverLogReport } from "./forever-details.models";
+import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models";
 
-// Reads public raid reports from Warcraft Logs' Forever site, which dates each boss kill and names everyone in it;
-// Blizzard shows most kills only after the players log out, and without a time. Few guilds here have claimed a guild
-// page there, so reports are matched by character instead of by guild: every ten minutes the site's recently updated
-// reports are listed, and the EU ones are read for our characters.
+// Reads our guilds' raid logs from Warcraft Logs' Forever site, which dates each boss kill and names everyone in it;
+// Blizzard shows most kills only after the players log out, and without a time.
 //
-// The hourly points are shared with the retail guild updates. Listing costs up to two points per hundred reports and
-// reading one report about two. Asking for fights in the list would cost several points per report, so it never does.
+// Only our own guilds' logs are read, so the cost follows the number of guilds we track and not how many log in Europe.
+// A guild's logs are found under the Warcraft Logs guild of the same name and ruleset. Some log under the page they had in
+// Classic, under another name, or as a player's personal log. So when Blizzard shows a guild's kill that no log explains,
+// the logs of its namesakes on Classic realms and the recent logs of a few of its raiders are looked up, and the Warcraft
+// Logs guild such a raid was logged under is listed from then on.
+//
+// The hourly points are shared with the retail guild updates. Roughly: a name lookup 0.03 points, one guild's list of
+// reports 1, one character's 1, and reading a report 2, or 1 for its kills alone.
 const INTERVAL = 15_000;
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
-const LIST_INTERVAL = 10 * MINUTE;
+const MATCH_INTERVAL = HOUR;
+const NAMES_PER_REQUEST = 100;
+const GUILDS_PER_TURN = 25;
 const READS_PER_TURN = 5;
-// Listing starts over this far before the last one, so clock differences hide no report.
-const LIST_OVERLAP = 5 * MINUTE;
-// After a longer gap (or on the first run) reports are listed by start time instead, one slice per turn.
-const CATCH_UP_AFTER = 2 * HOUR;
-const CATCH_UP_SLICE = 30 * MINUTE;
-// A raid can have been logged for this long before the gap began.
-const CATCH_UP_LEAD = 4 * HOUR;
-// Warcraft Logs refuses to go further into any list. The site's busiest hours hold far more reports than this.
-const MAX_PAGES = 25;
+// How often a guild's logs are listed: while it is raiding, and otherwise.
+const LIST_RAIDING = 10 * MINUTE;
+const LIST_IDLE = 30 * MINUTE;
 // Without new events for this long, a report is taken as finished.
 const SETTLED = 30 * MINUTE;
-// A live raid without our characters is looked at again this often: they may not have been in combat yet.
-const RECHECK = HOUR;
+const SEARCH_INTERVAL = 10 * MINUTE;
+// Logs can be uploaded long after the raid, so an unexplained kill is searched for again this often.
+const SEARCH_AGAIN = 24 * HOUR;
+const SEARCHED_RAIDERS = 8;
+const SEARCHES_PER_TURN = 5;
+/** This many of the raiders looked up must share a report for it to be read as their guild's raid. */
+const SHARED_BY = 3;
 const MAX_FAILURES = 5;
 const LEASE = 10 * MINUTE;
 /** Points left for everything else; below this the worker waits for the next hour. */
 const MIN_CAPACITY = 0.3;
 const RAID_ZONES = new Set([3001, 3002, 3003]);
-const opened = Math.min(...FOREVER_RAIDS.flatMap(raid => raid.opensAt ? [Date.parse(raid.opensAt)] : []));
+const OPENED = Math.min(...FOREVER_RAIDS.flatMap(raid => raid.opensAt ? [Date.parse(raid.opensAt)] : []));
 
-export interface ListedReport { code: string; endTime: number; region: { slug: string } | null; zone: { id: number } | null }
+export interface ListedReport { code: string; endTime: number; zone: { id: number } | null }
+export interface LoggedName { name: string; ruleset: string }
 export interface LogsSource {
-  list: (page: number, between?: { start: number; end: number }) => Promise<{ reports: ListedReport[]; more: boolean }>;
+  /** The Warcraft Logs guild with each name, if there is one. */
+  guildIds: (guilds: LoggedName[]) => Promise<(number | null)[]>;
+  /** Each guild's reports, most recently updated first. */
+  guildReports: (ids: number[]) => Promise<ListedReport[][]>;
+  /** Guilds of this name on the EU realms of Classic, whose pages can hold Forever logs too. */
+  classicGuildIds: (name: string) => Promise<number[]>;
+  /** Each character's recent reports. Logs filed under a Classic guild are missing from them. */
+  characterReports: (characters: LoggedName[]) => Promise<ListedReport[][]>;
   report: (code: string) => Promise<LogReportPayload | null>;
+  /** The encounters killed in a report, for half the points of reading it. */
+  killed: (code: string) => Promise<number[]>;
   /** Whether the shared hourly points leave room for this worker. */
   hasBudget: () => Promise<boolean>;
 }
 /** Warcraft Logs refused the request for lack of points; nothing is wrong with the report. */
 export class LogsRateLimited extends Error {}
 
-const tracking = (estimatedPoints: number) => ({ site: "forever" as const, estimatedPoints, sampleRateLimit: true,
+// Between them these know every Classic realm: "classic" the progressing and Anniversary ones, "vanilla" Era and Season of Discovery.
+const CLASSIC_SITES = ["classic", "vanilla"] as const;
+type Site = "forever" | typeof CLASSIC_SITES[number];
+const tracking = (estimatedPoints: number, site: Site = "forever") => ({ site, estimatedPoints, sampleRateLimit: true,
   onRateLimit: (): never => { throw new LogsRateLimited("Warcraft Logs points used up"); } });
+/** Asks for the same thing about many guilds or characters in one request. */
+async function each<T>(root: string, fields: string[], estimatedPoints: number, site?: Site): Promise<(T | null)[]> {
+  if (!fields.length) return [];
+  const data = await warcraftLogsService.query<Record<string, Record<string, T | null>>>(
+    `{ ${root} { ${fields.map((field, index) => `n${index}: ${field}`).join(" ")} } }`, {}, false, 2, tracking(estimatedPoints, site));
+  return fields.map((_, index) => data[root][`n${index}`] ?? null);
+}
+/** Warcraft Logs' Forever servers are the rulesets ("Roleplay PvP" is "roleplay-pvp"). */
+const identity = ({ name, ruleset }: LoggedName) =>
+  `name: ${JSON.stringify(name)}, serverSlug: ${JSON.stringify(ruleset.toLowerCase().replace(/\s+/g, "-"))}, serverRegion: "eu"`;
+const classicRealms = new Map<Site, string[]>();
+async function euRealms(site: Site): Promise<string[]> {
+  const known = classicRealms.get(site);
+  if (known) return known;
+  const { worldData } = await warcraftLogsService.query<{ worldData: { regions: { slug: string; servers: { data: { slug: string }[] } }[] } }>(
+    "{ worldData { regions { slug servers(limit: 100) { data { slug } } } } }", {}, false, 2, tracking(3, site));
+  const realms = worldData.regions.find(region => region.slug.toLowerCase() === "eu")?.servers.data.map(server => server.slug) ?? [];
+  classicRealms.set(site, realms);
+  return realms;
+}
+const REPORTS = "data { code endTime zone { id } }";
 const warcraftLogs: LogsSource = {
-  async list(page, between) {
-    const { reportData: { reports } } = await warcraftLogsService.query<{ reportData: { reports: { data: ListedReport[]; has_more_pages: boolean } } }>(
-      `query($page: Int, $start: Float, $end: Float) { reportData { reports(limit: 100, page: $page, startTime: $start, endTime: $end) {
-        has_more_pages data { code endTime region { slug } zone { id } } } } }`,
-      { page, start: between?.start, end: between?.end }, false, 2, tracking(2));
-    return { reports: reports.data, more: reports.has_more_pages };
+  async guildIds(guilds) {
+    return (await each<{ id: number }>("guildData", guilds.map(guild => `guild(${identity(guild)}) { id }`), 4)).map(guild => guild?.id ?? null);
+  },
+  async guildReports(ids) {
+    return (await each<{ data: ListedReport[] }>("reportData", ids.map(id => `reports(guildID: ${id}, limit: 100) { ${REPORTS} }`),
+      ids.length + 1)).map(reports => reports?.data ?? []);
+  },
+  async classicGuildIds(name) {
+    const ids = new Set<number>();
+    for (const site of CLASSIC_SITES) {
+      const guilds = await each<{ id: number }>("guildData", (await euRealms(site)).map(realm =>
+        `guild(name: ${JSON.stringify(name)}, serverSlug: ${JSON.stringify(realm)}, serverRegion: "eu") { id }`), 3, site);
+      for (const guild of guilds) if (guild) ids.add(guild.id);
+    }
+    return [...ids];
+  },
+  async characterReports(characters) {
+    return (await each<{ recentReports: { data: ListedReport[] } | null }>("characterData",
+      characters.map(character => `character(${identity(character)}) { recentReports(limit: 10) { ${REPORTS} } }`), characters.length + 1))
+      .map(character => character?.recentReports?.data ?? []);
   },
   async report(code) {
     const { reportData } = await warcraftLogsService.query<{ reportData: { report: LogReportPayload | null } }>(
-      `query($code: String) { reportData { report(code: $code) { startTime
+      `query($code: String) { reportData { report(code: $code) { startTime guild { id }
         fights(killType: Kills) { id encounterID endTime friendlyPlayers } masterData { actors(type: "Player") { id name } } } } }`,
       { code }, false, 2, tracking(3));
     return reportData.report;
+  },
+  async killed(code) {
+    const { reportData } = await warcraftLogsService.query<{ reportData: { report: { fights: { encounterID: number }[] | null } | null } }>(
+      `query($code: String) { reportData { report(code: $code) { fights(killType: Kills) { encounterID } } } }`, { code }, false, 2, tracking(2));
+    return (reportData.report?.fights ?? []).map(fight => fight.encounterID);
   },
   async hasBudget() {
     await rateLimitService.refreshSharedState("client");
@@ -72,14 +132,7 @@ const warcraftLogs: LogsSource = {
   },
 };
 
-type StoredReport = { raid: boolean; endTime: Date; readAt?: Date | null; followed?: boolean | null };
-/** When a report that has grown should be read: at once for our raids and new raids, otherwise when it is finished. */
-export function nextLogRead(report: StoredReport, now: number): Date {
-  if (report.followed || (report.raid && !report.readAt)) return new Date(now);
-  const finished = report.endTime.getTime() + SETTLED;
-  const recheck = report.raid && report.readAt ? report.readAt.getTime() + RECHECK : Infinity;
-  return new Date(Math.max(now, Math.min(finished, recheck)));
-}
+type Save = (update: object) => Promise<unknown>;
 
 export class ForeverLogsRunner {
   private timer?: NodeJS.Timeout;
@@ -109,74 +162,97 @@ export class ForeverLogsRunner {
       _id: "logs", nextRequestAt: { $lte: now }, $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }],
     }, { $set: { leaseToken: token, leaseUntil: new Date(now.getTime() + LEASE), lastTickAt: now } });
     if (!lease) return;
+    const save: Save = update => ForeverWorker.updateOne({ _id: "logs", leaseToken: token }, update);
+    const due = (last: Date | null | undefined, interval: number) => !last || now.getTime() - last.getTime() >= interval;
     let nextRequestAt = now;
     try {
       if (!await this.source.hasBudget()) { nextRequestAt = new Date(now.getTime() + 5 * MINUTE); return; }
-      const listedAt = lease.logsListedAt?.getTime();
-      const save = (update: object) => ForeverWorker.updateOne({ _id: "logs", leaseToken: token }, update);
-      if (lease.logsCatchUp) await this.catchUp(lease.logsCatchUp, save);
-      else if (!listedAt || now.getTime() - listedAt >= LIST_INTERVAL) {
-        const since = listedAt ?? opened;
-        if (now.getTime() - since <= CATCH_UP_AFTER && await this.listNewest(since, now.getTime())) await save({ $set: { logsListedAt: now } });
-        else await this.catchUp({ from: new Date(since - CATCH_UP_LEAD), startedAt: now }, save);
+      if (due(lease.logGuildsMatchedAt, MATCH_INTERVAL)) {
+        await this.matchGuilds(now);
+        await save({ $set: { logGuildsMatchedAt: now } });
       }
-      const due = await ForeverLogReport.find({ nextReadAt: { $type: "date", $lte: now } }).sort({ raid: -1, nextReadAt: 1, _id: 1 }).limit(READS_PER_TURN).lean();
-      for (const report of due) await this.readReport(report);
-      await ForeverWorker.updateOne({ _id: "logs", leaseToken: token }, { $set: { lastSuccessAt: new Date() }, $unset: { errorCode: 1 } });
+      await this.listGuilds(now);
+      for (const report of await ForeverLogReport.find({ nextReadAt: { $type: "date", $lte: now } }).sort({ nextReadAt: 1, _id: 1 }).limit(READS_PER_TURN).lean()) {
+        await this.readReport(report);
+      }
+      // Reading first leaves fewer kills unexplained.
+      if (due(lease.logsSearchedAt, SEARCH_INTERVAL) && !await ForeverLogReport.exists({ nextReadAt: { $type: "date", $lte: now } })) {
+        await this.searchUnlogged(now);
+        await save({ $set: { logsSearchedAt: now } });
+      }
+      await save({ $set: { lastSuccessAt: new Date() }, $unset: { errorCode: 1 } });
     } catch (error) {
       nextRequestAt = new Date(Date.now() + 5 * MINUTE);
-      await ForeverWorker.updateOne({ _id: "logs", leaseToken: token }, { $set: { errorCode: error instanceof LogsRateLimited ? "rate_limited" : "unavailable" } });
+      await save({ $set: { errorCode: error instanceof LogsRateLimited ? "rate_limited" : "unavailable" } });
       if (!(error instanceof LogsRateLimited)) throw error;
     } finally {
-      await ForeverWorker.updateOne({ _id: "logs", leaseToken: token }, { $max: { nextRequestAt }, $unset: { leaseToken: 1, leaseUntil: 1 } });
+      await save({ $max: { nextRequestAt }, $unset: { leaseToken: 1, leaseUntil: 1 } });
     }
   }
 
-  /** Lists reports updated since `since`. False when there are too many to reach them all this way. */
-  private async listNewest(since: number, now: number): Promise<boolean> {
-    // The most recently updated reports come first, and none can end after its last update. So a page where
-    // every report ended before the last listing has nothing new, and neither have the pages after it.
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const { reports, more } = await this.source.list(page);
-      await this.saveListed(reports, now);
-      if (!more || reports.every(report => report.endTime < since - LIST_OVERLAP)) return true;
-    }
-    return false;
-  }
-
-  /** Lists the next slice of a catch-up and saves how far it got, so running out of points loses no progress. */
-  private async catchUp({ from, startedAt }: { from: Date; startedAt: Date }, save: (update: object) => Promise<unknown>) {
-    const end = from.getTime() + CATCH_UP_SLICE;
-    await this.listBetween(from.getTime(), end);
-    // Reports updated while this ran are found by the next ordinary listing, which goes back to its start.
-    await save(end < startedAt.getTime() ? { $set: { logsCatchUp: { from: new Date(end), startedAt } } }
-      : { $set: { logsListedAt: startedAt }, $unset: { logsCatchUp: 1 } });
-  }
-
-  /** Lists every report that started between two times, halving the time until it fits in the pages allowed. */
-  private async listBetween(start: number, end: number): Promise<void> {
-    if (end - start > MINUTE && (await this.source.list(MAX_PAGES, { start, end })).more) {
-      const middle = Math.floor((start + end) / 2);
-      await this.listBetween(start, middle);
-      return this.listBetween(middle, end);
-    }
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const { reports, more } = await this.source.list(page, { start, end });
-      await this.saveListed(reports, Date.now());
-      if (!more) return;
+  /** Finds our guilds' namesakes on Warcraft Logs. A guild can create its page there at any time. */
+  private async matchGuilds(now: Date) {
+    const guilds = await ForeverGuild.find({ region: "eu", status: "approved", hidden: { $ne: true } }).select("slug name ruleset").lean();
+    await ForeverLogGuild.deleteMany({ _id: { $nin: guilds.map(guild => guild.slug) } });
+    const named = guilds.flatMap(guild => guild.ruleset ? [{ slug: guild.slug, name: guild.name, ruleset: guild.ruleset }] : []);
+    for (let start = 0; start < named.length; start += NAMES_PER_REQUEST) {
+      const batch = named.slice(start, start + NAMES_PER_REQUEST), ids = await this.source.guildIds(batch);
+      for (const [index, guild] of batch.entries()) if (ids[index]) await this.addLogGuild(guild.slug, ids[index]!, now);
     }
   }
 
-  /** Schedules EU reports that are new or have grown since they were last listed. */
+  /** Lists a Warcraft Logs guild's reports for one of our guilds from now on. */
+  private async addLogGuild(slug: string, id: number, now: Date) {
+    await ForeverLogGuild.updateOne({ _id: slug }, { $setOnInsert: { _id: slug } }, { upsert: true });
+    await ForeverLogGuild.updateOne({ _id: slug, ids: { $ne: id } }, { $push: { ids: id }, $set: { nextListAt: now } });
+  }
+
+  private async listGuilds(now: Date) {
+    const guilds = await ForeverLogGuild.find({ nextListAt: { $type: "date", $lte: now } }).sort({ nextListAt: 1, _id: 1 }).limit(GUILDS_PER_TURN).lean();
+    const ids = [...new Set(guilds.flatMap(guild => guild.ids))];
+    if (!ids.length) return;
+    const listed = new Map((await this.source.guildReports(ids)).map((reports, index) => [ids[index], reports]));
+    await this.saveListed([...listed.values()].flat(), now.getTime());
+    for (const guild of guilds) {
+      const latest = Math.max(0, ...guild.ids.flatMap(id => listed.get(id) ?? []).map(report => report.endTime));
+      await ForeverLogGuild.updateOne({ _id: guild._id }, { $set: { nextListAt: new Date(now.getTime() + (now.getTime() - latest < HOUR ? LIST_RAIDING : LIST_IDLE)) } });
+    }
+  }
+
+  /** Looks for the logs of guild kills that only Blizzard shows, under the guild's old pages and through the raiders who were there. */
+  private async searchUnlogged(now: Date) {
+    const unlogged = Object.entries((await buildForeverRaids()).unlogged);
+    const searched = new Map((await ForeverLogGuild.find({ _id: { $in: unlogged.map(([slug]) => slug) } }).lean()).map(guild => [guild._id, guild]));
+    const due = unlogged.filter(([slug, { bosses }]) => {
+      const known = searched.get(slug);
+      return !known?.searchedAt || now.getTime() - known.searchedAt.getTime() >= SEARCH_AGAIN || bosses.some(boss => !known.searchedFor.includes(boss));
+    }).slice(0, SEARCHES_PER_TURN);
+    const names = new Map((await ForeverGuild.find({ region: "eu", slug: { $in: due.map(([slug]) => slug) } }).select("slug name").lean()).map(guild => [guild.slug, guild.name]));
+    for (const [slug, { bosses, raiders }] of due) {
+      const namesakes = searched.get(slug)?.namesakes ?? await this.source.classicGuildIds(names.get(slug)!);
+      if (namesakes.length) await this.saveListed((await this.source.guildReports(namesakes)).flat(), now.getTime());
+      const characters = (await ForeverCharacter.find({ region: "eu", status: "tracked", slug: { $in: raiders }, ruleset: { $type: "string" } }).select("name ruleset")
+        .sort({ slug: 1 }).limit(SEARCHED_RAIDERS).lean()).flatMap(character => character.name ? [{ name: character.name, ruleset: character.ruleset! }] : []);
+      const shared = new Map<string, { report: ListedReport; raiders: number }>();
+      for (const reports of await this.source.characterReports(characters)) for (const report of reports) {
+        shared.set(report.code, { report, raiders: (shared.get(report.code)?.raiders ?? 0) + 1 });
+      }
+      await this.saveListed([...shared.values()].filter(entry => entry.raiders >= SHARED_BY).map(entry => entry.report), now.getTime());
+      await ForeverLogGuild.updateOne({ _id: slug }, { $set: { searchedAt: now, searchedFor: bosses, namesakes } }, { upsert: true });
+    }
+  }
+
+  /** Schedules reports that are new or have grown: raids at once, others when they have ended. */
   private async saveListed(listed: ListedReport[], now: number) {
-    const reports = listed.filter(report => report.region?.slug?.toLowerCase() === "eu" && report.endTime > opened);
+    // One log can run for a whole day of dungeons and raids, so what counts is when it ended.
+    const reports = listed.filter(report => report.endTime > OPENED);
     const stored = new Map((await ForeverLogReport.find({ _id: { $in: reports.map(report => report.code) } }).lean()).map(report => [report._id, report]));
     const writes = reports.flatMap(report => {
-      const known = stored.get(report.code), endTime = new Date(report.endTime);
+      const known = stored.get(report.code);
       if (known && known.endTime.getTime() >= report.endTime) return [];
       const raid = !!report.zone && RAID_ZONES.has(report.zone.id);
-      const nextReadAt = nextLogRead({ raid, endTime, readAt: known?.readAt, followed: known?.followed }, now);
-      return [{ updateOne: { filter: { _id: report.code }, update: { $set: { raid, endTime, nextReadAt, failures: 0 } }, upsert: true } }];
+      return [{ updateOne: { filter: { _id: report.code }, update: { $set: { raid, endTime: new Date(report.endTime), failures: 0,
+        nextReadAt: new Date(raid ? now : Math.max(now, report.endTime + SETTLED)) } }, upsert: true } }];
     });
     if (writes.length) await ForeverLogReport.bulkWrite(writes, { ordered: false });
   }
@@ -185,8 +261,11 @@ export class ForeverLogsRunner {
     // Events that arrive while this runs move `endTime` in the next listing, which schedules another read.
     const done = { _id: report._id, endTime: report.endTime };
     let payload: LogReportPayload | null;
-    try { payload = await this.source.report(report._id); }
-    catch (error) {
+    try {
+      // A raid logged together with dungeons can be filed under them, but most such reports hold no raid boss.
+      const read = report.raid || (await this.source.killed(report._id)).some(encounter => raidEncounter(encounter));
+      payload = read ? await this.source.report(report._id) : null;
+    } catch (error) {
       if (error instanceof LogsRateLimited) throw error;
       // Deleted or made private since it was listed, or the site failed: try a few times, then let it go.
       const failures = (report.failures ?? 0) + 1;
@@ -194,16 +273,18 @@ export class ForeverLogsRunner {
       await ForeverLogReport.updateOne(done, { $set: { failures, nextReadAt: failures >= MAX_FAILURES ? null : new Date(Date.now() + 10 * MINUTE * 2 ** failures) } });
       return;
     }
-    const readAt = new Date();
-    if (!payload) { await ForeverLogReport.updateOne(done, { $set: { readAt, nextReadAt: null } }); return; }
-    const { players, kills } = parseLogReport(report._id, payload, readAt.getTime());
-    const ours = new Map((await ForeverCharacter.find({ region: "eu", status: "tracked", slug: { $in: players } }).select("slug guild.slug").lean())
-      .map(character => [character.slug, character.guild?.slug ?? null]));
+    const readAt = new Date(), kills = payload ? parseLogReport(report._id, payload, readAt.getTime()) : [];
+    const guildOf = new Map((await ForeverCharacter.find({ region: "eu", status: "tracked", slug: { $in: [...new Set(kills.flatMap(kill => kill.players.map(player => player.slug)))] } })
+      .select("slug guild.slug").lean()).map(character => [character.slug, character.guild?.slug ?? null]));
+    for (const kill of kills) kill.players = kill.players.map(({ slug }) => ({ slug, ...(guildOf.get(slug) ? { guildSlug: guildOf.get(slug)! } : {}) }));
     // A kill never changes, so a later read keeps the guilds its players had when it was first seen.
-    if (kills.length) await ForeverLogKill.bulkWrite(kills.map(kill => ({ updateOne: { filter: { report: kill.report, fight: kill.fight },
-      update: { $setOnInsert: { bossKey: kill.bossKey, at: kill.at, players: kill.players.map(player => ({ slug: player.slug,
-        ...(ours.get(player.slug) ? { guildSlug: ours.get(player.slug)! } : {}) })) } }, upsert: true } })), { ordered: false });
-    await ForeverLogReport.updateOne(done, { $set: { readAt, nextReadAt: null, failures: 0, followed: ours.size > 0 && (report.raid || kills.length > 0) } });
+    if (kills.length) await ForeverLogKill.bulkWrite(kills.map(({ report: code, fight, ...kill }) => ({ updateOne: { filter: { report: code, fight },
+      update: { $setOnInsert: kill }, upsert: true } })), { ordered: false });
+    const logged = payload?.guild?.id;
+    if (logged) for (const slug of new Set(kills.map(kill => creditedGuild(kill.players.map(player => ({ guildSlug: player.guildSlug ?? null })), kill.players.length)))) {
+      if (slug && await ForeverGuild.exists({ region: "eu", slug, status: "approved", hidden: { $ne: true } })) await this.addLogGuild(slug, logged, readAt);
+    }
+    await ForeverLogReport.updateOne(done, { $set: { readAt, nextReadAt: null, failures: 0 } });
   }
 }
 

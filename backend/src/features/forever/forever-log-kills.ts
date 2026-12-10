@@ -6,6 +6,7 @@ import { raidBossKey, raidEncounter } from "./forever-raid-catalog";
 /** The parts of a report the worker asks for. Fight times are milliseconds from the report's start. */
 export interface LogReportPayload {
   startTime: number;
+  guild?: { id: number } | null;
   fights: { id: number; encounterID: number; endTime: number; friendlyPlayers: (number | null)[] | null }[] | null;
   masterData: { actors: { id: number; name: string }[] | null } | null;
 }
@@ -17,13 +18,13 @@ function playerSlug(name: string): string | null {
   try { return normalizeSlug(name.trim().replace(/\s+/g, "-")); } catch { return null; }
 }
 
-/** Every player in the report, and its raid boss kills with the players in each fight. `fights` must hold kills only. */
-export function parseLogReport(code: string, report: LogReportPayload, now = Date.now()): { players: string[]; kills: LogKill[] } {
+/** A report's raid boss kills with the players in each fight. `fights` must hold kills only. */
+export function parseLogReport(code: string, report: LogReportPayload, now = Date.now()): LogKill[] {
   const slugs = new Map((report.masterData?.actors ?? []).flatMap(actor => {
     const slug = playerSlug(actor.name);
     return slug ? [[actor.id, slug] as const] : [];
   }));
-  const kills = (report.fights ?? []).flatMap(fight => {
+  return (report.fights ?? []).flatMap(fight => {
     const encounter = raidEncounter(fight.encounterID), at = report.startTime + fight.endTime;
     // A logger's clock can be wrong; a kill from the future is not a usable time.
     if (!encounter || at > now + 5 * 60_000) return [];
@@ -31,7 +32,6 @@ export function parseLogReport(code: string, report: LogReportPayload, now = Dat
     return players.length ? [{ report: code, fight: fight.id, bossKey: raidBossKey(encounter.raid, encounter.boss), at: new Date(at),
       players: players.map(slug => ({ slug })) }] : [];
   });
-  return { players: [...new Set(slugs.values())], kills };
 }
 
 /** One kill, however many raiders logged it. */

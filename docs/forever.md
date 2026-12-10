@@ -540,25 +540,36 @@ guild-dependent.
 
 ## Warcraft Logs
 
-`forever-logs.worker.ts` reads public raid reports from `forever.warcraftlogs.com/api/v2/client` with the existing
-`WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Verified on 10 December 2026.
+`forever-logs.worker.ts` reads our guilds' raid logs from `forever.warcraftlogs.com/api/v2/client` with the existing
+`WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Only the logs of approved guilds are read, so the cost follows the number of guilds
+we track, not how many log in Europe. Verified on 10 December 2026.
 
-- **Matching is by character, not guild.** Most reports have no guild, only 23 of our 399 approved guilds matched a
-  Warcraft Logs guild by name, and some use another name there. A character's full name is the same on both sites.
-- Every ten minutes the most recently updated reports are listed, back to the previous listing. On the first run, after a
-  gap of over two hours, or when there are too many new reports, they are listed by start time instead (a catch-up), from four
-  hours before the gap or the raids' opening. Warcraft Logs refuses pages past 25 of any list, so a catch-up takes one half-hour
-  slice per 15-second turn and halves slices that do not fit. Its position is saved in `logsCatchUp`.
-- EU reports are then read, five per turn and raid zones first. A raid with our characters is read again whenever
-  it grows. One without them is checked again hourly or when it ends. Reports filed under dungeons can contain raid bosses
-  and are read once, 30 minutes after their last event.
-- `forever_log_reports` holds each report's schedule, and `forever_log_kills` each raid kill with its players and their guild
-  when it was first read. Encounter IDs are in `forever-raid-catalog.ts`. Logs of one kill by several raiders are
-  merged: the same boss within 15 minutes, sharing at least half the smaller group. The earliest gives the time.
+1. **Same name.** Every hour each approved guild is looked up by name and ruleset (the Forever sites' servers are the
+   rulesets). 23 of 399 had a page on 10 December. A linked guild's reports are listed every ten minutes while it raids and
+   every half hour otherwise.
+2. **Other pages.** Some guilds log elsewhere: EL Forever under "Exploding Labrats", Kartelli under its Anniversary page on
+   Spineshatter, and some raiders without a guild. When Blizzard shows a guild's kill that no log explains, two things are
+   looked up: guilds of that name on EU Classic realms, and the recent logs of up to eight of those raiders. A report at least
+   three of them share is read. This is repeated for each new unexplained boss, and daily.
+3. **Linking.** When a raid credited to our guild was logged under some Warcraft Logs guild, that guild is listed for ours
+   from then on. Names alone never link a guild outside step 1.
 
-**Points** are shared with the retail updates (9,000 an hour). Listing costs up to two points per 100 reports and reading one
-report two to three. The admin usage chart only records requests made by production, so tests from elsewhere do not show there. Never request `fights` in the report list: one such scan cost over 5,000 points. The worker waits
+A log filed under a differently named Classic page cannot be found this way, because characters' recent logs leave such
+reports out. Those kills keep Blizzard's approximate time.
+
+A raid report is read again whenever it grows. Reports filed under dungeons can contain raid bosses: 30 minutes after their
+last event their kills are checked, and they are read only if a raid boss is among them.
+
+`forever_log_guilds` holds each guild's Warcraft Logs guild IDs and last search, `forever_log_reports` each report's schedule,
+and `forever_log_kills` each raid kill with its players and their guild when it was first read. Encounter IDs are in
+`forever-raid-catalog.ts`. Logs of one kill by several raiders are merged: the same boss within 15 minutes, sharing at least
+half the smaller group. The earliest gives the time.
+
+**Points** are shared with the retail updates (9,000 an hour). Looking up 100 guild names costs about 3 points, listing one
+guild's reports 1, one character's recent reports 1, and reading a report 2, or 1 for its kills alone. The first run on
+10 December cost 134 points in all. Never request `fights` in a report list: one such scan cost over 5,000 points. The worker waits
 while less than 30% of the hourly points is left for background work. Its state is the `logs` document in `forever_worker`.
+The admin usage chart only records requests made by production.
 
 ## Blizzard API sources
 
@@ -673,7 +684,7 @@ achievements document. A completion not yet published is checked again with the 
 ## Storage and worker
 
 All feature data is in `forever_characters`, `forever_guilds`, `forever_worker`,
-`forever_request_limits`, `forever_log_reports`, `forever_log_kills`, `forever_character_details`, `forever_items`, `forever_media` and `forever_appearances`. No retail model, raid, character identity, or CCG
+`forever_request_limits`, `forever_log_guilds`, `forever_log_reports`, `forever_log_kills`, `forever_character_details`, `forever_items`, `forever_media` and `forever_appearances`. No retail model, raid, character identity, or CCG
 collection is used. Only the existing Discord session/admin checks and MongoDB
 connection are shared. The request-limit collection has a TTL index. Proposals
 retain the submitter's internal user ID for administration, never in public

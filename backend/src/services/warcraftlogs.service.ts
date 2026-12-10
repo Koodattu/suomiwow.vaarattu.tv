@@ -22,8 +22,8 @@ type WclQueryTrackingOptions = {
   estimatedPoints?: number;
   sampleRateLimit?: boolean;
   onRateLimit?: () => never;
-  /** WoW Forever has its own site and API host. The token and the hourly points are shared with retail. */
-  site?: "www" | "forever";
+  /** Forever and Classic have their own sites and API hosts. The token and the hourly points are shared with retail. */
+  site?: "www" | "forever" | "classic" | "vanilla";
 };
 
 export function parseRetryAfterMs(retryAfter: string | null, nowMs = Date.now()): number {

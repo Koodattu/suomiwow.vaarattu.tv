@@ -7,7 +7,7 @@ import { armoryQueueHealth, failureDelay, lowLevelCharacters, LOW_LEVEL_RECHECK_
 import { visibleForeverCharacters } from "./forever-visibility";
 import { applyApprovedRoster, releaseRosterCoverage, retireMissingCharacters, scheduleUncoveredLowLevels } from "./forever-roster-sync";
 import { foreverSeedRecords } from "./forever-seed";
-import { ForeverAccountSignal, ForeverCharacterDetail, ForeverItem, ForeverLogKill, ForeverLogReport, ForeverMedia } from "./forever-details.models";
+import { ForeverAccountSignal, ForeverCharacterDetail, ForeverItem, ForeverLogGuild, ForeverLogKill, ForeverLogReport, ForeverMedia } from "./forever-details.models";
 import { seedAccountSignals } from "./forever-accounts";
 import { recordOnline } from "./forever-analytics-timeline";
 
@@ -22,7 +22,7 @@ const COVERAGE_SWEEP_MS = 30_000;
  * so API processes only ensure the indexes exist. */
 export async function initializeForever({ maintenance = true } = {}) {
   await Promise.all([ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker, ForeverCharacterDetail, ForeverItem, ForeverMedia,
-    ForeverAccountSignal, ForeverLogReport, ForeverLogKill].map(model => maintenance ? model.syncIndexes() : model.init()));
+    ForeverAccountSignal, ForeverLogGuild, ForeverLogReport, ForeverLogKill].map(model => maintenance ? model.syncIndexes() : model.init()));
   if (!maintenance) return;
   for (const id of ["armory", "twitch", "namegame", "blizzard", "wowhead", "logs"]) {
     try { await ForeverWorker.updateOne({ _id: id }, { $setOnInsert: { nextRequestAt: new Date() } }, { upsert: true }); }

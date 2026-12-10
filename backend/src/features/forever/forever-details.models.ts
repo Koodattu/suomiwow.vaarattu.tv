@@ -102,7 +102,20 @@ const wowheadTalentTreeSchema = new Schema({
 }, { collection: "forever_wowhead_talent_trees" });
 wowheadTalentTreeSchema.index({ "talents.definition": 1 });
 
-// Every public EU report Warcraft Logs lists for Forever, with when to read it next (forever-logs.worker.ts).
+// Where one of our guilds logs on Warcraft Logs (forever-logs.worker.ts). The `_id` is our guild's slug.
+const logGuildSchema = new Schema({
+  _id: { type: String, required: true },
+  /** Warcraft Logs guild IDs: its namesake there, and any guild its own raids were logged under. */
+  ids: { type: [Number], default: [] },
+  nextListAt: Date,
+  /** Guilds of the same name on Classic realms, once looked up. Listed only in searches, as most are other guilds. */
+  namesakes: { type: [Number], default: undefined },
+  /** The last search for logs through its raiders, and the unlogged boss kills it was for. */
+  searchedAt: Date, searchedFor: { type: [String], default: [] },
+}, { collection: "forever_log_guilds", versionKey: false });
+logGuildSchema.index({ nextListAt: 1 }, { partialFilterExpression: { nextListAt: { $type: "date" } } });
+
+// Every report found for our guilds, with when to read it next.
 const logReportSchema = new Schema({
   _id: { type: String, required: true },
   /** Filed under a raid on Warcraft Logs. Raids logged together with dungeons can be filed under the dungeons. */
@@ -110,9 +123,7 @@ const logReportSchema = new Schema({
   /** The report's latest event; it moves while the raid is being logged live. */
   endTime: { type: Date, required: true },
   readAt: Date, nextReadAt: Date, failures: { type: Number, default: 0 },
-  /** A raid with at least one of our characters, so it is read again as soon as it grows. */
-  followed: Boolean,
-}, { collection: "forever_log_reports" });
+}, { collection: "forever_log_reports", versionKey: false });
 logReportSchema.index({ nextReadAt: 1, _id: 1 }, { partialFilterExpression: { nextReadAt: { $type: "date" } } });
 
 // One raid boss kill in one report. Several raiders can log the same kill (mergeLogKills joins them). Every player is
@@ -125,6 +136,7 @@ const logKillSchema = new Schema({
 logKillSchema.index({ report: 1, fight: 1 }, { unique: true });
 logKillSchema.index({ "players.slug": 1 });
 
+export const ForeverLogGuild = mongoose.model("ForeverLogGuild", logGuildSchema);
 export const ForeverLogReport = mongoose.model("ForeverLogReport", logReportSchema);
 export const ForeverLogKill = mongoose.model("ForeverLogKill", logKillSchema);
 export const ForeverCharacterDetail = mongoose.model("ForeverCharacterDetail", detailSchema);

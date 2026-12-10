@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import mongoose from "mongoose";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
-import { ForeverAccountSignal, ForeverCharacterDetail, ForeverLogKill, ForeverLogReport } from "../src/features/forever/forever-details.models";
+import { ForeverAccountSignal, ForeverCharacterDetail, ForeverLogGuild, ForeverLogKill, ForeverLogReport } from "../src/features/forever/forever-details.models";
 import { initializeForever } from "../src/features/forever/forever.worker";
 import { ForeverLogsRunner, LogsRateLimited, type ListedReport } from "../src/features/forever/forever-logs.worker";
 import type { LogReportPayload } from "../src/features/forever/forever-log-kills";
@@ -29,8 +29,8 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   const kilta = raiders("kilta", 20), muu = raiders("muu", 20), hiljainen = raiders("hiljainen", 14);
   const rosters = { kilta, muu, hiljainen };
   for (const [slug, members] of Object.entries(rosters)) {
-    await ForeverGuild.create({ region: "eu", slug, name: slug, status: "approved", roster: members.map(member => ({ region: "eu", slug: member, name: member, level: 60 })) });
-    await ForeverCharacter.insertMany(members.map(member => ({ region: "eu", slug: member, name: member, level: 60, status: "tracked", source: "guild",
+    await ForeverGuild.create({ region: "eu", slug, name: slug, ruleset: "PvP", status: "approved", roster: members.map(member => ({ region: "eu", slug: member, name: member, level: 60 })) });
+    await ForeverCharacter.insertMany(members.map(member => ({ region: "eu", slug: member, name: member, ruleset: "PvP", level: 60, status: "tracked", source: "guild",
       guild: { region: "eu", slug, name: slug } })));
   }
   const fullName = (slug: string) => slug.split("-").map(part => part[0].toUpperCase() + part.slice(1)).join(" ");
@@ -39,76 +39,58 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
     return { startTime, masterData: { actors: names.map((slug, index) => ({ id: index + 1, name: fullName(slug) })) },
       fights: fights.map((fight, index) => ({ id: index + 1, encounterID: fight.encounterID, endTime: fight.at - startTime, friendlyPlayers: fight.players.map(slug => names.indexOf(slug) + 1) })) };
   };
-  const bandalar = opened + 14 * MINUTE, onyxia = opened + 29 * MINUTE + 35_000;
+  const bandalar = opened + 14 * MINUTE, gloomlurker = opened + 70 * MINUTE, onyxia = opened + 29 * MINUTE + 35_000;
   const reports = new Map<string, LogReportPayload>([
     ["kilta1", payload(opened - MINUTE, [{ encounterID: BANDALAR, at: bandalar, players: kilta }])],
     // The same kill from a second raider whose clock runs 134 seconds ahead.
     ["kilta2", payload(opened - MINUTE, [{ encounterID: BANDALAR, at: bandalar + 134_000, players: kilta }])],
-    // Three of our players in a raid of forty, logged with dungeons and so filed under them.
+    // Filed under dungeons: one really is a dungeon, the other a pickup Onyxia with three of Muu's players.
+    ["luola", payload(opened, [{ encounterID: 10329, at: opened + 20 * MINUTE, players: kilta.slice(0, 5) }])],
     ["pugi", payload(opened, [{ encounterID: ONYXIA, at: onyxia + 4_000, players: [...muu.slice(0, 3), ...raiders("vieras", 37)] }])],
   ]);
-  let listed: ListedReport[] = [];
-  let overflowing = false;
-  const listings: unknown[] = [], reads: string[] = [];
-  let limited = false, crowded = (_between: { start: number; end: number }) => false;
+  const report = (code: string, zone: number, endTime: number): ListedReport => ({ code, endTime, zone: { id: zone } });
+  // Kilta logs under its own name; Muu has no namesake on Warcraft Logs.
+  const byGuild = new Map([[1, [report("kilta1", 3002, bandalar), report("kilta2", 3002, bandalar + 134_000), report("luola", 3000, opened + 20 * MINUTE), report("vanha", 3000, opened - MINUTE)]], [7, [] as ListedReport[]], [8, [] as ListedReport[]], [9, [] as ListedReport[]]]);
+  const byCharacter = new Map<string, ListedReport[]>();
+  const matched: string[][] = [], listed: number[][] = [], asked: string[][] = [], reads: string[] = [], checked: string[] = [];
+  let limited = false;
   const logs = new ForeverLogsRunner({ hasBudget: async () => true,
-    list: async (page, between) => {
-      assert.ok(page <= 25, "Warcraft Logs refuses later pages");
-      if (between && page === 25) return { reports: [], more: crowded(between) };
-      listings.push(between ?? page);
-      return { reports: listed, more: overflowing && !between };
-    },
+    guildIds: async guilds => { matched.push(guilds.map(guild => `${guild.name}/${guild.ruleset}`)); return guilds.map(guild => guild.name === "kilta" ? 1 : null); },
+    guildReports: async ids => { listed.push(ids); return ids.map(id => byGuild.get(id) ?? []); },
+    classicGuildIds: async name => { asked.push([name]); return name === "hiljainen" ? [7, 8] : []; },
+    characterReports: async characters => { asked.push(characters.map(character => character.name)); return characters.map(character => byCharacter.get(character.name) ?? []); },
+    killed: async code => { checked.push(code); return (reports.get(code)?.fights ?? []).map(fight => fight.encounterID); },
     report: async code => { if (limited) throw new LogsRateLimited(); reads.push(code); return reports.get(code) ?? null; } });
-  const report = (code: string, zone: number, ended: number, region = "EU"): ListedReport => ({ code, endTime: ended, region: { slug: region }, zone: { id: zone } });
+  const clear = () => { for (const calls of [matched, listed, asked, reads, checked]) calls.length = 0; };
+  const at = async (minutes: number) => { t.mock.timers.setTime(opened + minutes * MINUTE); clear(); await logs.tick(); };
 
-  listed = [report("kilta1", 3002, bandalar), report("kilta2", 3002, bandalar + 134_000), report("pugi", 3000, opened + 30 * MINUTE), report("jenkit", 3002, bandalar, "US")];
-  await logs.tick();
-  assert.deepEqual(reads.sort(), ["kilta1", "kilta2", "pugi"], "only EU reports are read");
-  assert.equal((await ForeverLogReport.findById("kilta1").lean())?.followed, true);
+  await at(60);
+  assert.deepEqual(matched, [["hiljainen/PvP", "kilta/PvP", "muu/PvP"]]);
+  assert.deepEqual([listed, reads.sort(), checked], [[[1]], ["kilta1", "kilta2"], ["luola"]], "only our guild's own logs are read, and a dungeon report only for its kills");
 
-  // The raid goes on live: the listing shows the report has grown, and it is read again. A player changed guild meanwhile.
-  t.mock.timers.setTime(opened + 72 * MINUTE);
-  const gloomlurker = opened + 70 * MINUTE;
+  // The raid goes on live: its report has grown and is read again. A player changed guild meanwhile.
   reports.set("kilta1", payload(opened - MINUTE, [{ encounterID: BANDALAR, at: bandalar, players: kilta }, { encounterID: GLOOMLURKER, at: gloomlurker, players: kilta }]));
+  byGuild.get(1)![0] = report("kilta1", 3002, gloomlurker);
   await ForeverCharacter.updateOne({ slug: "kilta-a" }, { $set: { guild: { region: "eu", slug: "muu", name: "muu" } } });
-  listed = [report("kilta1", 3002, gloomlurker), report("kilta2", 3002, bandalar + 134_000)];
-  listings.length = reads.length = 0;
-  await logs.tick();
-  assert.deepEqual([listings, reads], [[1], ["kilta1"]], "one page of the newest reports, and only the one that grew");
+  await at(65);
+  assert.deepEqual([matched, listed, reads], [[], [], []], "a raiding guild is listed every ten minutes");
+  await at(72);
+  assert.deepEqual([listed, reads], [[[1]], ["kilta1"]], "only the report that grew is read again");
   const stored = await ForeverLogKill.findOne({ report: "kilta1", fight: 1 }).lean();
   assert.equal(stored?.players.find(player => player.slug === "kilta-a")?.guildSlug, "kilta", "a kill keeps the guild its players had");
 
   // Out of points: the report stays due and is read later.
-  t.mock.timers.setTime(opened + 90 * MINUTE);
+  byGuild.get(1)![0] = report("kilta1", 3002, opened + 80 * MINUTE);
   limited = true;
-  listed = [report("kilta1", 3002, opened + 88 * MINUTE)];
-  await logs.tick();
+  await at(90);
   assert.deepEqual([(await ForeverWorker.findById("logs").lean())?.errorCode, (await ForeverLogReport.findById("kilta1").lean())?.nextReadAt instanceof Date], ["rate_limited", true]);
-
-  // After a gap, reports are listed by start time from well before it, so a raid logged meanwhile is not missed.
-  t.mock.timers.setTime(opened + 300 * MINUTE);
   limited = false;
-  listed = [];
-  listings.length = reads.length = 0;
-  crowded = ({ start, end }) => start <= opened && end > opened && end - start > 10 * MINUTE;
-  await logs.tick();
+  await at(100);
   assert.deepEqual(reads, ["kilta1"]);
-  const catchingUp = async () => !!(await ForeverWorker.findById("logs").lean())?.logsCatchUp;
-  while (await catchingUp()) await logs.tick();
-  assert.equal((await ForeverWorker.findById("logs").lean())?.logsListedAt?.getTime(), opened + 300 * MINUTE);
-  const slices = listings as { start: number; end: number }[];
-  assert.ok(slices.some(slice => slice.end - slice.start < 10 * MINUTE), "a slice with too many reports is split");
-  assert.ok(slices[0].start < opened - 2 * 60 * MINUTE && slices[slices.length - 1].end >= opened + 300 * MINUTE);
-  assert.ok(slices.every((slice, index) => !index || slice.start === slices[index - 1].end), "without holes between slices");
-
-  // Too many reports since the last listing to page through: listed by start time as well.
-  t.mock.timers.setTime(opened + 311 * MINUTE);
-  listed = [report("jenkit", 3002, opened + 311 * MINUTE, "US")];
-  overflowing = true;
-  await logs.tick();
-  assert.equal(await catchingUp(), true);
-  while (await catchingUp()) await logs.tick();
-  overflowing = false;
+  await at(150);
+  assert.equal(listed.length, 1);
+  await at(170);
+  assert.equal(listed.length, 0, "a guild that is not raiding is listed every half hour");
 
   // Blizzard's evidence: Onyxia to the second for the three in the pug; an unlogged guild whose bosses show under both
   // achievement versions; and Kilta's own Bandalar, first seen hours after the logged kill. Raid achievements are
@@ -153,6 +135,36 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   const progress = characterRaidProgress(own as Parameters<typeof characterRaidProgress>[0], await characterLogKills(["kilta-b"])).find(entry => entry.key === "hyjal-summit")!;
   assert.deepEqual(progress.bosses.filter(boss => boss.killed).map(boss => [boss.name, boss.firstKillAt?.getTime(), boss.seenAt]), [["Bandalar", bandalar, null], ["Old Gloomlurker", gloomlurker, null]],
     "a logged kill replaces the profile check's approximate time");
+
+  // Kills only Blizzard shows are looked up through the raiders: Hiljainen logs under another name on Warcraft Logs.
+  assert.deepEqual(Object.entries((await buildForeverRaids()).unlogged).map(([slug, entry]) => [slug, entry.bosses, entry.raiders.length]),
+    [["kilta", ["onyxias-lair:onyxia"], 20], ["hiljainen", ["barrow-deeps:chillhowl"], 10]]);
+  const chillhowl = opened + 190 * MINUTE;
+  reports.set("hiljaa", { ...payload(opened, [{ encounterID: 3491, at: chillhowl, players: hiljainen.slice(0, 10) }]), guild: { id: 9 } });
+  const alone = report("yksin", 3003, chillhowl);
+  for (const slug of hiljainen.slice(0, 3)) byCharacter.set(slug, [report("hiljaa", 3003, chillhowl)]);
+  byCharacter.get("hiljainen-a")!.push(alone);
+  await at(320);
+  assert.deepEqual([asked.map(names => names.length), asked.flat().some(name => name.startsWith("muu"))], [[1, 8, 1, 8], false], "the name and eight raiders of each guild, and nobody's pickup raids");
+  assert.equal(await ForeverLogReport.exists({ _id: "yksin" }), null, "one raider's own log is not the guild's");
+  await at(331);
+  assert.deepEqual([reads, (await ForeverLogGuild.findById("hiljainen").lean())?.ids], [["hiljaa"], [9]], "its Warcraft Logs guild is remembered");
+  await at(332);
+  assert.deepEqual([listed.some(ids => ids.includes(9)), asked], [true, []], "and listed directly from then on, without searching again");
+  const found = (await buildForeverRaids()).raids.find(entry => entry.key === "barrow-deeps")!;
+  assert.deepEqual(found.guilds.map(row => [row.guild.slug, row.bosses.map(boss => [boss.name, boss.approximate, boss.at])]),
+    [["hiljainen", [["Chillhowl", false, new Date(chillhowl).toISOString()]]]]);
+
+  // A new boss, logged under the guild's old Classic page, which its raiders' profiles do not show.
+  const tangleclaw = opened + 400 * MINUTE;
+  reports.set("vanhasivu", { ...payload(opened, [{ encounterID: 3486, at: tangleclaw, players: hiljainen.slice(0, 10) }]), guild: { id: 8 } });
+  byGuild.set(8, [report("vanhasivu", 3003, tangleclaw)]);
+  await ForeverCharacterDetail.updateMany({ slug: { $in: hiljainen.slice(4, 10) } }, { $push: { "blizzard.raidCriteria": { id: 230801, seenAt: new Date(opened + 420 * MINUTE) } } });
+  await at(425);
+  assert.deepEqual([asked.map(names => names.length), listed.some(ids => ids.includes(8))], [[8], true], "namesakes are looked up once, then only listed");
+  await at(426);
+  assert.deepEqual([reads, (await ForeverLogGuild.findById("hiljainen").lean())?.ids], [["vanhasivu"], [9, 8]]);
+  await ForeverLogKill.deleteMany({ report: "vanhasivu" });
 
   // An alt of a logged raider: the boss was not its own kill.
   const alt = await ForeverCharacterDetail.findOne({ slug: muu[6] }).lean();

@@ -35,7 +35,9 @@ export interface ForeverRaidSummary {
 }
 export interface ForeverRaidsSnapshot { raids: ForeverRaidSummary[]; recent: ForeverKillEvent[]; trackedCharacters: number }
 /** The snapshot also keeps each guild's own latest kills, which the public page leaves out. */
-type StoredRaids = ForeverRaidsSnapshot & { guildKills: Record<string, ForeverKillEvent[]> };
+type StoredRaids = ForeverRaidsSnapshot & { guildKills: Record<string, ForeverKillEvent[]>;
+  /** Guilds whose kills of these bosses only Blizzard shows, with members who were there: the logs worker looks for their logs. */
+  unlogged: Record<string, { bosses: string[]; raiders: string[] }> };
 
 type Credit = { at: number; approximate: boolean; participants: number };
 type DetailRow = { _id: unknown; blizzard?: { bosses?: StoredBoss[]; raidCriteria?: RaidCriterionSeen[];
@@ -168,8 +170,18 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
     if (!known || (known.approximate && !value.approximate) || (known.approximate === value.approximate && value.at < known.at)) byGuild.set(slug, value);
     credits.set(bossKey, byGuild);
   };
+  const unloggedRaiders = new Map<string, { bosses: Set<string>; raiders: Set<string> }>();
+  const noteUnlogged = (bossKey: string, slug: string, characterIds: Iterable<string>) => {
+    const entry = unloggedRaiders.get(slug) ?? { bosses: new Set<string>(), raiders: new Set<string>() };
+    entry.bosses.add(bossKey);
+    for (const id of characterIds) entry.raiders.add(byId.get(id)!.slug);
+    unloggedRaiders.set(slug, entry);
+  };
+  for (const { group, event } of events) if (!group.log && !event.clear) {
+    noteUnlogged(group.bossKey, event.guild.slug, group.entries.filter(entry => entry.guildSlug === event.guild.slug).map(entry => entry.characterId));
+  }
   for (const { group, event } of events) credit(group.bossKey, event.guild.slug, { at: group.at, approximate: false, participants: event.participants.length });
-  const seen = new Map<string, Map<string, number>>();
+  const seen = new Map<string, Map<string, { at: number; characterId: string }>>();
   for (const detail of details) {
     const characterId = String(detail._id), slug = currentGuild(characterId);
     if (!slug || !guildBySlug.has(slug)) continue;
@@ -180,14 +192,16 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
       const account = accountOf(characterId);
       if ((witnessed.get(`${account}|${bossKey}`) ?? Infinity) - LOG_CLOCK_MARGIN <= seenAt) continue;
       // One entry per account, though both versions of a raid's achievement and every alt can list the boss.
-      const byAccount = seen.get(`${bossKey}|${slug}`) ?? new Map<string, number>();
-      byAccount.set(account, Math.min(seenAt, byAccount.get(account) ?? Infinity));
+      const byAccount = seen.get(`${bossKey}|${slug}`) ?? new Map<string, { at: number; characterId: string }>();
+      if (seenAt < (byAccount.get(account)?.at ?? Infinity)) byAccount.set(account, { at: seenAt, characterId });
       seen.set(`${bossKey}|${slug}`, byAccount);
     }
   }
   for (const [id, byAccount] of seen) {
-    const [bossKey, slug] = id.split("|"), times = [...byAccount.values()];
+    const [bossKey, slug] = id.split("|"), times = [...byAccount.values()].map(entry => entry.at);
     if (times.length < DATING_CRITERIA_MEMBER || times.length * 2 < sizeOf(bossKey)) continue;
+    // Even when another of the guild's groups logged this boss: this one may have been first.
+    noteUnlogged(bossKey, slug, [...byAccount.values()].map(entry => entry.characterId));
     credit(bossKey, slug, { at: times.sort((a, b) => a - b)[DATING_CRITERIA_MEMBER - 1], approximate: true, participants: times.length });
   }
 
@@ -233,14 +247,15 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
     const own = guildKills[event.guild.slug] ??= [];
     if (own.length < RECENT_PER_GUILD) own.push(event);
   }
-  return { raids, recent, guildKills, trackedCharacters: details.length };
+  const toSearch = Object.fromEntries([...unloggedRaiders].map(([slug, entry]) => [slug, { bosses: [...entry.bosses].sort(), raiders: [...entry.raiders] }]));
+  return { raids, recent, guildKills, unlogged: toSearch, trackedCharacters: details.length };
 }
 
 // Logs are listed every ten minutes and profiles checked every two hours; five minutes keeps the page current
 // without rescanning every tracked character's kill history twice a minute.
 export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v4", buildForeverRaids, undefined, 5 * 60_000);
 export async function foreverRaids(): Promise<ForeverRaidsSnapshot> {
-  const { guildKills: _guildKills, ...page } = await foreverRaidsCache.get();
+  const { guildKills: _guildKills, unlogged: _unlogged, ...page } = await foreverRaidsCache.get();
   return page;
 }
 
