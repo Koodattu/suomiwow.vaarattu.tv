@@ -36,8 +36,8 @@ export interface PublicForeverGuildDetail extends PublicForeverGuild {
   overview?: {
     level60: number; classes60: { name: string; count: number }[];
     averageItemLevel: number | null; gearedMembers: number; topGeared: ForeverRecordRow[];
-    raids: { key: string; instance: string; size: number | null; icon: string | null; opensAt: string | null; bossCount: number; killed: number; clearedAt: string | null;
-      bosses: { name: string; kill: { name: string; at: string; approximate: boolean } | null }[] }[];
+    raids: { key: string; instance: string; size: number | null; icon: string | null; opensAt: string | null; bossCount: number; killed: number; clearedAt: string | null; clearApproximate: boolean;
+      bosses: { name: string; icon: string | null; kill: { name: string; at: string; approximate: boolean } | null }[] }[];
     recentKills: ForeverKillEvent[];
   };
 }

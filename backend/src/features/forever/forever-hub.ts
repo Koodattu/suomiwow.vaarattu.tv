@@ -11,7 +11,7 @@ export async function foreverHub() {
     foreverAnalyticsCache.get(), publicGuilds(), foreverNamegameCache.get(), foreverRecords({ board: "itemLevel" }), foreverRaids(),
   ]);
   const top = records.rows[0];
-  const latestRaid = raids.recent[0];
+  const latestRaid = raids.recent.find(kill => !kill.clear);
   return {
     generatedAt: analytics.generatedAt, characters: analytics.total, guilds: guilds.length,
     levelsGained24h: analytics.levelsGained24h, milestones, featuredName: names[0]?.name ?? null,

@@ -42,7 +42,7 @@ function Standings({ raid }: { raid: ForeverRaidProgress }) {
       <span className={styles.rank} data-medal={index < 3 ? index + 1 : undefined}>{index + 1}</span>
       <div className={styles.standingGuild}>
         <GuildName guild={row.guild} size={30} />
-        <small>{row.clearedAt ? <>{t("cleared")} <KillTime at={row.clearedAt} approximate={false} /></>
+        <small>{row.clearedAt ? <>{t("cleared")} <KillTime at={row.clearedAt} approximate={row.clearApproximate} /></>
           : <>{t("latestProgress")} <KillTime at={row.reachedAt} approximate={row.approximate} /></>}</small>
       </div>
       <RaidPips killed={raid.bosses.map(boss => killed.has(boss.name))} total={raid.bossCount} />

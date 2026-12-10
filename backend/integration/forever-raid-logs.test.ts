@@ -48,34 +48,44 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
     ["luola", payload(opened, [{ encounterID: 10329, at: opened + 20 * MINUTE, players: kilta.slice(0, 5) }])],
     ["pugi", payload(opened, [{ encounterID: ONYXIA, at: onyxia + 4_000, players: [...muu.slice(0, 3), ...raiders("vieras", 37)] }])],
   ]);
+  // The second raider uploads without a guild.
+  reports.get("kilta2")!.owner = { id: 51 };
   const report = (code: string, zone: number, endTime: number): ListedReport => ({ code, endTime, zone: { id: zone } });
   // Kilta logs under its own name; Muu has no namesake on Warcraft Logs.
   const byGuild = new Map([[1, [report("kilta1", 3002, bandalar), report("kilta2", 3002, bandalar + 134_000), report("luola", 3000, opened + 20 * MINUTE), report("vanha", 3000, opened - MINUTE)]], [7, [] as ListedReport[]], [8, [] as ListedReport[]], [9, [] as ListedReport[]]]);
+  const byUploader = new Map<number, ListedReport[]>();
   const byCharacter = new Map<string, ListedReport[]>();
-  const matched: string[][] = [], listed: number[][] = [], asked: string[][] = [], reads: string[] = [], checked: string[] = [];
+  const matched: string[][] = [], listed: number[][] = [], uploaders: number[][] = [], asked: string[][] = [], reads: string[] = [], checked: string[] = [];
   let limited = false;
   const logs = new ForeverLogsRunner({ hasBudget: async () => true,
     guildIds: async guilds => { matched.push(guilds.map(guild => `${guild.name}/${guild.ruleset}`)); return guilds.map(guild => guild.name === "kilta" ? 1 : null); },
     guildReports: async ids => { listed.push(ids); return ids.map(id => byGuild.get(id) ?? []); },
+    uploaderReports: async ids => { uploaders.push(ids); return ids.map(id => byUploader.get(id) ?? []); },
     classicGuildIds: async name => { asked.push([name]); return name === "hiljainen" ? [7, 8] : []; },
     characterReports: async characters => { asked.push(characters.map(character => character.name)); return characters.map(character => byCharacter.get(character.name) ?? []); },
     killed: async code => { checked.push(code); return (reports.get(code)?.fights ?? []).map(fight => fight.encounterID); },
     report: async code => { if (limited) throw new LogsRateLimited(); reads.push(code); return reports.get(code) ?? null; } });
-  const clear = () => { for (const calls of [matched, listed, asked, reads, checked]) calls.length = 0; };
+  const clear = () => { for (const calls of [matched, listed, uploaders, asked, reads, checked]) calls.length = 0; };
   const at = async (minutes: number) => { t.mock.timers.setTime(opened + minutes * MINUTE); clear(); await logs.tick(); };
 
   await at(60);
   assert.deepEqual(matched, [["hiljainen/PvP", "kilta/PvP", "muu/PvP"]]);
   assert.deepEqual([listed, reads.sort(), checked], [[[1]], ["kilta1", "kilta2"], ["luola"]], "only our guild's own logs are read, and a dungeon report only for its kills");
 
+  await at(61);
+  assert.deepEqual([uploaders, reads], [[[51]], []], "the uploader of a personal log is listed from then on");
+
   // The raid goes on live: its report has grown and is read again. A player changed guild meanwhile.
   reports.set("kilta1", payload(opened - MINUTE, [{ encounterID: BANDALAR, at: bandalar, players: kilta }, { encounterID: GLOOMLURKER, at: gloomlurker, players: kilta }]));
   byGuild.get(1)![0] = report("kilta1", 3002, gloomlurker);
+  // So does the raider whose personal log was the guild's raid.
+  reports.set("kilta4", payload(opened - MINUTE, [{ encounterID: GLOOMLURKER, at: gloomlurker + 20_000, players: kilta }]));
+  byUploader.set(51, [report("kilta4", 3002, gloomlurker + 20_000), report("kilta2", 3002, bandalar + 134_000)]);
   await ForeverCharacter.updateOne({ slug: "kilta-a" }, { $set: { guild: { region: "eu", slug: "muu", name: "muu" } } });
   await at(65);
-  assert.deepEqual([matched, listed, reads], [[], [], []], "a raiding guild is listed every ten minutes");
+  assert.deepEqual([matched, listed, reads], [[], [], []], "a guild is listed every ten minutes");
   await at(72);
-  assert.deepEqual([listed, reads], [[[1]], ["kilta1"]], "only the report that grew is read again");
+  assert.deepEqual([listed, uploaders, reads], [[[1]], [[51]], ["kilta1", "kilta4"]], "only new reports and the one that grew are read, also from a raider who uploads without the guild");
   const stored = await ForeverLogKill.findOne({ report: "kilta1", fight: 1 }).lean();
   assert.equal(stored?.players.find(player => player.slug === "kilta-a")?.guildSlug, "kilta", "a kill keeps the guild its players had");
 
@@ -89,8 +99,8 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   assert.deepEqual(reads, ["kilta1"]);
   await at(150);
   assert.equal(listed.length, 1);
-  await at(170);
-  assert.equal(listed.length, 0, "a guild that is not raiding is listed every half hour");
+  await at(160);
+  assert.equal(listed.length, 1, "also when nobody is raiding");
 
   // Blizzard's evidence: Onyxia to the second for the three in the pug; an unlogged guild whose bosses show under both
   // achievement versions; and Kilta's own Bandalar, first seen hours after the logged kill. Raid achievements are
@@ -175,11 +185,13 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
     .find(entry => entry.key === "hyjal-summit")!.bosses.filter(boss => boss.killed).length;
   assert.deepEqual([await progressOf([muu[6]]), await progressOf([muu[6], "kilta-b"])], [1, 0]);
 
-  // Once logs show every boss, the last of them is the full clear.
+  // The last boss is the full clear, though nobody in the guild was there for all of them: each half of it came every other night.
   const rest = raid("hyjal-summit").bosses.slice(1).map(boss => boss.name).filter(name => name !== "Old Gloomlurker");
   await ForeverLogKill.insertMany(rest.map((name, index) => ({ report: "kilta3", fight: index + 1, bossKey: `hyjal-summit:${name.toLowerCase()}`,
-    at: new Date(opened + (300 + index) * MINUTE), players: kilta.map(slug => ({ slug, guildSlug: "kilta" })) })));
-  const cleared = (await buildForeverRaids()).raids.find(entry => entry.key === "hyjal-summit")!;
-  assert.deepEqual([cleared.guilds[0].killed, cleared.guilds[0].clearedAt, cleared.firstClear?.guild.slug],
-    [13, new Date(opened + (300 + rest.length - 1) * MINUTE).toISOString(), "kilta"]);
+    at: new Date(opened + (300 + index) * MINUTE), players: [...(index % 2 ? kilta.slice(0, 10) : kilta.slice(10)).map(slug => ({ slug, guildSlug: "kilta" })), ...raiders("vieras", 10).map(slug => ({ slug }))] })));
+  const after = await buildForeverRaids(), cleared = after.raids.find(entry => entry.key === "hyjal-summit")!;
+  const last = new Date(opened + (300 + rest.length - 1) * MINUTE).toISOString();
+  assert.deepEqual([cleared.guilds[0].killed, cleared.guilds[0].clearedAt, cleared.guilds[0].clearApproximate, cleared.firstClear?.guild.slug], [13, last, false, "kilta"]);
+  assert.deepEqual(after.recent.filter(kill => kill.clear || kill.at === last).map(kill => [kill.clear, kill.boss, kill.at]), [[true, "", last], [false, rest[rest.length - 1], last]],
+    "a full clear is shown once, above the kill that completed it");
 });

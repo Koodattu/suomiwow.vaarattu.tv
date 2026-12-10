@@ -94,7 +94,7 @@ export interface ForeverBossCredit { guild: ForeverPublicGuildRef; at: string; a
 export interface ForeverRaidProgress {
   key: string; instance: string; size: number | null; opensAt: string | null; legacy: boolean; icon: string | null; bossCount: number;
   bosses: { name: string; icon: string | null; first: ForeverBossCredit | null }[]; firstClear: ForeverBossCredit | null;
-  guilds: { guild: ForeverPublicGuildRef; killed: number; reachedAt: string; approximate: boolean; clearedAt: string | null;
+  guilds: { guild: ForeverPublicGuildRef; killed: number; reachedAt: string; approximate: boolean; clearedAt: string | null; clearApproximate: boolean;
     bosses: { name: string; at: string; approximate: boolean }[] }[];
 }
 export interface ForeverRaids { raids: ForeverRaidProgress[]; recent: ForeverKillEvent[]; trackedCharacters: number }

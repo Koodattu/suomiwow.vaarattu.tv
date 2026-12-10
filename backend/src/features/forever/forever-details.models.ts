@@ -107,6 +107,8 @@ const logGuildSchema = new Schema({
   _id: { type: String, required: true },
   /** Warcraft Logs guild IDs: its namesake there, and any guild its own raids were logged under. */
   ids: { type: [Number], default: [] },
+  /** Warcraft Logs users whose personal logs its raids were in. */
+  uploaders: { type: [Number], default: [] },
   nextListAt: Date,
   /** Guilds of the same name on Classic realms, once looked up. Listed only in searches, as most are other guilds. */
   namesakes: { type: [Number], default: undefined },

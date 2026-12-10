@@ -15,20 +15,18 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models"
 // Only our own guilds' logs are read, so the cost follows the number of guilds we track and not how many log in Europe.
 // A guild's logs are found under the Warcraft Logs guild of the same name and ruleset. Some log under the page they had in
 // Classic, under another name, or as a player's personal log. So when Blizzard shows a guild's kill that no log explains,
-// the logs of its namesakes on Classic realms and the recent logs of a few of its raiders are looked up, and the Warcraft
-// Logs guild such a raid was logged under is listed from then on.
+// the logs of its namesakes on Classic realms and the recent logs of a few of its raiders are looked up. Wherever a guild's
+// raid was logged, that Warcraft Logs guild, or the player whose personal log it was, is listed from then on.
 //
 // The hourly points are shared with the retail guild updates. Roughly: a name lookup 0.03 points, one guild's list of
-// reports 1, one character's 1, and reading a report 2, or 1 for its kills alone.
+// reports 1, one player's less, one character's 1, and reading a report 2, or 1 for its kills alone.
 const INTERVAL = 15_000;
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const MATCH_INTERVAL = HOUR;
 const NAMES_PER_REQUEST = 100;
 const GUILDS_PER_TURN = 25;
 const READS_PER_TURN = 5;
-// How often a guild's logs are listed: while it is raiding, and otherwise.
-const LIST_RAIDING = 10 * MINUTE;
-const LIST_IDLE = 30 * MINUTE;
+const LIST_INTERVAL = 10 * MINUTE;
 // Without new events for this long, a report is taken as finished.
 const SETTLED = 30 * MINUTE;
 const SEARCH_INTERVAL = 10 * MINUTE;
@@ -52,6 +50,8 @@ export interface LogsSource {
   guildIds: (guilds: LoggedName[]) => Promise<(number | null)[]>;
   /** Each guild's reports, most recently updated first. */
   guildReports: (ids: number[]) => Promise<ListedReport[][]>;
+  /** The personal logs of each Warcraft Logs user, most recently updated first. */
+  uploaderReports: (ids: number[]) => Promise<ListedReport[][]>;
   /** Guilds of this name on the EU realms of Classic, whose pages can hold Forever logs too. */
   classicGuildIds: (name: string) => Promise<number[]>;
   /** Each character's recent reports. Logs filed under a Classic guild are missing from them. */
@@ -99,6 +99,10 @@ const warcraftLogs: LogsSource = {
     return (await each<{ data: ListedReport[] }>("reportData", ids.map(id => `reports(guildID: ${id}, limit: 100) { ${REPORTS} }`),
       ids.length + 1)).map(reports => reports?.data ?? []);
   },
+  async uploaderReports(ids) {
+    return (await each<{ data: ListedReport[] }>("reportData", ids.map(id => `reports(userID: ${id}, limit: 100) { ${REPORTS} }`), 2))
+      .map(reports => reports?.data ?? []);
+  },
   async classicGuildIds(name) {
     const ids = new Set<number>();
     for (const site of CLASSIC_SITES) {
@@ -115,7 +119,7 @@ const warcraftLogs: LogsSource = {
   },
   async report(code) {
     const { reportData } = await warcraftLogsService.query<{ reportData: { report: LogReportPayload | null } }>(
-      `query($code: String) { reportData { report(code: $code) { startTime guild { id }
+      `query($code: String) { reportData { report(code: $code) { startTime guild { id } owner { id }
         fights(killType: Kills) { id encounterID endTime friendlyPlayers } masterData { actors(type: "Player") { id name } } } } }`,
       { code }, false, 2, tracking(3));
     return reportData.report;
@@ -197,26 +201,22 @@ export class ForeverLogsRunner {
     const named = guilds.flatMap(guild => guild.ruleset ? [{ slug: guild.slug, name: guild.name, ruleset: guild.ruleset }] : []);
     for (let start = 0; start < named.length; start += NAMES_PER_REQUEST) {
       const batch = named.slice(start, start + NAMES_PER_REQUEST), ids = await this.source.guildIds(batch);
-      for (const [index, guild] of batch.entries()) if (ids[index]) await this.addLogGuild(guild.slug, ids[index]!, now);
+      for (const [index, guild] of batch.entries()) if (ids[index]) await this.follow(guild.slug, { ids: ids[index]! }, now);
     }
   }
 
-  /** Lists a Warcraft Logs guild's reports for one of our guilds from now on. */
-  private async addLogGuild(slug: string, id: number, now: Date) {
+  /** Lists a Warcraft Logs guild's reports, or a player's personal ones, for one of our guilds from now on. */
+  private async follow(slug: string, source: { ids: number } | { uploaders: number }, now: Date) {
     await ForeverLogGuild.updateOne({ _id: slug }, { $setOnInsert: { _id: slug } }, { upsert: true });
-    await ForeverLogGuild.updateOne({ _id: slug, ids: { $ne: id } }, { $push: { ids: id }, $set: { nextListAt: now } });
+    await ForeverLogGuild.updateOne({ _id: slug, $nor: [source] }, { $push: source, $set: { nextListAt: now } });
   }
 
   private async listGuilds(now: Date) {
     const guilds = await ForeverLogGuild.find({ nextListAt: { $type: "date", $lte: now } }).sort({ nextListAt: 1, _id: 1 }).limit(GUILDS_PER_TURN).lean();
-    const ids = [...new Set(guilds.flatMap(guild => guild.ids))];
-    if (!ids.length) return;
-    const listed = new Map((await this.source.guildReports(ids)).map((reports, index) => [ids[index], reports]));
-    await this.saveListed([...listed.values()].flat(), now.getTime());
-    for (const guild of guilds) {
-      const latest = Math.max(0, ...guild.ids.flatMap(id => listed.get(id) ?? []).map(report => report.endTime));
-      await ForeverLogGuild.updateOne({ _id: guild._id }, { $set: { nextListAt: new Date(now.getTime() + (now.getTime() - latest < HOUR ? LIST_RAIDING : LIST_IDLE)) } });
-    }
+    const ids = [...new Set(guilds.flatMap(guild => guild.ids))], uploaders = [...new Set(guilds.flatMap(guild => guild.uploaders ?? []))];
+    if (ids.length) await this.saveListed((await this.source.guildReports(ids)).flat(), now.getTime());
+    if (uploaders.length) await this.saveListed((await this.source.uploaderReports(uploaders)).flat(), now.getTime());
+    await ForeverLogGuild.updateMany({ _id: { $in: guilds.map(guild => guild._id) } }, { $set: { nextListAt: new Date(now.getTime() + LIST_INTERVAL) } });
   }
 
   /** Looks for the logs of guild kills that only Blizzard shows, under the guild's old pages and through the raiders who were there. */
@@ -280,9 +280,9 @@ export class ForeverLogsRunner {
     // A kill never changes, so a later read keeps the guilds its players had when it was first seen.
     if (kills.length) await ForeverLogKill.bulkWrite(kills.map(({ report: code, fight, ...kill }) => ({ updateOne: { filter: { report: code, fight },
       update: { $setOnInsert: kill }, upsert: true } })), { ordered: false });
-    const logged = payload?.guild?.id;
-    if (logged) for (const slug of new Set(kills.map(kill => creditedGuild(kill.players.map(player => ({ guildSlug: player.guildSlug ?? null })), kill.players.length)))) {
-      if (slug && await ForeverGuild.exists({ region: "eu", slug, status: "approved", hidden: { $ne: true } })) await this.addLogGuild(slug, logged, readAt);
+    const source = payload?.guild ? { ids: payload.guild.id } : payload?.owner ? { uploaders: payload.owner.id } : null;
+    if (source) for (const slug of new Set(kills.map(kill => creditedGuild(kill.players.map(player => ({ guildSlug: player.guildSlug ?? null })), kill.players.length)))) {
+      if (slug && await ForeverGuild.exists({ region: "eu", slug, status: "approved", hidden: { $ne: true } })) await this.follow(slug, source, readAt);
     }
     await ForeverLogReport.updateOne(done, { $set: { readAt, nextReadAt: null, failures: 0 } });
   }

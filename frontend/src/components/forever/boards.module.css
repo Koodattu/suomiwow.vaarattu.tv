@@ -84,8 +84,27 @@
 .pips[data-compact] .pipRow i { width: 6px; height: 9px; }
 .pips[data-compact] b { font-size: 14px; }
 
+/* Raid cards: a character's or guild's kills, boss by boss. */
+.raidCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); align-items: start; gap: 12px; }
+.raidCard { --banner: #2a3a2e; overflow: hidden; border-radius: 10px; background: #0000002e; }
+.raidCard[data-raid="barrow-deeps"] { --banner: #1f4a57; }
+.raidCard[data-raid="hyjal-summit"] { --banner: #2f5a2c; }
+.raidCard[data-raid="onyxias-lair"] { --banner: #6a2a1b; }
+.raidCard header { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 12px 14px;
+  background: radial-gradient(ellipse at 10% 0%, var(--banner), transparent 80%); }
+.raidCard header > :last-child { grid-column: 1 / -1; justify-self: start; }
+.raidCard h4 { font: 400 19px/1.1 "Forever Display", Georgia, serif; }
+.raidCard h4 a { color: #f1d49a; transition: color .15s; }
+.raidCard h4 a:hover { color: #e6f6fd; }
+.raidCard header small { color: #90a3b2; font-size: 11px; }
+.raidCard ol { padding: 4px 14px 12px; }
+.raidCard li { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; color: #8f8a78; }
+.raidCard li[data-killed] { color: #eee9dc; }
+.raidCard li[data-killed] > span:first-child { color: #1eff00; }
+.raidCard li > span:last-child { color: #90a3b2; font-size: 12px; white-space: nowrap; }
+
 /* Kill feed */
-.feed { display: grid; gap: 4px; }
+.feed { display: grid; gap: 4px; container-type: inline-size; }
 .kill { display: grid; grid-template-columns: 82px auto minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 7px 14px; border-radius: 10px; background: #0000002e; }
 .kill[data-clear] { background: linear-gradient(110deg, #ffb35c1f, #0000002e 60%); }
 .kill time { color: #a3b6c6; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -95,6 +114,13 @@
 .killTitle .guildName { align-self: center; font-size: 13px; }
 .logLink { margin-left: auto; color: #90a3b2; font-size: 12px; transition: color .15s; }
 .logLink:hover { color: #f1e5c9; }
+@container (max-width: 560px) {
+  .kill { position: relative; grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; }
+  /* Beside the time, so it never takes a line of its own. */
+  .logLink { position: absolute; top: 7px; right: 14px; }
+  .kill time { grid-column: 2; }
+  .kill time + * { grid-area: 1 / 1 / span 2; }
+}
 
 @media (max-width: 900px) {
   .raidColumns { grid-template-columns: 1fr; }
@@ -110,13 +136,11 @@
   .bossList li { grid-template-columns: 22px auto minmax(0, 1fr); }
   .bossList li > :last-child { grid-column: 3; justify-content: flex-start; text-align: left; }
   .value { font-size: 18px; }
-  .kill { grid-template-columns: auto minmax(0, 1fr); }
-  .kill time { grid-column: 1 / -1; }
 }
-@media (prefers-reduced-motion: reduce) { .tabs a, .tabs a svg, .raidTabs a, .guildName, .logLink { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tabs a, .tabs a svg, .raidTabs a, .guildName, .logLink, .raidCard h4 a { transition: none; } }
 
 .results[aria-busy] { opacity: .7; transition: opacity .15s; }
 @media (prefers-reduced-motion: reduce) { .results[aria-busy] { transition: none; } }
 .tabDivider { flex: 0 0 1px; margin: 10px 3px; background: #ffffff1a; }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.tabs a:hover, .tabs a:hover svg, .guildName:hover, .raidTabs a:hover { transition-duration: 0s; }
+.tabs a:hover, .tabs a:hover svg, .guildName:hover, .raidTabs a:hover, .raidCard h4 a:hover { transition-duration: 0s; }

@@ -152,23 +152,6 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .ranks b { color: #f2d498; font: 400 17px Georgia, serif; font-variant-numeric: tabular-nums; }
 
 /* Raids */
-.raidCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); align-items: start; gap: 12px; }
-.raidCard { --banner: #2a3a2e; overflow: hidden; border-radius: 10px; background: var(--tile-inner); }
-.raidCard[data-raid="barrow-deeps"] { --banner: #1f4a57; }
-.raidCard[data-raid="hyjal-summit"] { --banner: #2f5a2c; }
-.raidCard[data-raid="onyxias-lair"] { --banner: #6a2a1b; }
-.raidCard header { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 12px 14px;
-  background: radial-gradient(ellipse at 10% 0%, var(--banner), transparent 80%); }
-.raidCard header > :last-child { grid-column: 1 / -1; justify-self: start; }
-.raidCard h4 { font: 400 19px/1.1 "Forever Display", Georgia, serif; }
-.raidCard h4 a { color: #f1d49a; transition: color .15s; }
-.raidCard h4 a:hover { color: #e6f6fd; }
-.raidCard header small { color: #90a3b2; font-size: 11px; }
-.raidCard ol { padding: 4px 14px 12px; }
-.raidCard li { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; color: #8f8a78; }
-.raidCard li[data-killed] { color: #eee9dc; }
-.raidCard li[data-killed] > span:first-child { color: #1eff00; }
-.raidCard li > span:last-child { color: #90a3b2; font-size: 12px; white-space: nowrap; }
 .kills { width: 100%; border-collapse: collapse; font-size: 13px; }
 .kills th, .kills td { padding: 6px 10px; text-align: left; vertical-align: top; }
 .kills thead th { color: #90a3b2; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
@@ -322,6 +305,6 @@ a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1
   .talentPreview .talentGrid { --cell: 21px; }
   .previewTree .talentHeading span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .talentPreview, .rail a, .rail a svg, .guild, .links a, .altsTrigger, .altsTrigger > svg, .altsPanel a, .slotLink, .ranks a, .rankText > span, .raidCard h4 a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .talentPreview, .rail a, .rail a svg, .guild, .links a, .altsTrigger, .altsTrigger > svg, .altsPanel a, .slotLink, .ranks a, .rankText > span { transition: none; } }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.rail a:hover, .guild:hover, .links a:hover, a.slotLink:hover, .ranks a:hover, .ranks a:hover .rankText > span, .raidCard h4 a:hover { transition-duration: 0s; }
+.rail a:hover, .guild:hover, .links a:hover, a.slotLink:hover, .ranks a:hover, .ranks a:hover .rankText > span { transition-duration: 0s; }

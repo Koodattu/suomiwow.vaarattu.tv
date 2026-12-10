@@ -7,6 +7,8 @@ import { raidBossKey, raidEncounter } from "./forever-raid-catalog";
 export interface LogReportPayload {
   startTime: number;
   guild?: { id: number } | null;
+  /** Who uploaded it. */
+  owner?: { id: number } | null;
   fights: { id: number; encounterID: number; endTime: number; friendlyPlayers: (number | null)[] | null }[] | null;
   masterData: { actors: { id: number; name: string }[] | null } | null;
 }

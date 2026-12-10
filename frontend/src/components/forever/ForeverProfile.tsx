@@ -3,14 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useId, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from "react";
-import { useFormatter, useNow, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { FiExternalLink, FiMaximize2, FiX } from "react-icons/fi";
 import { foreverWowheadBuildUrl, foreverWowheadItemUrl, foreverWowheadTalentUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey, type ForeverTalentTab } from "@/lib/forever-api";
 import { getRankColor } from "@/lib/utils";
 import { classColor, ForeverDate, Skeleton } from "./ForeverShared";
-import { CharacterRender, RaidIcon } from "./ForeverIcons";
+import { CharacterRender } from "./ForeverIcons";
 import ForeverModelViewer from "./ForeverModelViewer";
-import { KillTime, RaidOpens, raidStatus, RaidPips } from "./ForeverRaidParts";
+import { KillTime, RaidCard } from "./ForeverRaidParts";
+import boards from "./boards.module.css";
 import styles from "./profile.module.css";
 
 // Blizzard's quality colours, with rare and epic lifted slightly for small text on the dark board.
@@ -363,30 +364,15 @@ export function ProfileAchievements({ profile }: { profile: ForeverProfile }) {
 
 /** Raid cards per current raid, then kills in raids outside the catalog's current tier. */
 export function ProfileRaids({ profile }: { profile: ForeverProfile }) {
-  const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
+  const t = useTranslations("forever");
   const listed = new Set(profile.raids.map(raid => raid.instance));
   const other = profile.bosses.filter(row => !listed.has(row.instance));
   return <>
-    <div className={styles.raidCards}>{profile.raids.map(raid => { const entered = raid.bosses.some(boss => boss.killed); return <section key={raid.key} className={styles.raidCard} data-raid={raid.key} aria-label={raid.instance}>
-      <header>
-        <RaidIcon icon={raid.icon} size={44} />
-        <div><h4><Link href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>{raid.instance}</Link></h4>
-          <small>{t("raids.players", { count: raid.size })}{raid.clearedAt ? <> · {t("profile.cleared")} <ForeverDate value={raid.clearedAt} compact /></> : null}</small></div>
-        {raidStatus(raid, now.getTime()) === "upcoming" && !entered && raid.opensAt
-          ? <RaidOpens opensAt={raid.opensAt} />
-          : <RaidPips killed={raid.bosses.map(boss => boss.killed)} total={raid.bosses.length} />}
-      </header>
-      {/* Bosses are listed once the character has a kill there; the pips already say 0/N. */}
-      {entered && <ol>{raid.bosses.map(boss => <li key={boss.name} data-killed={boss.killed || undefined}>
-        <span aria-hidden="true">{boss.killed ? "✓" : "·"}</span>
-        <RaidIcon icon={boss.icon} size={20} />
-        <span>{boss.name}{boss.count > 1 ? <small> ×{boss.count}</small> : null}</span>
-        <span>{boss.firstKillAt ? <ForeverDate value={boss.firstKillAt} compact />
-          : boss.seenAt ? <KillTime at={boss.seenAt} approximate after={boss.seenAfter} compact />
-          : boss.beforeTracking ? <span className={styles.muted}>{t("profile.beforeTracking")}</span>
-          : <span className={styles.muted}>{t("profile.notKilledShort")}</span>}</span>
-      </li>)}</ol>}
-    </section>; })}</div>
+    <div className={boards.raidCards}>{profile.raids.map(raid => <RaidCard key={raid.key} raid={raid} cleared={raid.clearedAt && <ForeverDate value={raid.clearedAt} compact />}
+      bosses={raid.bosses.map(boss => ({ name: boss.name, icon: boss.icon, count: boss.count, time: !boss.killed ? null
+        : boss.firstKillAt ? <ForeverDate value={boss.firstKillAt} compact />
+        : boss.seenAt ? <KillTime at={boss.seenAt} approximate after={boss.seenAfter} compact />
+        : <span className={styles.muted}>{t("profile.beforeTracking")}</span> }))} />)}</div>
     {other.length > 0 && <><h4 className={styles.subheading}>{t("profile.otherRaids")}</h4><KillTable rows={other} /></>}
   </>;
 }
