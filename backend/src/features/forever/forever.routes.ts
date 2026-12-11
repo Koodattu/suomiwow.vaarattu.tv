@@ -8,6 +8,7 @@ import { namegameLeaderboard, namegameOverview } from "./forever-namegame";
 import { queueGuildLanguageAssessments } from "./forever-guild-language.worker";
 import { foreverGuildDirectory, publicGuildDetail } from "./forever-guilds";
 import { foreverHub, searchForeverHub } from "./forever-hub";
+import { guestNetwork } from "./forever-policy";
 import { foreverRaids } from "./forever-raids";
 import { foreverRecords } from "./forever-records";
 
@@ -51,9 +52,12 @@ foreverRouter.post("/proposals", requireDiscord, route(async (req, res) => {
   const result = await service.addCharacter(req.body?.url, "proposal", req.session.userId!);
   res.status(202); return result;
 }));
-foreverRouter.post("/characters/:id/refresh", requireDiscord, route(async (req, res) => {
-  const result = await service.requestRefresh(req.params.id, req.session.userId!); res.status(202); return result;
+// Open to guests: the limits are in requestRefresh.
+foreverRouter.post("/characters/:id/refresh", route(async (req, res) => {
+  const result = await service.requestRefresh(req.params.id, req.session?.userId ?? `guest:${guestNetwork(req.ip ?? "")}`);
+  res.status(202); return result;
 }));
+foreverRouter.get("/characters/:id/refresh", route(async (req) => service.refreshStatus(req.params.id)));
 foreverRouter.post("/guild-proposals", requireDiscord, route(async (req, res) => {
   const result = await service.addGuild(req.body?.url, "proposal", req.session.userId!);
   res.status(202); return result;

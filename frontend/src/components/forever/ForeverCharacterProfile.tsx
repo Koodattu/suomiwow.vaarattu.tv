@@ -11,7 +11,8 @@ import { FiAward, FiBarChart2, FiCheckCircle, FiChevronDown, FiShield, FiStar, F
 import ForeverHeader from "@/components/forever/ForeverHeader";
 import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl, foreverRouteIdentity, foreverWarcraftLogsCharacterUrl, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
 import { CharacterDetails, useForeverCharacter } from "@/components/forever/ForeverCharacterDetails";
-import { classColor, Faction, ForeverDate, ForeverErrorMessage, Portrait, Skeleton, SkeletonLines, StreamerLink } from "@/components/forever/ForeverShared";
+import { classColor, Faction, ForeverErrorMessage, Portrait, Skeleton, SkeletonLines, StreamerLink } from "@/components/forever/ForeverShared";
+import { ProfileFreshness } from "@/components/forever/ForeverFreshness";
 import { GuildBadge, SpecIcon } from "@/components/forever/ForeverIcons";
 import { ProfileAchievements, ProfileGear, ProfileProfessions, ProfileRaids, ProfileRecords, ProfileTalents, RecordRanks, TalentSplit } from "@/components/forever/ForeverProfile";
 import styles from "@/components/forever/forever.module.css";
@@ -25,7 +26,7 @@ const sectionId = (key: string) => `forever-${key}`;
 const LEGACY_TABS: Record<string, string> = { overview: "gear", raids: "raids", talents: "talents", professions: "professions",
   achievements: "achievements", statistics: "statistics", journey: "journey" };
 
-/** Name, identity line, key numbers and outbound links in one slim bar above the paperdoll.
+/** Name, identity line, data age, key numbers and outbound links in one slim bar above the paperdoll.
  * While loading it shows what is already known and placeholders for the rest. */
 function HeroBar({ character, loading }: { character: ForeverCharacter; loading: boolean }) {
   const t = useTranslations("forever"), format = useFormatter();
@@ -53,6 +54,7 @@ function HeroBar({ character, loading }: { character: ForeverCharacter; loading:
       <div className={profileStyles.meta}><Faction name={character.faction} />{character.ruleset && <span>{character.ruleset}</span>}<StreamerLink character={character} />
         <AltsMenu key={character._id} alts={character.alts ?? []} /></div>
     </div>
+    {!loading && <ProfileFreshness character={character} />}
     <dl className={profileStyles.quickStats}>{stats.map(stat => <div key={stat.label} title={stat.note}>
       <dt>{stat.label}</dt><dd>{stat.value ?? (loading ? <Skeleton width="2.5em" /> : "—")}</dd>
     </div>)}</dl>
@@ -181,10 +183,6 @@ function Profile({ character, loading }: { character: ForeverCharacter; loading:
         {tiles.map(tile => <Tile key={tile.key} id={tile.key} title={tile.title ?? tile.label} span={tile.span} aside={loading ? null : tile.aside?.()}>{loading ? <SkeletonLines /> : tile.content()}</Tile>)}
         <Tile id="journey" label={t("profile.journey")} span="full">{loading ? <SkeletonLines lines={6} /> : <CharacterDetails key={character._id} character={character} />}</Tile>
       </div>
-      {profile && <p className={profileStyles.sources}>
-        <span>{t("profile.armoryData")} <ForeverDate value={profile.armoryFetchedAt} /></span>
-        <span>{t("profile.statsData")} <ForeverDate value={profile.statsFetchedAt} /></span>
-      </p>}
     </div>
   </div>;
 }

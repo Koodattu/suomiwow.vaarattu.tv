@@ -243,9 +243,6 @@ a.guild:hover { color: #e6f6fd; }
 .progressFacts dd { color: #dce0d3; margin: 2px 0 0; font-size: 12px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .progressActions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; }
 .progressActions .button { min-height: 28px; padding: 3px 8px; font-size: 11px; }
-.progressActions .detailLink { display: inline-flex; align-items: center; min-height: 28px; }
-.detailLink { color: #7cc9ee; font-size: 11px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.detailLink:disabled { opacity: .5; cursor: default; }
 .progressDialog { position: relative; z-index: 80; color: #eee9dc; }
 .progressDialog :is(a, button, input, summary):focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; }
 .progressBackdrop { position: fixed; inset: 0; background: #020609d9; backdrop-filter: blur(4px); }

@@ -22,9 +22,9 @@
 .hero { position: relative; overflow-x: clip; border-radius: 12px; scroll-margin-top: 16px;
   background: radial-gradient(ellipse 45% 70% at 50% 58%, color-mix(in srgb, var(--class-color) 24%, transparent), transparent 70%),
     radial-gradient(ellipse 80% 40% at 50% 100%, #00000088, transparent 70%), linear-gradient(180deg, #0e202f, #0a1218 80%); }
-.heroBar { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px 24px; padding: 18px 22px 4px; }
-.heroBar > span:first-child { width: 56px; height: 56px; }
-.nameBlock { min-width: 0; }
+.heroBar { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 24px; padding: 14px 22px 4px; }
+.heroBar > span:first-child { grid-row: 1 / span 2; width: 56px; height: 56px; }
+.nameBlock { grid-row: 1 / span 2; min-width: 0; }
 .nameBlock h2 { font: 400 clamp(26px, 3vw, 36px)/1.05 Georgia, serif; overflow-wrap: anywhere; text-shadow: 0 2px 10px #000; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 4px; color: #c8d4de; font-size: 14px; }
 .line strong { color: #f2d498; }
@@ -49,11 +49,20 @@
 .altsPanel a > span:first-child { width: 36px; height: 36px; }
 .altText { display: grid; min-width: 0; color: #90a3b2; font-size: 12px; line-height: 1.35; }
 .altText strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.quickStats { display: flex; gap: 6px 26px; }
+/* The data's age and its refresh: there when wanted, quieter than everything around it. */
+.freshness { grid-column: 3 / -1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 12px; color: #90a3b2; font-size: 12px; }
+.freshness button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-right: -8px; padding: 4px 8px; border-radius: 6px; color: #b9c8d3; cursor: pointer; transition: color .15s, background .15s; }
+.freshness button:hover:enabled { background: #ffffff14; color: #f4e6c4; }
+.freshness button:disabled { color: #90a3b2; cursor: default; }
+.freshness button svg { width: 13px; height: 13px; }
+.freshness button[data-refreshing] svg { animation: freshness-turn 1s linear infinite; }
+.freshness p { flex-basis: 100%; color: #f0b4a6; text-align: right; }
+@keyframes freshness-turn { to { transform: rotate(360deg); } }
+.quickStats { grid-column: 3; grid-row: 2; display: flex; gap: 6px 26px; }
 .quickStats div { display: grid; gap: 1px; }
 .quickStats dt { color: #90a3b2; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .quickStats dd { color: #f2d498; font: 400 24px/1.1 Georgia, serif; font-variant-numeric: tabular-nums; }
-.links { display: flex; gap: 6px; }
+.links { grid-row: 2; justify-self: end; display: flex; gap: 6px; }
 .links a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #ffffff0d; transition: background .15s, transform .15s; }
 .links a:hover { background: #ffffff1f; transform: translateY(-1px); }
 .links img { width: 28px; height: 28px; object-fit: contain; }
@@ -136,7 +145,6 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 .tileHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .tileHead h3 { color: #6cc8ef; font: 600 12px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .subheading { margin: 4px 0 8px; color: #90a3b2; font: 600 11px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
-.sources { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; padding: 16px 16px 0; color: #8f8a78; font-size: 12px; }
 
 /* Record ranks */
 .ranks { display: grid; gap: 2px; }
@@ -267,9 +275,13 @@ a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1
   .rail a { flex-shrink: 0; white-space: nowrap; }
   .hero, .tile { scroll-margin-top: 64px; }
   .heroBar { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .quickStats { grid-column: 1 / -1; grid-row: 2; }
+  .quickStats { grid-column: 1 / -1; grid-row: 3; }
 }
 @media (max-width: 1000px) {
+  /* Two dates side by side would squeeze the name. */
+  .heroBar > span:first-child, .nameBlock, .links { grid-row: 1; }
+  .freshness { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+  .freshness p { text-align: left; }
   .bento { grid-template-columns: minmax(0, 1fr); }
   .tile[data-span] { grid-column: 1 / -1; }
 }
@@ -294,8 +306,10 @@ a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1
   .altsPanel { top: auto; right: 14px; left: 14px; width: auto; margin-top: 6px; }
   .heroBar > span:first-child { width: 48px; height: 48px; }
   /* Below the name, which needs the width. */
-  .links { grid-column: 2; grid-row: 2; }
-  .quickStats { grid-row: 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+  .links { grid-column: 2; grid-row: 2; justify-self: start; }
+  .freshness { grid-row: 3; }
+  .freshness button { min-height: 36px; }
+  .quickStats { grid-row: 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
   .quickStats dd { font-size: 20px; }
   .tile { padding: 14px; }
   /* The three small trees stay side by side; the dialog names them. */
@@ -303,6 +317,7 @@ a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1
   .talentPreview .talentGrid { --cell: 21px; }
   .previewTree .talentHeading span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .previewIcon, .rail a, .rail a svg, .guild, .links a, .altsTrigger, .altsTrigger > svg, .altsPanel a, .slotLink, .ranks a, .rankText > span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .previewIcon, .rail a, .rail a svg, .guild, .links a, .freshness button, .altsTrigger, .altsTrigger > svg, .altsPanel a, .slotLink, .ranks a, .rankText > span { transition: none; }
+  .freshness button[data-refreshing] svg { animation: none; } }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.rail a:hover, .guild:hover, .links a:hover, a.slotLink:hover, .ranks a:hover, .ranks a:hover .rankText > span { transition-duration: 0s; }
+.rail a:hover, .guild:hover, .links a:hover, .freshness button:hover, a.slotLink:hover, .ranks a:hover, .ranks a:hover .rankText > span { transition-duration: 0s; }

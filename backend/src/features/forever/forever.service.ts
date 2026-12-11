@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { guildsReadyForLanguageAssessment } from "./forever-guild-language";
 import { ForeverCharacter, ForeverGuild, ForeverRequestLimit, ForeverWorker } from "./forever.models";
 import { ArmoryError, armoryUrl, normalizeSlug, parseArmoryInput } from "./forever-armory";
-import { mayFetchProfile, mayRequestRefresh, MINUTE, profileFetchEligibility } from "./forever-policy";
+import { mayFetchProfile, MINUTE, profileFetchEligibility, REFRESH_COOLDOWN, REFRESHES_PER_HOUR, REFRESHES_PER_VISITOR, refreshState } from "./forever-policy";
 import { normalizeTwitchChannel } from "./forever-twitch";
 import { foreverVisibility, visibleForeverCharacters } from "./forever-visibility";
 import foreverRunner from "./forever.worker";
@@ -157,23 +157,39 @@ export async function adminRefreshNow(id: unknown) {
   return { refreshState: attempted ? (character.errorCode ? "failed" : "refreshed") : "prioritized" };
 }
 
-export async function requestRefresh(id: unknown, userId: string) {
-  await consumeLimit(userId, "refresh", 10);
-  const character = await ForeverCharacter.findOne({ ...await visibleForeverCharacters(), _id: objectId(id), status: "tracked" }).lean();
+const refreshFields = "refreshRequestedAt detailsRequestedAt refreshCooldownUntil errorCode statsFailures";
+async function refreshableCharacter(id: mongoose.Types.ObjectId) {
+  const character = await ForeverCharacter.findOne({ ...await visibleForeverCharacters(), _id: id, status: "tracked" })
+    .select(`${refreshFields} region level rosterLevel failures`).lean();
   if (!character) throw new ForeverError("not_found", 404);
+  return character;
+}
+
+/** How a character's refresh is going; its page asks every few seconds while one is under way. */
+export async function refreshStatus(id: unknown) {
+  return refreshState(await refreshableCharacter(objectId(id)));
+}
+
+/** Puts a character first in line for both its profile and its details. `visitor` is an account or a guest's network. */
+export async function requestRefresh(id: unknown, visitor: string) {
+  const characterId = objectId(id);
+  const character = await refreshableCharacter(characterId);
   if (!mayFetchProfile(character.level, character.rosterLevel)) throw new ForeverError("below_armory_level");
-  if (mayRequestRefresh(character)) {
-    await ForeverCharacter.updateOne({ _id: character._id, status: "tracked", failures: 0, nextFetchAt: character.nextFetchAt },
-      { $set: { nextFetchAt: new Date(), refreshQueuedAt: new Date() } });
-  }
-  // Also bring a level 60's gear and statistics forward, at most once per half hour per character.
-  if (character.level === 60) {
-    const details = await ForeverCharacterDetail.findById(character._id).select("blizzard.fetchedAt").lean();
-    const checkedAt = details?.blizzard?.fetchedAt?.getTime() ?? 0;
-    if (Date.now() - checkedAt >= 30 * 60_000) await ForeverCharacter.updateOne({ _id: character._id, status: "tracked" },
-      { $set: { statsNextCheckAt: new Date() } });
-  }
-  return { queued: true };
+  // A failed character waits for its own retry.
+  if (character.failures) throw new ForeverError("unavailable", 409);
+  const state = refreshState(character);
+  // Joining a refresh under way, or asking again too soon, costs the visitor nothing.
+  if (state.pending || state.availableAt) return state;
+  await consumeLimit(visitor, "refresh", REFRESHES_PER_VISITOR);
+  await consumeLimit("everyone", "refresh", REFRESHES_PER_HOUR);
+  const now = new Date();
+  // Of simultaneous requests only one starts; the others see its state.
+  await ForeverCharacter.updateOne({ _id: characterId, status: "tracked", failures: 0, refreshRequestedAt: null, detailsRequestedAt: null,
+    $or: [{ refreshCooldownUntil: null }, { refreshCooldownUntil: { $lte: now } }] },
+  { $set: { refreshRequestedAt: now, refreshCooldownUntil: new Date(now.getTime() + REFRESH_COOLDOWN),
+    // Without a known level there are no details to read yet; the first profile queues them.
+    ...(character.region === "eu" && character.level != null ? { detailsRequestedAt: now } : {}) } });
+  return refreshStatus(id);
 }
 
 export async function setGuildStatus(id: unknown, status: unknown) {
@@ -209,14 +225,15 @@ export async function characterDetail(id: unknown) {
     catch { throw new ForeverError("not_found", 404); }
   }
   // One indexed lookup, then the visibility policy for this character alone: the full filter is far larger than the query.
-  const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked gender`).lean();
+  const found = await ForeverCharacter.findOne({ ...identity, status: "tracked" }).select(`${publicFields} history source independentlyTracked gender ${refreshFields}`).lean();
   if (!found || !(await foreverVisibility([found])).includes(found)) throw new ForeverError("not_found", 404);
-  const { source: _source, independentlyTracked: _independent, gender, ...character } = found;
+  const { source: _source, independentlyTracked: _independent, gender, refreshRequestedAt, detailsRequestedAt, refreshCooldownUntil, statsFailures, ...character } = found;
   const alts = await accountCharacters(character._id);
   const [profile, guild, ranks, level60] = await Promise.all([characterProfile(character._id, character.region, character.level, alts.map(alt => alt.slug), { race: character.race, gender, className: character.className }),
     character.guild?.slug ? ForeverGuild.findOne({ region: character.guild.region, slug: character.guild.slug, status: "approved", hidden: { $ne: true } }).select("crest").lean() : null,
     foreverCharacterRanks(String(character._id)), foreverLevel60Placing(String(character._id))]);
-  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60, alts };
+  return { ...character, armoryUrl: armoryUrl(character as { region: "eu" | "us"; slug: string }), profile, guildCrest: guild?.crest ?? null, ranks, level60, alts,
+    refresh: refreshState({ refreshRequestedAt, detailsRequestedAt, refreshCooldownUntil, statsFailures, errorCode: character.errorCode }) };
 }
 
 /** Gear, talents, professions, records, boss kills and achievements, each with the time Blizzard data was read. */

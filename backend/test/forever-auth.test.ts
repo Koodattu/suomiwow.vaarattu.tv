@@ -19,7 +19,7 @@ test("Forever mutation routes require Discord login and admin routes reject ordi
   const server = app.listen(0); await new Promise<void>((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
-    for (const path of ["/proposals", "/guild-proposals", "/characters/507f1f77bcf86cd799439011/refresh"]) {
+    for (const path of ["/proposals", "/guild-proposals"]) {
       const response = await fetch(`${base}/api/forever${path}`, { method: "POST" }); assert.equal(response.status, 401);
     }
     const adminRoutes = [["POST", "/guilds"], ["PATCH", "/guilds/507f1f77bcf86cd799439011/visibility"], ["GET", ""], ["POST", "/characters"], ["POST", "/characters/bulk"], ["PATCH", "/characters/507f1f77bcf86cd799439011"], ["PATCH", "/characters/507f1f77bcf86cd799439011/twitch"],
@@ -29,6 +29,8 @@ test("Forever mutation routes require Discord login and admin routes reject ordi
       assert.equal((await fetch(`${base}/api/admin/forever${path}`, { method })).status, 401);
       assert.equal((await fetch(`${base}/api/admin/forever${path}`, { method, headers: { "x-test-member": "true" } })).status, 403);
     }
+    // Guests may refresh a character; a malformed ID is refused before anything is looked up or counted.
+    assert.equal((await fetch(`${base}/api/forever/characters/not-an-id/refresh`, { method: "POST" })).status, 404);
     const invalid = await fetch(`${base}/api/forever/proposals`, { method: "POST", headers: { "x-test-member": "true", "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.com/retail" }) });
     assert.equal(invalid.status, 400); assert.equal((await invalid.json() as { code: string }).code, "invalid_url");
   } finally { await new Promise<void>((resolve) => server.close(() => resolve())); }

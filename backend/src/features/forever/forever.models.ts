@@ -22,6 +22,8 @@ const characterSchema = new Schema({
   // When a roster member below 60 was queued for the one profile read that brings its gender (see forever-policy.ts).
   genderRequestedAt: Date,
   sourceUpdatedAt: Date, lastLevelAt: Date, refreshRequestedAt: Date, refreshQueuedAt: Date,
+  // A visitor's refresh: the profile is read first (refreshRequestedAt), then the details, and both are cleared once tried.
+  detailsRequestedAt: Date, refreshCooldownUntil: Date,
   estimatedLevel60At: Date, level60NextCheckAt: Date,
   // Profile details (gear, talents, statistics, achievements). A level 60's are due when Blizzard saves the
   // character, and null means up to date; below 60 this is the next scheduled check. Missing means never read.
@@ -49,6 +51,7 @@ characterSchema.index({ level60NextCheckAt: 1, _id: 1 }, { partialFilterExpressi
 characterSchema.index({ statsNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { region: "eu", status: "tracked", level: 60 } });
 for (const tier of DETAIL_TIERS) characterSchema.index({ statsNextCheckAt: 1, _id: 1 },
   { name: `details_due_${tier.min}`, partialFilterExpression: { region: "eu", status: "tracked", level: detailTierLevels(tier) } });
+characterSchema.index({ detailsRequestedAt: 1, _id: 1 }, { partialFilterExpression: { detailsRequestedAt: { $type: "date" } } });
 characterSchema.index({ twitchChannel: 1 }, { partialFilterExpression: { twitchChannel: { $type: "string" } } });
 characterSchema.index({ twitchNextCheckAt: 1, _id: 1 }, { partialFilterExpression: { status: "tracked", twitchChannel: { $type: "string" } } });
 characterSchema.index({ status: 1, nextFetchAt: 1, _id: 1 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ArmoryError, armoryUrl, characterRenders, fetchForeverCharacter, fetchForeverPageEquipment, parseArmoryInput, parseArmoryUrl, parseCharacterPage, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
 import { parseEquipment } from "../src/features/forever/forever-details";
-import { armoryQueueHealth, coveredMemberSchedule, detailRecheckDelay, failureDelay, mayRequestRefresh, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
+import { armoryQueueHealth, coveredMemberSchedule, detailRecheckDelay, failureDelay, guestNetwork, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, refreshState, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
 
 const identity = { region: "eu" as const, slug: "test-hero" };
 // The shape of `/profile/wow/character/{slug}` in profile-forever-eu, trimmed to the fields read.
@@ -151,7 +151,7 @@ test("profile details below 60 are rechecked less often the further a character 
   assert.deepEqual([59, 40, 39, 10].map(hours), [12, 12, 7 * 24, 7 * 24]);
 });
 
-test("progress and scheduling preserve observations and do not allow refreshes to bypass retries", () => {
+test("progress and scheduling preserve observations", () => {
   const sourceUpdatedAt = new Date("2026-11-05T10:00:00Z");
   assert.throws(() => validateProgress({ level: 20, sourceUpdatedAt }, { level: 19, sourceUpdatedAt }), ArmoryError);
   assert.throws(() => validateProgress({ level: 20, sourceUpdatedAt }, { level: 21, sourceUpdatedAt: new Date("2026-11-04") }), ArmoryError);
@@ -160,11 +160,27 @@ test("progress and scheduling preserve observations and do not allow refreshes t
   assert.equal(refreshDelay(20, sourceUpdatedAt, false, sourceUpdatedAt.getTime() + 2 * 86400_000), 60 * MINUTE, "idle without a roster");
   assert.equal(refreshDelay(20, sourceUpdatedAt, true, sourceUpdatedAt.getTime()), null, "a roster supplies levels below 60");
   assert.equal(refreshDelay(60, sourceUpdatedAt, true), 2 * 60 * MINUTE, "level 60s are checked for new saves either way");
-  const value = { status: "tracked", failures: 0, nextFetchAt: new Date(60 * MINUTE), lastAttemptAt: new Date(0) };
-  assert.equal(mayRequestRefresh(value, 6 * MINUTE), true);
-  assert.equal(mayRequestRefresh(value, MINUTE), false);
-  assert.equal(mayRequestRefresh({ ...value, failures: 1 }, 6 * MINUTE), false);
-  assert.equal(mayRequestRefresh({ ...value, status: "pending" }, 6 * MINUTE), false);
+});
+
+test("a refresh is under way until both the profile and the details are read, then waits out its cooldown", () => {
+  const requested = new Date(0), refreshCooldownUntil = new Date(5 * MINUTE);
+  const state = (fields: Parameters<typeof refreshState>[0], now = MINUTE) => refreshState(fields, now);
+  assert.deepEqual(state({}), { pending: false, availableAt: null, failed: false });
+  assert.equal(state({ refreshRequestedAt: requested, detailsRequestedAt: requested }).pending, true);
+  assert.equal(state({ detailsRequestedAt: requested }).pending, true, "the profile alone does not finish it");
+  assert.deepEqual(state({ refreshCooldownUntil }), { pending: false, availableAt: refreshCooldownUntil, failed: false });
+  assert.equal(state({ refreshCooldownUntil }, 5 * MINUTE).availableAt, null);
+  assert.equal(state({ errorCode: "upstream_error" }).failed, true);
+  assert.equal(state({ statsFailures: 1 }).failed, true);
+});
+
+test("guests are counted by address, and an IPv6 guest by network", () => {
+  assert.equal(guestNetwork("203.0.113.7"), "203.0.113.7");
+  assert.equal(guestNetwork("::ffff:203.0.113.7"), "203.0.113.7");
+  assert.equal(guestNetwork("2001:db8:1:2:aaaa::1"), "2001:db8:1:2");
+  assert.equal(guestNetwork("2001:0db8:0001:0002:1:2:3:4"), "2001:db8:1:2", "another address in the same network");
+  assert.equal(guestNetwork("2001:db8::1"), "2001:db8:0:0");
+  assert.equal(guestNetwork("2001::1:2:3:4:5"), "2001:0:0:1");
 });
 
 // The public Armory page embeds the character as `characterProfileInitialState`, trimmed here to the fields read.

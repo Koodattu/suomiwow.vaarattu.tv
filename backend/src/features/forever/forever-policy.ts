@@ -1,5 +1,6 @@
 import { ArmoryError } from "./forever-armory";
 import { createHash } from "node:crypto";
+import { isIPv6 } from "node:net";
 
 export const MINUTE = 60_000;
 export const ROSTER_INTERVAL = 15 * MINUTE;
@@ -119,8 +120,27 @@ export function validateProgress(previous: { level?: number | null; sourceUpdate
   if ((previous.level != null && next.level < previous.level) ||
       (previous.sourceUpdatedAt && next.sourceUpdatedAt < previous.sourceUpdatedAt)) throw new ArmoryError("stale_data");
 }
-export function mayRequestRefresh(character: { status: string; level?: number | null; rosterLevel?: number | null; failures: number; nextFetchAt?: Date | null; lastAttemptAt?: Date | null }, now = Date.now()): boolean {
-  return mayFetchProfile(character.level, character.rosterLevel) && character.status === "tracked" && character.failures === 0 &&
-    !!character.nextFetchAt && character.nextFetchAt.getTime() > now &&
-    (!character.lastAttemptAt || now - character.lastAttemptAt.getTime() >= 5 * MINUTE);
+
+// Visitors, signed in or not, may ask for a refresh that goes ahead of the queues. One costs about eight Blizzard
+// requests and one turn of the details worker, so each character has a cooldown, each visitor an hourly limit, and
+// everyone together a limit that leaves the workers most of their turns.
+export const REFRESH_COOLDOWN = 5 * MINUTE;
+export const REFRESHES_PER_VISITOR = 10;
+export const REFRESHES_PER_HOUR = 300;
+type RefreshFields = { refreshRequestedAt?: Date | null; detailsRequestedAt?: Date | null; refreshCooldownUntil?: Date | null;
+  errorCode?: string | null; statsFailures?: number | null };
+/** Whether a refresh is under way, when the next may be asked for (null: now), and whether the latest read failed. */
+export function refreshState(character: RefreshFields, now = Date.now()) {
+  const until = character.refreshCooldownUntil;
+  return { pending: !!(character.refreshRequestedAt || character.detailsRequestedAt),
+    availableAt: until && until.getTime() > now ? until : null,
+    failed: !!character.errorCode || !!character.statsFailures };
+}
+/** Guests count by address. One IPv6 connection owns a whole /64 network, so every address in it counts as the same guest. */
+export function guestNetwork(address: string): string {
+  if (!isIPv6(address)) return address;
+  if (/^::ffff:[\d.]+$/i.test(address)) return address.slice(7);
+  const [head, tail] = address.split("::").map(part => part ? part.split(":") : []);
+  const groups = tail ? [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  return groups.slice(0, 4).map(group => Number.parseInt(group, 16).toString(16)).join(":");
 }

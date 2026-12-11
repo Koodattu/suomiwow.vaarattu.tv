@@ -134,8 +134,7 @@ so idle 60s cost nothing. Below 60 there is no save signal, so characters are ch
 never-read characters due at once. A check starts with `/achievements` sent `If-Modified-Since` the last save
 seen; every section shares that time, so a character not played since answers 304 and costs one request.
 Each four-second turn takes one character: a due level 60 first, then 40 to 59, then 10 to 39, each from its
-own partial index. A user's **Request refresh** also brings a level 60's read forward, at most once per half
-hour per character. A 404 waits a day; other failures back off from an hour. Rate limits and authorization
+own partial index. A visitor's **Refresh** goes ahead of all of them (see [Refreshing a character](#refreshing-a-character)). A 404 waits a day; other failures back off from an hour. Rate limits and authorization
 errors pause the worker. Records boards rank characters from level 40, whose details are read at least twice a
 day; the item level board, guild average item levels and the hub's best geared rank level 60s only, since
 leveling gear is replaced too often to compare.
@@ -496,7 +495,7 @@ retry, after five minutes since its last attempt. On a suggested guild, a retry
 fetches its roster once for review without approving it or tracking members.
 Paused entries are excluded,
 and the shared worker's rate-limit/Retry-After deadline is never shortened.
-Public-user refresh limits and retry protection remain unchanged.
+Visitors' refreshes have their own limits (see [Refreshing a character](#refreshing-a-character)).
 
 ## Adding characters
 
@@ -504,10 +503,7 @@ An admin pastes a Blizzard Forever character URL to start tracking. Signed-in
 Discord users can submit proposals (five per account per UTC hour); proposals
 are private and do not trigger upstream requests until approved or an admin
 queues a guild roster preview. Duplicate
-proposals preserve the existing decision. Users can request refreshes of tracked
-characters (ten per hour). Requests never bypass upstream retry deadlines or
-the five-minute minimum since the last attempt. No IP address or device
-fingerprint is collected for this feature.
+proposals preserve the existing decision.
 
 A successful character fetch discovers its guild. The worker fetches a preview
 roster once, but **does not track its members until an admin approves the guild**.
@@ -832,6 +828,7 @@ node --test -r ts-node/register test/forever.test.ts test/forever-auth.test.ts t
 $env:FOREVER_TEST_MONGODB_URI='mongodb://127.0.0.1:27028/?directConnection=true'
 node --test -r ts-node/register integration/forever.test.ts
 node --test -r ts-node/register integration/forever-roster.test.ts
+node --test -r ts-node/register integration/forever-refresh.test.ts
 node --test -r ts-node/register test/forever-guild-language.test.ts integration/forever-guild-language.test.ts
 node --test -r ts-node/register test/forever-guild-ruleset.test.ts
 node --test -r ts-node/register test/forever-details.test.ts
@@ -851,8 +848,27 @@ characters. Additional characters and guild approvals are managed in Forever adm
 Admin **Refresh now** starts a fetch immediately when the shared Armory lease is free.
 Otherwise its durable priority request runs before ordinary characters and guilds.
 It bypasses per-character cooldowns, retains global Blizzard cooldowns, and consumes
-the priority after one attempt (including an upstream error). Public refreshes and
-bulk queue retries keep their existing limits.
+the priority after one attempt (including an upstream error). Bulk queue retries keep their existing limits.
+
+## Refreshing a character
+
+The character page shows when its data was read and a **Refresh** button at the top right, for guests too.
+`POST /api/forever/characters/:id/refresh` puts the character first in both queues: the profile worker reads it
+(`refreshRequestedAt`), then the Blizzard worker reads its details unconditionally (`detailsRequestedAt`), so the
+dates move even when the character was not played. Each mark is cleared after one attempt; a failed profile read
+also ends the details request. The page asks `GET /api/forever/characters/:id/refresh` every two seconds while one is
+under way (every ten after the first minute) and reloads its data when it ends, usually within ten seconds. The state is
+stored with the character, so every visitor sees the same refresh.
+
+Limits are in `forever-policy.ts`:
+
+- A character can be refreshed once per five minutes, whoever asks. Asking again joins the refresh under way or
+  returns when the next is allowed, and costs the visitor nothing.
+- A visitor gets ten refreshes an hour, counted by account or, for guests, by IP address (by /64 network for IPv6).
+  The address is stored only as a hash in `forever_request_limits`, which expires within two hours.
+- Everyone together gets 300 an hour. One takes a four-second turn of the Blizzard worker, so routine updates keep
+  at least two thirds of them.
+- A character whose last profile read failed waits for its own retry, and pauses after rate limits apply as usual.
 
 ## Leaderboard population statistics
 

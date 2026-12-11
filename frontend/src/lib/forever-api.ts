@@ -1,5 +1,7 @@
 import type { GuildCrest } from "@/types";
 
+/** A visitor's refresh of a character: `availableAt` is when the next may be asked for, null when now. */
+export interface ForeverRefresh { pending: boolean; availableAt: string | null; failed: boolean }
 export interface ForeverCharacter {
   _id: string; region: string; slug: string; status?: string; source?: string;
   rank?: number; name?: string; level?: number; className?: string; race?: string; faction?: string; ruleset?: string; avatarUrl?: string | null;
@@ -8,7 +10,7 @@ export interface ForeverCharacter {
   guild?: { name: string; slug: string; region: string } | null;
   refreshRequestedAt?: string; lastFetchedAt?: string; lastAttemptAt?: string; nextFetchAt?: string; sourceUpdatedAt?: string; errorCode?: string; failures?: number;
   history?: { level: number; observedAt: string; sourceUpdatedAt?: string }[]; armoryUrl?: string;
-  profile?: ForeverProfile | null;
+  profile?: ForeverProfile | null; refresh?: ForeverRefresh;
   guildCrest?: GuildCrest | null;
   ranks?: { board: ForeverRecordBoard; rank: number; total: number; value: number }[];
   /** Place among everyone who reached level 60, in leveling leaderboard order. */
@@ -175,8 +177,8 @@ export function isForeverStreamLive(character: Pick<ForeverCharacter, "twitchIsL
   const checkedAt = Date.parse(character.twitchCheckedAt || "");
   return character.twitchIsLive === true && checkedAt <= now && now - checkedAt < 5 * 60_000;
 }
-/** Helsinki time; `true` leaves out the year, "stacked" puts the time on its own line and "date" leaves out the time. */
-export function formatForeverDate(value: string, layout: boolean | "stacked" | "date" = false): string {
+/** Helsinki time; `true` leaves out the year, "stacked" puts the time on its own line, "date" leaves out the time and "time" the date. */
+export function formatForeverDate(value: string, layout: boolean | "stacked" | "date" | "time" = false): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "—";
   const parts = Object.fromEntries(new Intl.DateTimeFormat("fi-FI", {
@@ -184,6 +186,7 @@ export function formatForeverDate(value: string, layout: boolean | "stacked" | "
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(date).map(({ type, value: part }) => [type, part]));
   if (layout === "stacked") return `${parts.day}.${parts.month}.\n${parts.hour}:${parts.minute}`;
+  if (layout === "time") return `${parts.hour}.${parts.minute}`;
   if (layout === "date") return `${parts.day}.${parts.month}.${parts.year}`;
   return `${parts.day}.${parts.month}.${layout ? "" : parts.year} ${parts.hour}.${parts.minute}`;
 }

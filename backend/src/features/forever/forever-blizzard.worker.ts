@@ -74,6 +74,9 @@ export class ForeverBlizzardRunner {
     try {
       const character = await this.dueCharacter(now);
       failure = character ? await this.checkCharacter(character) : await this.upgradeGear();
+      // Read or failed, the visitor's refresh is over.
+      if (character?.detailsRequestedAt) await ForeverCharacter.updateOne({ _id: character._id, detailsRequestedAt: character.detailsRequestedAt },
+        { $unset: { detailsRequestedAt: 1 } });
       for (let index = 0; index < ITEMS_PER_TURN && !failure; index++) {
         const item = await ForeverItem.findOne({ nextCheckAt: { $type: "date", $lte: now } }).sort({ nextCheckAt: 1, _id: 1 }).lean();
         if (!item) break;
@@ -132,15 +135,19 @@ export class ForeverBlizzardRunner {
     }
   }
 
-  /** The next character whose details are due: level 60s first, then each lower tier in turn. */
+  /** The next character to read: refreshes visitors asked for, once their profile is read, then due level 60s, then each lower tier in turn. */
   private async dueCharacter(now: Date) {
     const visible = await visibleForeverCharacters();
+    const fields = "region slug level guild blizzardId statsFailures className history lastLevelAt profileLevel sourceUpdatedAt estimatedLevel60At level60NextCheckAt detailsRequestedAt";
+    const requested = await ForeverCharacter.findOne({ ...visible, region: "eu", status: "tracked", detailsRequestedAt: { $type: "date" }, refreshRequestedAt: null })
+      .sort({ detailsRequestedAt: 1, _id: 1 }).select(fields).lean();
+    if (requested) return requested;
     for (const level of [60, ...DETAIL_TIERS.map(detailTierLevels)]) {
       // Missing means never read; null means a level 60 read since its last save.
       const character = await ForeverCharacter.findOne({ region: "eu", status: "tracked", level, ...visible,
         $or: [{ statsNextCheckAt: { $exists: false } }, { statsNextCheckAt: { $lte: now } }],
       }).sort({ statsNextCheckAt: 1, _id: 1 })
-        .select("region slug level guild blizzardId statsFailures className history lastLevelAt profileLevel sourceUpdatedAt estimatedLevel60At level60NextCheckAt").lean();
+        .select(fields).lean();
       if (character) return character;
     }
     return null;
@@ -206,8 +213,8 @@ export class ForeverBlizzardRunner {
       const previous = await ForeverCharacterDetail.findById(character._id)
         .select("armory.renderUrl armory.customizations blizzard.bosses blizzard.raidCriteria blizzard.fetchedAt blizzard.modifiedAt").lean();
       // Every section shares the character's last save time, so an unchanged achievements document means an
-      // unchanged profile. A level 60 is only due after a new save, so it is read unconditionally.
-      const first = await this.fetch.achievements(identity, capped ? null : previous?.blizzard?.modifiedAt ?? null);
+      // unchanged profile. A level 60 is only due after a new save, so it is read unconditionally, as is a refresh.
+      const first = await this.fetch.achievements(identity, capped || character.detailsRequestedAt ? null : previous?.blizzard?.modifiedAt ?? null);
       if (!first) {
         await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0 } });
         return undefined;

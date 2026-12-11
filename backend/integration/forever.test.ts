@@ -222,7 +222,7 @@ test("Forever tracking integration (isolated replica-set database)", { skip: !ur
       await ForeverCharacter.updateOne({ _id: added.id }, { $set: { nextFetchAt: new Date(0) } }); await ready(); await runner.tick();
       const before = await ForeverCharacter.findById(added.id).lean(); assert.equal(before?.level, 13); assert.equal(before?.failures, 1);
       assert.ok(before!.nextFetchAt!.getTime() > Date.now() + 14 * 60_000);
-      await service.requestRefresh(added.id, "discord-user");
+      await assert.rejects(service.requestRefresh(added.id, "discord-user"), (e: service.ForeverError) => e.status === 409);
       assert.equal((await ForeverCharacter.findById(added.id).lean())?.nextFetchAt?.getTime(), before?.nextFetchAt?.getTime());
       const beforeCalls = calls; await ready(); await new ForeverRunner(source).tick(); assert.equal(calls, beforeCalls);
     });

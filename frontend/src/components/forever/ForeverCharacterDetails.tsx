@@ -1,14 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useAuth } from "@/context/AuthContext";
-import { foreverApi, foreverHistory, formatForeverDate, type ForeverCharacter } from "@/lib/forever-api";
+import { foreverHistory, formatForeverDate, type ForeverCharacter } from "@/lib/forever-api";
 import { foreverCharacterPreview } from "@/lib/forever-character-preview";
 import { foreverCharacterOptions } from "@/lib/forever-queries";
-import { classColor, ForeverDate, ForeverErrorMessage } from "./ForeverShared";
+import { classColor, ForeverDate } from "./ForeverShared";
 import styles from "./forever.module.css";
 
 /** While the profile loads, the page shows what the list the visitor came from already knew. */
@@ -46,8 +44,7 @@ function ProgressChart({ character, points }: { character: ForeverCharacter; poi
 }
 
 export function CharacterDetails({ character }: { character: ForeverCharacter }) {
-  const t = useTranslations("forever"), { user } = useAuth();
-  const [busy, setBusy] = useState(false), [queued, setQueued] = useState(false), [error, setError] = useState<unknown>(null);
+  const t = useTranslations("forever");
   const points = foreverHistory(character.history), first = points[0], last = points.at(-1);
   const gained = first && last ? last.level - first.level : null;
   return <div className={styles.characterDetails}>
@@ -66,13 +63,7 @@ export function CharacterDetails({ character }: { character: ForeverCharacter })
       {character.errorCode && <p className={styles.chartNote}>{t("retrying")}</p>}
       <div className={styles.progressActions}>
         <a className={styles.button} href={character.armoryUrl} target="_blank" rel="noreferrer">{t("openArmory")}</a>
-        {user && (character.level == null || character.level >= 10) && <button className={styles.detailLink} disabled={busy || queued || !!character.errorCode} onClick={async () => {
-          setBusy(true); setError(null);
-          try { await foreverApi(`forever/characters/${character._id}/refresh`, "POST"); setQueued(true); }
-          catch (caught) { setError(caught); } finally { setBusy(false); }
-        }}>{t(queued ? "refreshQueued" : "refresh")}</button>}
       </div>
-      {error != null && <ForeverErrorMessage error={error} />}
     </aside>
   </div>;
 }

@@ -248,17 +248,16 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       assert.deepEqual(since, [null], "a character without a known gender is read in full once, to pick its 3D model");
     });
 
-    await t.test("manual refresh requests survive roster updates for level 60s and instant refresh precedes a due guild", async t => {
+    await t.test("a visitor's and an admin's refresh precede a due guild", async t => {
       await guild();
       const first = await tracked("first-member", { level: 60 });
       const second = await tracked("second-member", { level: 60, nextFetchAt: new Date(Date.now() + DAY), lastAttemptAt: new Date(0) });
       await service.requestRefresh(String(second._id), "test-user");
-      const queued = await ForeverCharacter.findById(second._id).lean();
-      await run([member("first-member", 60), member("second-member", 60)]);
-      assert.equal((await ForeverCharacter.findById(second._id).lean())?.nextFetchAt?.getTime(), queued?.nextFetchAt?.getTime());
+      assert.ok((await ForeverCharacter.findById(second._id).lean())?.refreshRequestedAt);
       await ForeverCharacter.updateOne({ _id: first._id }, { $set: { nextFetchAt: new Date(Date.now() + DAY) } });
-      await run(roster([]), async () => profile("second-member", 60));
-      assert.equal((await ForeverCharacter.findById(second._id).lean())?.refreshQueuedAt, undefined);
+      await dueGuild();
+      await run([member("first-member", 60), member("second-member", 60)], async identity => { assert.equal(identity.slug, "second-member"); return profile("second-member", 60); });
+      assert.equal((await ForeverCharacter.findById(second._id).lean())?.refreshRequestedAt, undefined);
       await dueGuild();
       await ForeverCharacter.updateOne({ _id: first._id }, { $set: { refreshRequestedAt: new Date() } });
       await ready();
@@ -472,7 +471,7 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       assert.equal(failed.failures, 1); assert.ok(failed.nextFetchAt! > new Date());
     });
 
-    await t.test("a newly queued public refresh arriving during a profile fetch is not postponed", async () => {
+    await t.test("a newly queued admin retry arriving during a profile fetch is not postponed", async () => {
       await guild(); const c = await tracked("first-member");
       await run([member("first-member")]);
       await ForeverCharacter.updateOne({ _id: c._id }, { $set: { nextFetchAt: new Date(0) } });

@@ -231,7 +231,9 @@ export class ForeverRunner {
             { $unset: { refreshQueuedAt: 1 } }, { session });
           const current = await ForeverCharacter.findOne({ _id: job._id, ...await visibleForeverCharacters() }).session(session);
           if (current?.status === "tracked") {
-            if (failure) await ForeverCharacter.updateOne({ _id: job._id }, updateFailure, { session });
+            // A refresh ends with its profile read when that fails; the details stay as they are.
+            if (failure) await ForeverCharacter.updateOne({ _id: job._id }, { ...updateFailure,
+              ...(character?.refreshRequestedAt ? { $unset: { detailsRequestedAt: 1 } } : {}) }, { session });
             else {
               const covered = !!current.rosterCoverageUntil && current.rosterCoverageUntil > completedAt &&
                 (!profile || current.rosterGuildSlug === profile.guild?.slug);
