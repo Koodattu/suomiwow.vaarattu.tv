@@ -112,8 +112,8 @@ const logGuildSchema = new Schema({
   nextListAt: Date,
   /** Guilds of the same name on Classic realms, once looked up. Listed only in searches, as most are other guilds. */
   namesakes: { type: [Number], default: undefined },
-  /** The last search for logs through its raiders, and the unlogged boss kills it was for. */
-  searchedAt: Date, searchedFor: { type: [String], default: [] },
+  /** The last search for logs through its raiders, the first one since a new unlogged boss kill, and the kills it was for. */
+  searchedAt: Date, searchingSince: Date, searchedFor: { type: [String], default: [] },
   /** Its place among all guilds in the world in each raid, by progress, as Warcraft Logs ranks it. */
   worldRanks: { type: [new Schema({ raid: { type: String, required: true }, rank: { type: Number, required: true } }, { _id: false })], default: [] },
 }, { collection: "forever_log_guilds", versionKey: false });

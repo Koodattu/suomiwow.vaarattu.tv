@@ -15,7 +15,7 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models"
 // Only our own guilds' logs are read, so the cost follows the number of guilds we track and not how many log in Europe.
 // A guild's logs are found under the Warcraft Logs guild of the same name and ruleset. Some log under the page they had in
 // Classic, under another name, or as a player's personal log. So when Blizzard shows a guild's kill that no log explains,
-// the logs of its namesakes on Classic realms and the recent logs of a few of its raiders are looked up. Wherever a guild's
+// the logs of its namesakes on Classic realms and the recent logs of its raiders there are looked up. Wherever a guild's
 // raid was logged, that Warcraft Logs guild, or the player whose personal log it was, is listed from then on.
 //
 // The hourly points are shared with the retail guild updates. Roughly: a name lookup 0.03 points, one guild's list of
@@ -31,12 +31,13 @@ const LIST_INTERVAL = 10 * MINUTE;
 // Without new events for this long, a report is taken as finished.
 const SETTLED = 30 * MINUTE;
 const SEARCH_INTERVAL = 10 * MINUTE;
-// Logs can be uploaded long after the raid, so an unexplained kill is searched for again this often.
-const SEARCH_AGAIN = 24 * HOUR;
-const SEARCHED_RAIDERS = 8;
+// Logs are often uploaded hours after the raid, so an unexplained kill is searched for again, waiting twice as long each time.
+const SEARCH_AGAIN = HOUR;
+// A whole raid: those who were there may have raided in several groups, only one of which logged.
+const SEARCHED_RAIDERS = 40;
 const SEARCHES_PER_TURN = 5;
 const RANKS_INTERVAL = HOUR;
-/** This many of the raiders looked up must share a report for it to be read as their guild's raid. */
+/** This many of those raiders must share a report for it to be read as their guild's raid. */
 const SHARED_BY = 3;
 const MAX_FAILURES = 5;
 const LEASE = 10 * MINUTE;
@@ -256,9 +257,12 @@ export class ForeverLogsRunner {
   private async searchUnlogged(now: Date) {
     const unlogged = Object.entries((await buildForeverRaids()).unlogged);
     const searched = new Map((await ForeverLogGuild.find({ _id: { $in: unlogged.map(([slug]) => slug) } }).lean()).map(guild => [guild._id, guild]));
+    const isNew = (slug: string, bosses: string[]) => bosses.some(boss => !searched.get(slug)?.searchedFor.includes(boss));
     const due = unlogged.filter(([slug, { bosses }]) => {
-      const known = searched.get(slug);
-      return !known?.searchedAt || now.getTime() - known.searchedAt.getTime() >= SEARCH_AGAIN || bosses.some(boss => !known.searchedFor.includes(boss));
+      const { searchedAt, searchingSince } = searched.get(slug) ?? {};
+      if (!searchedAt || isNew(slug, bosses)) return true;
+      const searchedFor = searchedAt.getTime() - (searchingSince ?? searchedAt).getTime();
+      return now.getTime() - searchedAt.getTime() >= Math.max(SEARCH_AGAIN, searchedFor);
     }).slice(0, SEARCHES_PER_TURN);
     const names = new Map((await ForeverGuild.find({ region: "eu", slug: { $in: due.map(([slug]) => slug) } }).select("slug name").lean()).map(guild => [guild.slug, guild.name]));
     for (const [slug, { bosses, raiders }] of due) {
@@ -271,7 +275,8 @@ export class ForeverLogsRunner {
         shared.set(report.code, { report, raiders: (shared.get(report.code)?.raiders ?? 0) + 1 });
       }
       await this.saveListed([...shared.values()].filter(entry => entry.raiders >= SHARED_BY).map(entry => entry.report), now.getTime());
-      await ForeverLogGuild.updateOne({ _id: slug }, { $set: { searchedAt: now, searchedFor: bosses, namesakes } }, { upsert: true });
+      const searchingSince = isNew(slug, bosses) ? now : searched.get(slug)?.searchingSince ?? now;
+      await ForeverLogGuild.updateOne({ _id: slug }, { $set: { searchedAt: now, searchingSince, searchedFor: bosses, namesakes } }, { upsert: true });
     }
   }
 

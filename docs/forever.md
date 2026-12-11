@@ -553,8 +553,9 @@ we track, not how many log in Europe. Verified on 10 December 2026.
    rulesets). 23 of 399 had a page on 10 December. A linked guild's reports are listed every ten minutes.
 2. **Other pages.** Some guilds log elsewhere: EL Forever under "Exploding Labrats", Kartelli under its Anniversary page on
    Spineshatter, and some raiders without a guild. When Blizzard shows a guild's kill that no log explains, two things are
-   looked up: guilds of that name on EU Classic realms, and the recent logs of up to eight of those raiders. A report at least
-   three of them share is read. This is repeated for each new unexplained boss, and daily.
+   looked up: guilds of that name on EU Classic realms, and the recent logs of all those raiders, up to 40. A report at least
+   three of them share is read. This starts at once for each new unexplained boss, and is repeated an hour later and then after
+   twice as long each time (2, 4, 8 hours), as logs are often uploaded long after the raid.
 3. **Linking.** When a raid credited to our guild was logged under some Warcraft Logs guild, that guild is listed for ours
    from then on. When it was a player's personal log, that player's personal logs are. Names alone never link a guild
    outside step 1.
@@ -567,7 +568,8 @@ Raider.IO's Forever API has one world rank for all raids (`raid_rankings`), but 
 and none of most others', so it is not used.
 
 A log filed under a differently named Classic page cannot be found this way, because characters' recent logs leave such
-reports out. Those kills keep Blizzard's approximate time.
+reports out, also on the Classic sites. Characters' rankings leave them out too, and their guilds are only the pages found in
+step 1. Those kills keep Blizzard's approximate time, as do bosses killed before the logging was started.
 
 A raid report is read again whenever it grows. Reports filed under dungeons can contain raid bosses: 30 minutes after their
 last event their kills are checked, and they are read only if a raid boss is among them.

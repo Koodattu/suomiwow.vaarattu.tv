@@ -173,7 +173,7 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   for (const slug of hiljainen.slice(0, 3)) byCharacter.set(slug, [report("hiljaa", 3003, chillhowl)]);
   byCharacter.get("hiljainen-a")!.push(alone);
   await at(320);
-  assert.deepEqual([asked.map(names => names.length), asked.flat().some(name => name.startsWith("muu"))], [[1, 8, 1, 8], false], "the name and eight raiders of each guild, and nobody's pickup raids");
+  assert.deepEqual([asked.map(names => names.length), asked.flat().some(name => name.startsWith("muu"))], [[1, 20, 1, 10], false], "the name and raiders of each guild, and nobody's pickup raids");
   assert.equal(await ForeverLogReport.exists({ _id: "yksin" }), null, "one raider's own log is not the guild's");
   await at(331);
   assert.deepEqual([reads, (await ForeverLogGuild.findById("hiljainen").lean())?.ids], [["hiljaa"], [9]], "its Warcraft Logs guild is remembered");
@@ -183,21 +183,28 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   assert.deepEqual(found.guilds.map(row => [row.guild.slug, row.bosses.map(boss => [boss.name, boss.approximate, boss.at])]),
     [["hiljainen", [["Chillhowl", false, new Date(chillhowl).toISOString()]]]]);
 
+  await at(379);
+  assert.equal(asked.length, 0, "an unexplained kill is not searched for again within the hour");
+
   // A new boss, logged under the guild's old Classic page, which its raiders' profiles do not show.
   const tangleclaw = opened + 400 * MINUTE;
   reports.set("vanhasivu", { ...payload(opened, [{ encounterID: 3486, at: tangleclaw, players: hiljainen.slice(0, 10) }]), guild: { id: 8 } });
   byGuild.set(8, [report("vanhasivu", 3003, tangleclaw)]);
   await ForeverCharacterDetail.updateMany({ slug: { $in: hiljainen.slice(4, 10) } }, { $push: { "blizzard.raidCriteria": { id: 230801, seenAt: new Date(opened + 420 * MINUTE) } } });
+  // Kilta's raid is uploaded late, by a group of its last raiders.
+  for (const slug of kilta.slice(-3)) byCharacter.set(slug, [report("myohassa", 3001, unlogged)]);
   await at(425);
-  assert.deepEqual([asked.map(names => names.length), listed.some(ids => ids.includes(8))], [[8], true], "namesakes are looked up once, then only listed");
+  assert.deepEqual([asked.map(names => names.length), listed.some(ids => ids.includes(8))], [[20, 10], true], "then it is; namesakes are looked up once, then only listed");
   await at(426);
-  assert.deepEqual([reads, (await ForeverLogGuild.findById("hiljainen").lean())?.ids], [["vanhasivu"], [9, 8]]);
+  assert.deepEqual([reads.sort(), (await ForeverLogGuild.findById("hiljainen").lean())?.ids], [["myohassa", "vanhasivu"], [9, 8]]);
   await at(490);
+  assert.equal(asked.length, 0, "each wait is as long as the search has lasted");
   assert.deepEqual((await ForeverLogGuild.findById("hiljainen").lean())?.worldRanks, [{ raid: "barrow-deeps", rank: 400 }, { raid: "hyjal-summit", rank: 90 }],
     "of two Warcraft Logs guilds, the one followed first counts");
   // Ranks that cannot be read leave the old ones, and the logs are still listed.
   limited = true;
   await assert.rejects(at(551), /unreadable/);
+  assert.deepEqual(asked.map(names => names.length), [20]);
   assert.deepEqual([ranked.length, listed.length, (await ForeverLogGuild.findById("kilta").lean())?.worldRanks.length], [1, 1, 2]);
   limited = false;
   await at(557);
