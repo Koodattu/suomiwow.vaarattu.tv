@@ -231,4 +231,22 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   assert.deepEqual([cleared.guilds[0].killed, cleared.guilds[0].clearedAt, cleared.guilds[0].clearApproximate, cleared.firstClear?.guild.slug], [13, last, false, "kilta"]);
   assert.deepEqual(after.recent.filter(kill => kill.clear || kill.at === last).map(kill => [kill.clear, kill.boss, kill.at]), [[true, "", last], [false, rest[rest.length - 1], last]],
     "a full clear is shown once, above the kill that completed it");
+
+  // Nine level 60s cannot fill the smallest raid on their own: their guild's logs are not looked for until there are ten.
+  const pieni = raiders("pieni", 10);
+  await ForeverGuild.create({ region: "eu", slug: "pieni", name: "pieni", ruleset: "PvP", faction: "Horde", status: "approved",
+    roster: pieni.map((member, index) => ({ region: "eu", slug: member, name: member, level: index ? 60 : 59 })) });
+  const small = await ForeverCharacter.insertMany(pieni.map(member => ({ region: "eu", slug: member, name: member, ruleset: "PvP", level: 60, status: "tracked", source: "guild",
+    guild: { region: "eu", slug: "pieni", name: "pieni" } })));
+  await ForeverCharacterDetail.insertMany(small.map(({ _id, slug }) => ({ _id, region: "eu", slug, blizzard: { fetchedAt: new Date(), raidCriteria: seen(600, 230806) } })));
+  assert.ok((await buildForeverRaids()).unlogged.pieni);
+  const lookedFor = () => [matched.flat().includes("pieni/PvP"), asked.flat().some(name => name.startsWith("pieni"))];
+  await at(700);
+  assert.deepEqual([matched.length, lookedFor()], [1, [false, false]]);
+  await ForeverGuild.updateOne({ slug: "pieni" }, { $set: { "roster.0.level": 60 } });
+  await at(711);
+  assert.deepEqual(lookedFor(), [true, true]);
+  await ForeverGuild.updateOne({ slug: "pieni" }, { $pull: { roster: { slug: "pieni-a" } } });
+  await at(722);
+  assert.equal(await ForeverLogGuild.exists({ _id: "pieni" }), null, "a guild that falls below ten is no longer followed");
 });

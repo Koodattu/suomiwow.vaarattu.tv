@@ -12,7 +12,8 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "./forever.models"
 // Reads our guilds' raid logs from Warcraft Logs' Forever site, which dates each boss kill and names everyone in it;
 // Blizzard shows most kills only after the players log out, and without a time.
 //
-// Only our own guilds' logs are read, so the cost follows the number of guilds we track and not how many log in Europe.
+// Only the logs of our own guilds with enough level 60s to raid are read, so the cost follows their number and not how many
+// log in Europe.
 // A guild's logs are found under the Warcraft Logs guild of the same name and ruleset. Some log under the page they had in
 // Classic, under another name, or as a player's personal log. So when Blizzard shows a guild's kill that no log explains,
 // the logs of its namesakes on Classic realms and the recent logs of its raiders there are looked up. Wherever a guild's
@@ -46,6 +47,11 @@ const MIN_CAPACITY = 0.3;
 const RANKED_RAIDS = FOREVER_RAIDS.flatMap(({ key, zone }) => zone ? [{ key, zone }] : []);
 const RAID_ZONES = new Set(RANKED_RAIDS.map(raid => raid.zone));
 const OPENED = Math.min(...FOREVER_RAIDS.flatMap(raid => raid.opensAt ? [Date.parse(raid.opensAt)] : []));
+
+/** The smallest raids take ten players. */
+const MIN_LEVEL_60 = 10;
+const RAIDING_GUILDS = { region: "eu", status: "approved", hidden: { $ne: true },
+  $expr: { $gte: [{ $size: { $filter: { input: { $ifNull: ["$roster", []] }, cond: { $eq: ["$$this.level", 60] } } } }, MIN_LEVEL_60] } } as const;
 
 export interface ListedReport { code: string; endTime: number; zone: { id: number } | null }
 export interface LoggedName { name: string; ruleset: string }
@@ -217,7 +223,7 @@ export class ForeverLogsRunner {
 
   /** Finds our guilds' namesakes on Warcraft Logs. A guild can create its page there at any time. */
   private async matchGuilds(now: Date) {
-    const guilds = await ForeverGuild.find({ region: "eu", status: "approved", hidden: { $ne: true } }).select("slug name ruleset").lean();
+    const guilds = await ForeverGuild.find(RAIDING_GUILDS).select("slug name ruleset").lean();
     await ForeverLogGuild.deleteMany({ _id: { $nin: guilds.map(guild => guild.slug) } });
     const named = guilds.flatMap(guild => guild.ruleset ? [{ slug: guild.slug, name: guild.name, ruleset: guild.ruleset }] : []);
     for (let start = 0; start < named.length; start += NAMES_PER_REQUEST) {
@@ -257,14 +263,15 @@ export class ForeverLogsRunner {
   private async searchUnlogged(now: Date) {
     const unlogged = Object.entries((await buildForeverRaids()).unlogged);
     const searched = new Map((await ForeverLogGuild.find({ _id: { $in: unlogged.map(([slug]) => slug) } }).lean()).map(guild => [guild._id, guild]));
+    const names = new Map((await ForeverGuild.find({ ...RAIDING_GUILDS, slug: { $in: unlogged.map(([slug]) => slug) } }).select("slug name").lean()).map(guild => [guild.slug, guild.name]));
     const isNew = (slug: string, bosses: string[]) => bosses.some(boss => !searched.get(slug)?.searchedFor.includes(boss));
     const due = unlogged.filter(([slug, { bosses }]) => {
+      if (!names.has(slug)) return false;
       const { searchedAt, searchingSince } = searched.get(slug) ?? {};
       if (!searchedAt || isNew(slug, bosses)) return true;
       const searchedFor = searchedAt.getTime() - (searchingSince ?? searchedAt).getTime();
       return now.getTime() - searchedAt.getTime() >= Math.max(SEARCH_AGAIN, searchedFor);
     }).slice(0, SEARCHES_PER_TURN);
-    const names = new Map((await ForeverGuild.find({ region: "eu", slug: { $in: due.map(([slug]) => slug) } }).select("slug name").lean()).map(guild => [guild.slug, guild.name]));
     for (const [slug, { bosses, raiders }] of due) {
       const namesakes = searched.get(slug)?.namesakes ?? await this.source.classicGuildIds(names.get(slug)!);
       if (namesakes.length) await this.saveListed((await this.source.guildReports(namesakes)).flat(), now.getTime());
@@ -320,7 +327,7 @@ export class ForeverLogsRunner {
       update: { $setOnInsert: kill }, upsert: true } })), { ordered: false });
     const source = payload?.guild ? { ids: payload.guild.id } : payload?.owner ? { uploaders: payload.owner.id } : null;
     if (source) for (const slug of new Set(kills.map(kill => creditedGuild(kill.players.map(player => ({ guildSlug: player.guildSlug ?? null })), kill.players.length)))) {
-      if (slug && await ForeverGuild.exists({ region: "eu", slug, status: "approved", hidden: { $ne: true } })) await this.follow(slug, source, readAt);
+      if (slug && await ForeverGuild.exists({ ...RAIDING_GUILDS, slug })) await this.follow(slug, source, readAt);
     }
     await ForeverLogReport.updateOne(done, { $set: { readAt, nextReadAt: null, failures: 0 } });
   }

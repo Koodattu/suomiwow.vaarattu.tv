@@ -546,10 +546,12 @@ guild-dependent.
 ## Warcraft Logs
 
 `forever-logs.worker.ts` reads our guilds' raid logs from `forever.warcraftlogs.com/api/v2/client` with the existing
-`WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Only the logs of approved guilds are read, so the cost follows the number of guilds
-we track, not how many log in Europe. Verified on 10 December 2026.
+`WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Only the logs of approved guilds with at least ten level 60s are read, as the
+smallest raids take ten players: 177 of 403 guilds on 11 December. So the cost follows the number of those guilds, not how many
+log in Europe. A guild that falls below ten is forgotten here and found again once it is back; kills already read stay. The
+progress of smaller guilds still shows what Blizzard's data does. Verified on 10 December 2026.
 
-1. **Same name.** Every ten minutes each approved guild is looked up by name and ruleset (the Forever sites' servers are the
+1. **Same name.** Every ten minutes each of these guilds is looked up by name and ruleset (the Forever sites' servers are the
    rulesets). 23 of 399 had a page on 10 December. A linked guild's reports are listed every ten minutes.
 2. **Other pages.** Some guilds log elsewhere: EL Forever under "Exploding Labrats", Kartelli under its Anniversary page on
    Spineshatter, and some raiders without a guild. When Blizzard shows a guild's kill that no log explains, two things are
@@ -579,7 +581,7 @@ and `forever_log_kills` each raid kill with its players and their guild when it 
 `forever-raid-catalog.ts`. Logs of one kill by several raiders are merged: the same boss within 15 minutes, sharing at least
 half the smaller group. The earliest gives the time.
 
-**Points** are shared with the retail updates (9,000 an hour). Looking up 100 guild names costs about 3 points (some 75 an hour for 400 guilds), listing one
+**Points** are shared with the retail updates (9,000 an hour). Looking up 100 guild names costs about 3 points (some 35 an hour for 180 guilds), listing one
 guild's reports 1, six players' personal reports 1, one character's recent reports 1, reading a report 2, or 1 for its kills alone, and one guild's world ranks 1.5. The first run on
 10 December cost 134 points in all. Never request `fights` in a report list: one such scan cost over 5,000 points. The worker waits
 while less than 30% of the hourly points is left for background work. Its state is the `logs` document in `forever_worker`.
