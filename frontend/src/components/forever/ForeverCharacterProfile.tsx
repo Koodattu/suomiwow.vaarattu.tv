@@ -9,7 +9,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { IconType } from "react-icons";
 import { FiAward, FiBarChart2, FiCheckCircle, FiChevronDown, FiShield, FiStar, FiTool, FiTrendingUp, FiUser, FiUsers } from "react-icons/fi";
 import ForeverHeader from "@/components/forever/ForeverHeader";
-import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl, foreverRouteIdentity, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
+import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl, foreverRouteIdentity, foreverWarcraftLogsCharacterUrl, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
 import { CharacterDetails, useForeverCharacter } from "@/components/forever/ForeverCharacterDetails";
 import { classColor, Faction, ForeverDate, ForeverErrorMessage, Portrait, Skeleton, SkeletonLines, StreamerLink } from "@/components/forever/ForeverShared";
 import { GuildBadge, SpecIcon } from "@/components/forever/ForeverIcons";
@@ -31,7 +31,7 @@ function HeroBar({ character, loading }: { character: ForeverCharacter; loading:
   const t = useTranslations("forever"), format = useFormatter();
   const profile = character.profile;
   const spec = profile ? mainSpec(profile.specs) : null;
-  const raiderIo = foreverRaiderIoUrl(character);
+  const raiderIo = foreverRaiderIoUrl("characters", character), warcraftLogs = foreverWarcraftLogsCharacterUrl(character);
   const stats = [
     { label: t("profile.itemLevel"), value: profile?.itemLevel ? format.number(profile.itemLevel.average, { maximumFractionDigits: 1 }) : null,
       note: profile?.itemLevel?.unknown ? t("profile.itemLevelPartial", { count: profile.itemLevel.unknown }) : undefined },
@@ -59,6 +59,9 @@ function HeroBar({ character, loading }: { character: ForeverCharacter; loading:
     <nav className={profileStyles.links} aria-label={t("profile.elsewhere")}>
       {character.armoryUrl && <a href={character.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
         <Image src="/wow_logo.png" alt="" width={28} height={28} />
+      </a>}
+      {warcraftLogs && <a href={warcraftLogs} target="_blank" rel="noreferrer" aria-label={t("profile.openWarcraftLogs")} title={t("profile.openWarcraftLogs")}>
+        <Image src="/wcl-logo.png" alt="" width={28} height={28} />
       </a>}
       {raiderIo && <a href={raiderIo} target="_blank" rel="noreferrer" aria-label={t("profile.openRaiderIo")} title={t("profile.openRaiderIo")}>
         <Image src="/raiderio-logo.png" alt="" width={28} height={28} />

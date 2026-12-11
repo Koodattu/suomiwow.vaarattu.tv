@@ -120,17 +120,19 @@ function RaidView({ raid, kills }: { raid: ForeverRaidProgress; kills: ForeverRa
         <h3 id="forever-raid-standings" className={styles.columnHeading}>{t("standings")}<small>{t("guildCount", { count: raid.guilds.length })}</small></h3>
         <Standings raid={raid} />
       </section>
-      <section aria-labelledby="forever-raid-bosses">
-        <h3 id="forever-raid-bosses" className={styles.columnHeading}>{t("firstKills")}</h3>
-        <ol className={styles.bossList}>{raid.bosses.map((boss, index) => <li key={`${boss.name}-${index}`} data-killed={boss.first ? true : undefined}>
-          <span className={styles.bossNo}>{index + 1}</span>
-          <BossIcons bosses={guildBosses([{ name: boss.name, icon: boss.icon, kill: boss.first }])} />
-          <span className={styles.bossName}>{boss.name || t("unknownBoss")}</span>
-          <BossCredit credit={boss.first} />
-        </li>)}</ol>
-      </section>
+      <div className={styles.raidSide}>
+        <section aria-labelledby="forever-raid-bosses">
+          <h3 id="forever-raid-bosses" className={styles.columnHeading}>{t("firstKills")}</h3>
+          <ol className={styles.bossList}>{raid.bosses.map((boss, index) => <li key={`${boss.name}-${index}`} data-killed={boss.first ? true : undefined}>
+            <span className={styles.bossNo}>{index + 1}</span>
+            <BossIcons bosses={guildBosses([{ name: boss.name, icon: boss.icon, kill: boss.first }])} />
+            <span className={styles.bossName}>{boss.name || t("unknownBoss")}</span>
+            <BossCredit credit={boss.first} />
+          </li>)}</ol>
+        </section>
+        <RecentKills kills={kills} />
+      </div>
     </div>
-    <RecentKills kills={kills} />
   </article>;
 }
 

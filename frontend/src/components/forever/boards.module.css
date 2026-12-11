@@ -59,7 +59,8 @@
 .firstClear > span:first-child { color: #6cc8ef; font: 600 11px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .raidColumns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
 .raidColumns { gap: 12px; padding: 0 12px 12px; }
-.raidColumns > section { min-width: 0; padding: 12px 14px 14px; border-radius: 10px; background: #0000002e; }
+.raidSide { display: grid; gap: inherit; align-content: start; min-width: 0; }
+.raidColumns section { min-width: 0; padding: 12px 14px 14px; border-radius: 10px; background: #0000002e; }
 .columnHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #6cc8ef; font: 600 11px Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .columnHeading small { color: #90a3b2; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 .overall { padding: 14px 26px 8px; }
@@ -135,6 +136,8 @@
 .killTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .killTitle strong { color: #f1e5c9; font: 400 16px Georgia, serif; }
 .killTitle small { color: #90a3b2; font-size: 12px; }
+/* Under one raid's own heading its name would only repeat. */
+.raidSide .killTitle small { display: none; }
 .killTitle .guildName { align-self: center; font-size: 13px; }
 .logLink { margin-left: auto; color: #90a3b2; font-size: 12px; transition: color .15s; }
 .logLink:hover { color: #f1e5c9; }
@@ -155,7 +158,7 @@
   .tabs a { flex: 0 0 86px; }
   .raidHero { padding: 14px; }
   .raidColumns { padding: 0 8px 8px; gap: 8px; }
-  .raidColumns > section { padding: 12px; }
+  .raidColumns section { padding: 12px; }
   .overall { padding: 12px 14px 4px; }
   .raidFeed { padding: 4px 14px 14px; }
   .bossList li { grid-template-columns: 22px auto minmax(0, 1fr); }

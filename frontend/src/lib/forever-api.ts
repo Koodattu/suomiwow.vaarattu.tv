@@ -131,11 +131,19 @@ export function foreverCharacterPath(character: Pick<ForeverCharacter, "slug" | 
   const identity = typeof character === "string" ? character : character.region === "eu" ? character.slug : character._id;
   return `/forever/characters/${encodeURIComponent(identity)}`;
 }
-/** Raider.IO's Forever site addresses characters by region, ruleset and full name, e.g. /characters/eu/normal/Hávi Hávi. */
-export function foreverRaiderIoUrl(character: Pick<ForeverCharacter, "region" | "ruleset" | "name">): string | null {
-  if (!character.name || !character.ruleset) return null;
-  const ruleset = character.ruleset.trim().toLowerCase().replace(/\s+/g, "-");
-  return `https://forever.raiderio.com/characters/${encodeURIComponent(character.region)}/${encodeURIComponent(ruleset)}/${encodeURIComponent(character.name)}`;
+interface RulesetIdentity { region: string; ruleset?: string | null; name?: string | null }
+/** Raider.IO and Warcraft Logs address Forever characters and guilds by region, ruleset and full name, e.g. eu/normal/Hávi Hávi. */
+function rulesetPath({ region, ruleset, name }: RulesetIdentity): string | null {
+  return name && ruleset ? [region, ruleset.trim().toLowerCase().replace(/\s+/g, "-"), name].map(encodeURIComponent).join("/") : null;
+}
+export function foreverRaiderIoUrl(kind: "characters" | "guilds", identity: RulesetIdentity): string | null {
+  const path = rulesetPath(identity);
+  return path && `https://forever.raiderio.com/${kind}/${path}`;
+}
+/** A character without public logs gets Warcraft Logs' own "not found" page. Guilds are linked by ID, as some log under another name. */
+export function foreverWarcraftLogsCharacterUrl(character: RulesetIdentity): string | null {
+  const path = rulesetPath(character);
+  return path && `https://forever.warcraftlogs.com/character/${path}`;
 }
 /** Wowhead's Forever database, which shows Forever's own version of reused vanilla items. */
 export function foreverWowheadItemUrl(id: number): string {

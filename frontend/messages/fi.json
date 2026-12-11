@@ -69,6 +69,7 @@
       "alts": "Altit",
       "altsLabel": "{count, plural, one {# muu hahmo samalla tilillä} other {# muuta hahmoa samalla tilillä}}",
       "openArmory": "Avaa Blizzard Armoryssa",
+      "openWarcraftLogs": "Avaa Warcraft Logsissa",
       "openRaiderIo": "Avaa Raider.IO:ssa"
     },
     "raids": {

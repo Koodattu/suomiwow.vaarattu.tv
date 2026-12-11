@@ -288,13 +288,14 @@ a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1
     top: calc(100% + 2px); bottom: auto; left: 0; right: auto; max-width: min(320px, calc(100vw - 48px)); }
 }
 @media (max-width: 560px) {
-  .heroBar { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding: 14px 14px 4px; }
+  .heroBar { position: relative; grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 14px 14px 4px; }
   /* Too narrow to hang the list off its button: it spans the identity bar, just under the button. */
   .alts { position: static; }
   .altsPanel { top: auto; right: 14px; left: 14px; width: auto; margin-top: 6px; }
   .heroBar > span:first-child { width: 48px; height: 48px; }
-  .links { grid-column: 3; grid-row: 1; }
-  .quickStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+  /* Below the name, which needs the width. */
+  .links { grid-column: 2; grid-row: 2; }
+  .quickStats { grid-row: 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
   .quickStats dd { font-size: 20px; }
   .tile { padding: 14px; }
   /* The three small trees stay side by side; the dialog names them. */

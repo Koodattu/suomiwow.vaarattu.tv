@@ -38,6 +38,8 @@ export interface PublicForeverGuildDetail extends PublicForeverGuild {
     averageItemLevel: number | null; gearedMembers: number; topGeared: ForeverRecordRow[];
     /** Its place among Finnish guilds by bosses killed in all current raids, or null without a kill. Each raid has its own below. */
     raidRank: number | null;
+    /** The Warcraft Logs guild its raids are logged under, or null when none is known. */
+    warcraftLogsId: number | null;
     raids: { key: string; instance: string; size: number | null; icon: string | null; opensAt: string | null; bossCount: number; killed: number; clearedAt: string | null; clearApproximate: boolean;
       rank: number | null; /** On Warcraft Logs; null where it doesn't rank the guild. */ worldRank: number | null;
       bosses: { name: string; icon: string | null; kill: { name: string; at: string; approximate: boolean; log: ForeverKillLog | null } | null }[] }[];

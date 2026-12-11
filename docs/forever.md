@@ -106,8 +106,10 @@ character's place in the race to level 60, in leveling leaderboard order), raid 
 talents, professions, achievements, statistics and the leveling journey in a grid, with a section rail
 that follows the scroll. Older `?tab=` links scroll to the matching section. Renders use the collectible
 cards' alpha fitting, so each figure fills the space from head to feet without cropping. Profiles link to
-the Blizzard Armory and to Raider.IO's Forever site (`forever.raiderio.com/characters/<region>/<ruleset>/<full name>`,
-ruleset lowercased with spaces as dashes); the Raider.IO link is left out while the ruleset is unknown.
+the Blizzard Armory, Warcraft Logs (`forever.warcraftlogs.com/character/<region>/<ruleset>/<full name>`, ruleset lowercased with
+spaces as dashes) and Raider.IO (`forever.raiderio.com/characters/…`, the same way); the last two are left out while the ruleset is
+unknown. Guild pages link to the same three, with Raider.IO under `/guilds/…` and Warcraft Logs by the ID of the guild their raids
+are logged under, when one is known (the first of `ids` in `forever_log_guilds`).
 Each equipped item opens its page in Wowhead's Forever database (`wowhead.com/forever/item=<id>`), which
 shows Forever's own version of reused vanilla items. Guild pages add level 60
 counts, class mix, average item level and raid progress. `/forever/characters?board=…` ranks characters. The

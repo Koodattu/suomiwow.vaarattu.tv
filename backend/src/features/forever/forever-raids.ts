@@ -263,10 +263,10 @@ export async function foreverRaids(): Promise<ForeverRaidsSnapshot> {
 
 /** A guild's place among `rows`, best first, or null when it is not among them. */
 const placeOf = (rows: readonly { guild: PublicGuild }[], slug: string) => rows.findIndex(row => row.guild.slug === slug) + 1 || null;
-/** A guild's own progress and ranks in every current raid, and in the older ones it has credit in; and its rank in all current raids together. */
+/** A guild's own progress and ranks in every current raid, and in the older ones it has credit in; its rank in all current raids together; and its Warcraft Logs guild. */
 export async function foreverGuildRaids(slug: string) {
-  const [{ raids, overall }, logs] = await Promise.all([foreverRaidsCache.get(), ForeverLogGuild.findById(slug).select("worldRanks").lean()]);
-  return { raidRank: placeOf(overall, slug), raids: raids.flatMap(raid => {
+  const [{ raids, overall }, logs] = await Promise.all([foreverRaidsCache.get(), ForeverLogGuild.findById(slug).select("ids worldRanks").lean()]);
+  return { raidRank: placeOf(overall, slug), warcraftLogsId: logs?.ids[0] ?? null, raids: raids.flatMap(raid => {
     const row = raid.guilds.find(entry => entry.guild.slug === slug);
     if (!row && raid.legacy) return [];
     const killed = new Map(row?.bosses.map(entry => [entry.name, entry]) ?? []);

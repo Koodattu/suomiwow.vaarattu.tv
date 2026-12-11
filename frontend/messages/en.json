@@ -69,6 +69,7 @@
       "alts": "Alts",
       "altsLabel": "{count, plural, one {# other character on this account} other {# other characters on this account}}",
       "openArmory": "Open in Blizzard Armory",
+      "openWarcraftLogs": "Open on Warcraft Logs",
       "openRaiderIo": "Open on Raider.IO"
     },
     "raids": {

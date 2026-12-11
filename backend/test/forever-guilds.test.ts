@@ -77,7 +77,7 @@ test("public roster includes untracked members without exposing admin fields", a
   t.after(() => Promise.all([foreverRaidsCache.stop(), foreverRecordsCache.stop()]));
   t.mock.method(ForeverCharacterDetail, "find", () => query([]));
   t.mock.method(ForeverLogKill, "find", () => query([]));
-  t.mock.method(ForeverLogGuild, "findById", () => query(null));
+  t.mock.method(ForeverLogGuild, "findById", () => query({ ids: [12, 34], worldRanks: [] }));
   t.mock.method(ForeverAccountSignal, "find", () => query([]));
   t.mock.method(ForeverItem, "find", () => query([]));
   t.mock.method(ForeverTalentTree, "find", () => query([]));
@@ -105,7 +105,7 @@ test("public roster includes untracked members without exposing admin fields", a
   assert.equal("languageAssessment" in result, false);
   assert.equal("failures" in result, false);
   const { raids, ...overview } = result.overview;
-  assert.deepEqual(overview, { level60: 0, classes60: [], averageItemLevel: null, gearedMembers: 0, topGeared: [], raidRank: null });
+  assert.deepEqual(overview, { level60: 0, classes60: [], averageItemLevel: null, gearedMembers: 0, topGeared: [], raidRank: null, warcraftLogsId: 12 });
   assert.deepEqual(raids.map(raid => [raid.instance, raid.killed, raid.bosses.length]), [["Barrow Deeps", 0, 8], ["Hyjal Summit", 0, 13], ["Onyxia's Lair", 0, 1]],
     "current raids are listed before anyone has a kill");
 });

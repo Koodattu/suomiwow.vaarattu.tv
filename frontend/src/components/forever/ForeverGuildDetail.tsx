@@ -11,7 +11,7 @@ import { GuildDirectoryBackLink, GuildHeader, guildPageSize } from "@/components
 import { CharacterIdentity, classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, ProfessionSkills, Skeleton, SkeletonLines, TalentSplit } from "@/components/forever/ForeverShared";
 import { ClassIcon, GuildBadge, RaidIcon, recordBoardIcons, SpecIcon } from "@/components/forever/ForeverIcons";
 import { BossCount, BossIcons, guildBosses, KillTime, RaidOpens, raidStatus } from "@/components/forever/ForeverRaidParts";
-import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRouteIdentity } from "@/lib/forever-api";
+import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRaiderIoUrl, foreverRouteIdentity } from "@/lib/forever-api";
 import { foreverGuildOptions } from "@/lib/forever-queries";
 import { filterForeverRoster, rosterSorts, type ForeverGuildDirectory, type RosterSort, type PublicForeverGuildDetail } from "@/lib/forever-guilds";
 import world from "@/components/forever/forever.module.css";
@@ -22,13 +22,14 @@ type Overview = NonNullable<PublicForeverGuildDetail["overview"]>;
 // Record figures each member row shows, headed by their leaderboard icon.
 const rosterStats = ["achievements", "honorableKills", "epicsEquipped"] as const;
 
-/** One compact bar: back, crest, name and facts, key numbers, Armory. While loading, unknown values are placeholders. */
+/** One compact bar: back, crest, name and facts, key numbers, outbound links. While loading, unknown values are placeholders. */
 function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail; backId: string; loading: boolean }) {
   const t = useTranslations("forever"), locale = useLocale();
   const overview = guild.overview;
   const current = overview?.raids ?? [];
   const master = guild.roster.find(member => member.rank === 0);
   const masterPath = master?.characterId ? foreverCharacterPath({ ...master, _id: master.characterId }) : null;
+  const raiderIo = foreverRaiderIoUrl("guilds", guild);
   const stats = [
     { label: t("guilds.members"), value: guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—" },
     { label: t("guilds.level60"), value: overview ? overview.level60.toLocaleString(locale) : "—" },
@@ -57,9 +58,18 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
     <dl className={styles.heroStats}>{stats.map(stat => <div key={stat.label} title={stat.note}>
       <dt>{stat.label}</dt><dd>{loading ? <Skeleton width="2.5em" /> : stat.value}</dd>
     </div>)}</dl>
-    {!loading && <a className={styles.heroLink} href={guild.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
-      <Image src="/wow_logo.png" alt="" width={28} height={28} />
-    </a>}
+    {!loading && <nav className={styles.heroLinks} aria-label={t("profile.elsewhere")}>
+      <a href={guild.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
+        <Image src="/wow_logo.png" alt="" width={28} height={28} />
+      </a>
+      {overview?.warcraftLogsId && <a href={`https://forever.warcraftlogs.com/guild/id/${overview.warcraftLogsId}`} target="_blank" rel="noreferrer"
+        aria-label={t("profile.openWarcraftLogs")} title={t("profile.openWarcraftLogs")}>
+        <Image src="/wcl-logo.png" alt="" width={28} height={28} />
+      </a>}
+      {raiderIo && <a href={raiderIo} target="_blank" rel="noreferrer" aria-label={t("profile.openRaiderIo")} title={t("profile.openRaiderIo")}>
+        <Image src="/raiderio-logo.png" alt="" width={28} height={28} />
+      </a>}
+    </nav>}
   </section>;
 }
 
