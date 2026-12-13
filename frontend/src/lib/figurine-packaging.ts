@@ -167,6 +167,10 @@ const front = (labels: PackagingLabels, count: number, theme: PackagingTheme) =>
     [[-0.3, 1], [0.3, 2], [-0.14, 3], [0.14, 4]].forEach(([dx, index]) => figure(color, sheet, (index * 5) % count, w / 2 + dx * (right - left) * 1.15, archBottom - 6, crowd * 0.6));
     color.globalAlpha = 1; color.shadowBlur = 50; color.shadowColor = theme.glowBright;
     figure(color, sheet, 0, w / 2, archBottom + 4, crowd * 0.86);
+  } else if (sheet) {
+    // Too few figures for a crowd: the first one alone fills the window.
+    color.shadowColor = theme.glowBright; color.shadowBlur = 50;
+    figure(color, sheet, 0, w / 2, archBottom + 4, crowd * 0.86);
   } else { color.shadowColor = theme.glow; color.shadowBlur = 50; color.fillStyle = "#05070f"; hero(color, w / 2, archTop + 70, crowd * 0.98); }
   color.restore();
   foil(print, (context) => { context.lineWidth = 9; arch(context); context.stroke(); context.lineWidth = 3; context.beginPath(); context.arc(w / 2, archTop + (right - left) / 2, (right - left) / 2 + 18, Math.PI * 1.08, Math.PI * 1.92); context.stroke(); });

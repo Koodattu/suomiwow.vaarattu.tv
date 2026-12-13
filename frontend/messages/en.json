@@ -541,6 +541,17 @@
     },
     "charactersPage": "Characters"
   },
+  "collectiblesGift": {
+    "giftBox": "Gift box",
+    "boxTitle": "A GIFT FOR YOU",
+    "boxSubtitle": "HAPPY BIRTHDAY",
+    "series": "Birthday edition",
+    "boxBlind": "GIFT BOX",
+    "boxCollect": "ONE OF A KIND",
+    "boxContents": "1 figure inside, made just for you",
+    "revealLine": "Birthday edition · 1 of 1",
+    "loadError": "The gift couldn't load. Check your connection and try again."
+  },
   "figurineLab": {
     "eyebrow": "SuomiWoW · Prototype workshop",
     "title": "From character to collectible.",

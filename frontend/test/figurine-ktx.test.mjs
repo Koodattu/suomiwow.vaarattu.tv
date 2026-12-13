@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import test from "node:test";
 
@@ -13,6 +14,8 @@ test("served models belong to active catalogs or world loader registries", async
     const source = await fs.readFile(new URL(`../src/lib/${filename}`, import.meta.url), "utf8");
     for (const match of source.matchAll(/"\/figurines\/(world\/models\/[^"\s]+\.glb)"/g)) expected.add(match[1]);
   }
+  const gifts = await fs.readFile(new URL("../src/lib/figurine-gift.ts", import.meta.url), "utf8");
+  for (const match of gifts.matchAll(/"\/figurines\/(gifts\/[^"?\s]+\.glb)/g)) expected.add(match[1]);
   const served = (await fs.readdir(root, { recursive: true })).filter(file => file.endsWith(".glb")).map(file => file.replaceAll("\\", "/"));
   assert.deepEqual(served.sort(), [...expected].sort(), "remove retired assets and register new models before serving them");
 });
@@ -82,4 +85,12 @@ test("the town bell keeps the rig the game swings it by", async () => {
   const names = nodes.map(({ name }) => name);
   assert.ok(skins?.length, "the bell is skinned");
   for (const bone of ["bone_5", "bone_5_p", "bone_6", "bone_6_p"]) assert.ok(names.includes(bone), bone);
+});
+
+test("the gift figure's size and cache version match its served model", async () => {
+  const source = await fs.readFile(new URL("../src/lib/figurine-gift.ts", import.meta.url), "utf8");
+  const [, file, version] = /"\/figurines\/(gifts\/[^"?]+\.glb)\?v=([0-9a-f]{12})"/.exec(source);
+  const bytes = await fs.readFile(new URL(`../public/figurines/${file}`, import.meta.url));
+  assert.equal(Number(/bytes: ([\d_]+)/.exec(source)[1].replaceAll("_", "")), bytes.length);
+  assert.equal(createHash("sha256").update(bytes).digest("hex").slice(0, 12), version);
 });

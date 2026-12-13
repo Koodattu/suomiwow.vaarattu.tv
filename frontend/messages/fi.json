@@ -541,6 +541,17 @@
     },
     "charactersPage": "Hahmot"
   },
+  "collectiblesGift": {
+    "giftBox": "Lahjalaatikko",
+    "boxTitle": "LAHJA SINULLE",
+    "boxSubtitle": "HYVÄÄ SYNTYMÄPÄIVÄÄ",
+    "series": "Syntymäpäiväpainos",
+    "boxBlind": "LAHJALAATIKKO",
+    "boxCollect": "AINOA LAATUAAN",
+    "boxContents": "Sisällä 1 hahmo, tehty juuri sinulle",
+    "revealLine": "Syntymäpäiväpainos · 1/1",
+    "loadError": "Lahjan lataaminen epäonnistui. Tarkista yhteys ja yritä uudelleen."
+  },
   "figurineLab": {
     "eyebrow": "SuomiWoW · Prototyyppipaja",
     "title": "Hahmosta keräilyfiguuriksi.",

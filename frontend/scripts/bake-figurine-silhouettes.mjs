@@ -120,14 +120,16 @@ function png(width, height, rgba) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 
-const rows = Math.ceil(catalog.characters.length / COLUMNS);
+// The print crops cells by a fixed row count (SILHOUETTE in figurine-packaging), so small catalogs still get two rows.
+const rows = Math.max(2, Math.ceil(catalog.characters.length / COLUMNS));
 const sheetW = COLUMNS * CELL_W, sheetH = rows * CELL_H;
 const sheet = new Uint8Array(sheetW * sheetH * 4);
 for (const [index, character] of catalog.characters.entries()) {
   const glb = parseGlb(await readFile(new URL(`.${character.model}`, `${publicDir.href}/`)));
   const groundY = glb.json.scenes[0].extras?.wowCharacter?.groundY;
   const tris = triangles(glb);
-  const alpha = rasterize(tris, Number.isFinite(groundY) ? groundY : Math.min(...tris.flatMap((t) => [t[1], t[3], t[5]])));
+  // A loop, not Math.min(...spread): dense sculpts have more vertices than the call stack allows arguments.
+  const alpha = rasterize(tris, Number.isFinite(groundY) ? groundY : tris.reduce((low, t) => Math.min(low, t[1], t[3], t[5]), Infinity));
   const cx = (index % COLUMNS) * CELL_W, cy = Math.floor(index / COLUMNS) * CELL_H;
   for (let y = 0; y < CELL_H; y++) for (let x = 0; x < CELL_W; x++) sheet[((cy + y) * sheetW + cx + x) * 4 + 3] = alpha[y * CELL_W + x];
   console.log(`${character.id}: ${tris.length} triangles`);

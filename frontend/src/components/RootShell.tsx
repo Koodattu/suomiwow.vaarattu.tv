@@ -10,6 +10,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { useEffect, useState, useMemo, useSyncExternalStore } from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { QueryProvider } from "@/lib/query-provider";
+import { GIFT_PATH } from "@/lib/figurine-gift";
 import { LOCALE_CHANGE_EVENT, type Locale } from "@/lib/locale";
 import type { Preferences } from "@/lib/preference-cookies";
 import { PreferencesProvider } from "@/lib/preferences-context";
@@ -70,7 +71,7 @@ export default function RootShell({
   const isForeverPage = pathname === "/forever" || pathname.startsWith("/forever/");
   const isCcgSharePage = pathname.startsWith("/ccg/share/");
   const isCcgOverlayPage = pathname === "/ccg/overlay";
-  const isCollectibleOpening = pathname === "/collectibles";
+  const isCollectibleOpening = pathname === "/collectibles" || pathname === GIFT_PATH;
   const isCollectiblesPage = isCollectibleOpening || pathname.startsWith("/collectibles/");
   const isHomePage = pathname === "/";
   const robotsContent =
