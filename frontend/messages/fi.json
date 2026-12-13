@@ -542,6 +542,7 @@
     "charactersPage": "Hahmot"
   },
   "collectiblesGift": {
+    "preparing": "Paketoidaan lahjaa…",
     "giftBox": "Lahjalaatikko",
     "boxTitle": "LAHJA SINULLE",
     "boxSubtitle": "HYVÄÄ SYNTYMÄPÄIVÄÄ",

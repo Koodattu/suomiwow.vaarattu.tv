@@ -108,10 +108,10 @@ portraits/silhouettes/box artwork only when their source appearance or design ch
 `/collectibles/loonletbirthdaygift` is an unlisted page: the game's opening stage without its world,
 with one box holding `public/figurines/gifts/woodland-pepe.glb` (registered in `src/lib/figurine-gift.ts`).
 It is not a WoW export. Source: `Documents/Codex/2026-10-19/i-wa/outputs/twentieth_pass/woodland_pepe_v20_seated.blend`.
-Built on 2026-12-13 in Blender 5.2: print mesh, stray cube and floor removed; sculpts over 20k faces decimated
-to about 360k triangles in total; all colour (vertex paint, procedural wood/leaf noise, eyes) baked as Cycles
+Built on 2026-12-13 in Blender 5.2: print mesh, stray cube and floor removed; parts over 1,500 triangles decimated
+to a 70k triangle total (game figures: 6k to 27k); all colour (vertex paint, procedural wood/leaf noise, eyes) baked as Cycles
 diffuse colour into one 2048 atlas; joined, turned to face +X like WoW exports. Then toktx ETC1S (same
-settings as above) and gltf-transform weld + Meshopt: 2.59 MB. After replacing it, update `bytes` and `?v=`
+settings as above) and gltf-transform weld + Meshopt: 1.06 MB. After replacing it, update `bytes` and `?v=`
 (first 12 hex of its SHA-256); `figurine-ktx.test.mjs` checks both.
 Its box silhouette: `node scripts/bake-figurine-silhouettes.mjs <catalog.json>` with a one-entry catalog
 `{"id":"gifts","characters":[{"model":"/figurines/gifts/woodland-pepe.glb"}]}`; it writes `gifts/silhouettes.png`.

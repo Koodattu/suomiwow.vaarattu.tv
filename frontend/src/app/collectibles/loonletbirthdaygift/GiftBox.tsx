@@ -27,11 +27,14 @@ export default function GiftBox() {
   const muted = chosenMuted ?? savedMuted;
   const action = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (state.phase === "error") action.current?.focus({ preventScroll: true }); }, [state.phase]);
-  const opened = state.selected !== null;
+  // The bird downloads and is prepared behind the loading screen, so opening never waits for it.
+  const [model, setModel] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  const [stageProgress, setStageProgress] = useState(0), [stageLoaded, setStageLoaded] = useState(false);
   useEffect(() => {
-    if (!opened) return;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => { dispatch({ type: "failed" }); controller.abort(); }, 30_000);
+    const fail = () => { setModel("failed"); dispatch({ type: "failed" }); };
+    const timeout = window.setTimeout(() => { controller.abort(); fail(); }, 30_000);
     void (async () => {
       try {
         const response = await fetch(GIFT_FIGURE.model, { signal: controller.signal });
@@ -39,15 +42,25 @@ export default function GiftBox() {
         const blob = await response.blob();
         if (blob.size !== GIFT_FIGURE.bytes) throw new Error("Incomplete model");
         if (!controller.signal.aborted) setFiles([new File([blob], "gift.glb")]);
-      } catch { if (!controller.signal.aborted) dispatch({ type: "failed" }); }
+      } catch { if (!controller.signal.aborted) fail(); }
       finally { window.clearTimeout(timeout); }
     })();
     return () => { window.clearTimeout(timeout); controller.abort(); };
-  }, [opened, state.round]);
+  }, [attempt]);
+  // A failed bird does not hold the page: the box shows, and opening it retries.
+  // Once shown, the page stays shown; a retry plays out on the box itself.
+  const [loaded, setLoaded] = useState(false);
+  if (!loaded && ((stageLoaded && model !== "loading") || webglUnavailable)) setLoaded(true);
+  const progress = Math.round(100 * (0.85 * stageProgress + 0.15 * (model === "loading" ? 0 : 1)));
 
   const packaging = useMemo(() => ({ blind: t("boxBlind"), collect: t("boxCollect"), contents: t("boxContents"), openHere: lab("boxOpenHere") }), [t, lab]);
-  function open() { unlockFigurineAudio(); dispatch({ type: "open", selected: 0 }); }
-  function retry() { unlockFigurineAudio(); setFiles([]); dispatch({ type: "retry" }); }
+  function refetch() { setFiles([]); setModel("loading"); setAttempt((count) => count + 1); }
+  function open() {
+    unlockFigurineAudio();
+    if (model === "failed") refetch();
+    dispatch({ type: "open", selected: 0, ready: model === "ready" });
+  }
+  function retry() { unlockFigurineAudio(); refetch(); dispatch({ type: "retry" }); }
   function toggleSound() { unlockFigurineAudio(); setFigurineAudioMuted(!muted); setMuted(!muted); }
   const failed = state.phase === "error";
 
@@ -57,17 +70,26 @@ export default function GiftBox() {
       <span>{lab(muted ? "soundOff" : "soundOn")}</span>
     </button>
     <FigurineStage immersive files={files} boxMode rotate={false} open={state.phase === "opening" || state.phase === "revealed"} charging={state.phase === "loading"}
-      interactive={state.phase === "sealed" && !webglUnavailable} round={state.round} onBoxTap={open} lineup={lineup} silhouettes={giftSilhouettes.src}
-      onStatus={(status) => { setWebglUnavailable(status === "webgl"); if (status === "ready") dispatch({ type: "loaded" }); else if (status === "error" || status === "webgl") dispatch({ type: "failed" }); }}
+      interactive={loaded && state.phase === "sealed" && !webglUnavailable} ready={loaded} round={state.round} onBoxTap={open} lineup={lineup} silhouettes={giftSilhouettes.src}
+      onStatus={(status) => {
+        setWebglUnavailable(status === "webgl");
+        if (status === "ready") { setModel("ready"); dispatch({ type: "loaded" }); }
+        else if (status === "error" || status === "webgl") { setModel("failed"); dispatch({ type: "failed" }); }
+      }}
+      onProgress={setStageProgress} onLoaded={() => setStageLoaded(true)}
       onRevealed={() => dispatch({ type: "revealed" })}
       labels={{ loading: lab("drawLoading"), ready: lab("drawOpening"), empty: t("giftBox"), error: t("loadError"), webgl: lab("webglError"), box: t("giftBox"), boxTitle: t("boxTitle"), boxSubtitle: t("boxSubtitle"), series: t("series"), packaging }} />
+    <div className={styles.worldLoader} data-done={loaded} role="status" aria-hidden={loaded}>
+      <span>{t("preparing")}</span>
+      <div className={styles.worldLoaderBar}><i style={{ width: `${progress}%` }} /></div>
+    </div>
     <div className={styles.showcaseHud}>
       <div className={styles.revealIdentity} aria-live="polite" aria-atomic="true">
         {state.phase === "revealed" ? <><h1>{GIFT_FIGURE.name}</h1><p>{t("revealLine")}</p></>
           : failed ? <><h1>{lab("drawErrorTitle")}</h1><p>{webglUnavailable ? lab("webglError") : t("loadError")}</p></>
           : <span className={styles.srOnly}>{lab(state.phase === "loading" ? "drawLoading" : state.phase === "opening" ? "drawOpening" : "mysteryTitle")}</span>}
       </div>
-      {state.phase === "sealed" && <button type="button" className={styles.tapHint} disabled={webglUnavailable} onClick={open}>{lab("pullToOpen")}</button>}
+      {loaded && state.phase === "sealed" && <button type="button" className={styles.tapHint} disabled={webglUnavailable} onClick={open}>{lab("pullToOpen")}</button>}
       {failed && !webglUnavailable && <button ref={action} type="button" className={styles.primary} onClick={retry}>{lab("retryBox")}</button>}
     </div>
   </main>;
