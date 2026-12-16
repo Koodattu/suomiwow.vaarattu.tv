@@ -2,7 +2,7 @@
 .raidIcon { position: relative; display: inline-block; flex-shrink: 0; max-width: 100%; aspect-ratio: 1; overflow: hidden; border: 1px solid #8d7545; border-radius: 4px; background: #070e13;
   box-shadow: 0 0 0 1px #000, 0 4px 12px #0008; }
 .raidIcon img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.raidIcon[data-grey] { border-color: #3a4650; }
+.raidIcon[data-boss] { border: 0; border-radius: 3px; box-shadow: none; }
 .raidIcon[data-grey] img { filter: grayscale(1) brightness(.55); }
 .crest { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; }
 .crest > img { display: block; width: 100%; height: 100%; }

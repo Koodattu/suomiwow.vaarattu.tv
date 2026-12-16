@@ -82,11 +82,12 @@ export interface ForeverTalentTab {
   edges: [from: number, to: number][];
 }
 export interface ForeverCharacterRaid {
-  key: string; instance: string; size: number; opensAt: string | null; icon: string | null; clearedAt: string | null;
+  key: string; instance: string; size: number; opensAt: string | null; icon: string | null; clearedAt: string | null; clearApproximate?: boolean;
   bosses: { name: string; icon: string | null; killed: boolean; count: number; firstKillAt: string | null; seenAt: string | null; seenAfter: string | null; beforeTracking: boolean }[];
 }
 /** A public Warcraft Logs report of a kill. */
 export interface ForeverKillLog { report: string; fight: number }
+export interface ForeverGuildBossKill { at: string; approximate: boolean; rank?: number; log?: ForeverKillLog | null }
 export interface ForeverKillEvent {
   boss: string; instance: string; raidKey: string; clear: boolean; at: string;
   guild: ForeverPublicGuildRef;
@@ -99,7 +100,7 @@ export interface ForeverRaidProgress {
   key: string; instance: string; size: number | null; opensAt: string | null; legacy: boolean; icon: string | null; bossCount: number;
   bosses: { name: string; icon: string | null; first: ForeverBossCredit | null }[]; firstClear: ForeverBossCredit | null;
   guilds: { guild: ForeverPublicGuildRef; killed: number; reachedAt: string; approximate: boolean; clearedAt: string | null; clearApproximate: boolean;
-    bosses: { name: string; at: string; approximate: boolean; log: ForeverKillLog | null }[] }[];
+    bosses: (ForeverGuildBossKill & { name: string })[] }[];
 }
 export interface ForeverRaids { raids: ForeverRaidProgress[]; /** Every guild by bosses killed in all current raids, then by who got there first. */
   overall: { guild: ForeverPublicGuildRef; killed: number; reachedAt: string; approximate: boolean }[];

@@ -374,7 +374,7 @@ export function ProfileRaids({ profile }: { profile: ForeverProfile }) {
   const listed = new Set(profile.raids.map(raid => raid.instance));
   const other = profile.bosses.filter(row => !listed.has(row.instance));
   return <>
-    <div className={boards.raidCards}>{profile.raids.map(raid => <RaidCard key={raid.key} raid={raid} cleared={raid.clearedAt && <ForeverDate value={raid.clearedAt} compact />}
+    <div className={boards.raidCards}>{profile.raids.map(raid => <RaidCard key={raid.key} raid={raid} cleared={raid.clearedAt && <KillTime at={raid.clearedAt} approximate={!!raid.clearApproximate} compact />}
       bosses={raid.bosses.map(boss => ({ name: boss.name, icon: boss.icon, count: boss.count, time: !boss.killed ? null
         : boss.firstKillAt ? <ForeverDate value={boss.firstKillAt} compact />
         : boss.seenAt ? <KillTime at={boss.seenAt} approximate after={boss.seenAfter} compact />

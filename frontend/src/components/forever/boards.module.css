@@ -82,12 +82,12 @@
 .standingGuild small { align-self: start; color: #90a3b2; font-size: 11px; }
 @container (max-width: 620px) {
   .standings li { grid-template-columns: 30px minmax(0, 1fr) auto; }
-  .standingBosses { grid-area: 2 / 2 / auto / -1; flex-wrap: wrap; }
+  .standingBosses { grid-area: 2 / 2 / auto / -1; flex-wrap: wrap; --row-icon: 26px; }
 }
 /* All raids side by side need more room. */
 @container (max-width: 960px) {
   .standings[data-overall] li { grid-template-columns: 30px minmax(0, 1fr) auto; }
-  .standings[data-overall] .standingBosses { grid-area: 2 / 2 / auto / -1; }
+  .standings[data-overall] .standingBosses { grid-area: 2 / 2 / auto / -1; --row-icon: 26px; }
 }
 .bossList li { display: grid; grid-template-columns: 22px auto minmax(min-content, 1fr) auto; align-items: center; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid var(--row-line); font-size: 14px; }
 .bossNo { color: #8f8a78; font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
@@ -98,16 +98,20 @@
 .approximate { color: #a3b6c6; cursor: help; }
 
 /* A row of boss icons, shrinking together where they would not fit. */
-.bossIcons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, var(--boss-icon)); gap: 3px; }
-.bossIcons > :not([popover]) { display: grid; grid-template-columns: minmax(0, 1fr); }
-.bossIcons > a { border-radius: 4px; transition: filter .15s; }
+.bossIcons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, var(--row-icon, var(--boss-icon))); gap: 3px; }
+.bossIcons > * { display: grid; grid-template-columns: minmax(0, 1fr); border-radius: 3px; }
+.bossIcons > :focus-visible { outline: 2px solid #6cc8ef; outline-offset: 1px; }
+.bossIcons > a { transition: filter .15s; }
 .bossIcons > a:hover { filter: brightness(1.25); transition-duration: 0s; }
 .bossCount { color: #f2d498; font: 400 18px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
 .bossCount[data-complete] { color: #ffb35c; }
-.bossTip { position: fixed; inset: auto; width: max-content; max-width: 240px; margin: 0; padding: 7px 10px; border: 1px solid #716345; border-radius: 3px; background: #0d1a25;
-  box-shadow: 0 6px 18px #000a; color: #a3b6c5; font: 11px/1.4 Arial, sans-serif; pointer-events: none; }
-.bossTip strong { display: block; color: #eee9dc; font-size: 13px; }
-.bossTip em { display: block; color: #6cc8ef; font-style: normal; }
+.bossTip { position: fixed; inset: auto; width: max-content; max-width: min(240px, 100vw - 16px); margin: 0; padding: 6px 0;
+  background: transparent; border: 0; overflow: visible; text-align: left; color: #b7c7d4; font: 12px/1.45 Arial, sans-serif; }
+.bossTip > span { display: grid; gap: 2px; padding: 8px 11px; border: 1px solid #716345; border-radius: 5px; background: #0d1a25; box-shadow: 0 6px 18px #000a; }
+.bossTip strong { color: #eee9dc; font-size: 14px; }
+.bossTip b { color: #f2d498; }
+.bossTip em { color: #6cc8ef; font-style: normal; }
+.bossTip:hover em { text-decoration: underline; }
 
 /* Raid cards: a character's or guild's kills, boss by boss. */
 .raidCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); align-items: start; gap: 12px; }

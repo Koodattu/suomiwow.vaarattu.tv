@@ -127,6 +127,9 @@ const logReportSchema = new Schema({
   /** The report's latest event; it moves while the raid is being logged live. */
   endTime: { type: Date, required: true },
   readAt: Date, nextReadAt: Date, failures: { type: Number, default: 0 },
+  /** Kill IDs we did not recognize at read time, including those in mixed dungeon reports. */
+  unmappedEncounters: { type: [Number], default: undefined },
+  recoverAt: Date,
 }, { collection: "forever_log_reports", versionKey: false });
 logReportSchema.index({ nextReadAt: 1, _id: 1 }, { partialFilterExpression: { nextReadAt: { $type: "date" } } });
 

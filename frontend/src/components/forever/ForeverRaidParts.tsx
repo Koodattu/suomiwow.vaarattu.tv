@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNow, useTranslations } from "next-intl";
-import { foreverDaysUntil, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverKillEvent, type ForeverKillLog, type ForeverRaidProgress } from "@/lib/forever-api";
+import { foreverDaysUntil, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverGuildBossKill, type ForeverKillEvent, type ForeverKillLog, type ForeverRaidProgress } from "@/lib/forever-api";
 import { ForeverDate } from "./ForeverShared";
 import { GuildBadge, RaidIcon } from "./ForeverIcons";
 import styles from "./boards.module.css";
@@ -14,10 +14,10 @@ export const raidOpensAt = (opensAt: string) => Date.parse(opensAt);
 const logUrl = (log: ForeverKillLog) => `https://forever.warcraftlogs.com/reports/${encodeURIComponent(log.report)}#fight=${log.fight}`;
 
 /** A boss as listed here. `time` is when it died, or null. */
-type BossKill = { name: string; icon: string | null; time: ReactNode; log?: ForeverKillLog | null };
+type BossKill = { name: string; icon: string | null; time: ReactNode; rank?: number; log?: ForeverKillLog | null };
 /** A raid's bosses with one guild's kills of them. */
-export const guildBosses = (bosses: { name: string; icon: string | null; kill: { at: string; approximate: boolean; log?: ForeverKillLog | null } | null }[]): BossKill[] =>
-  bosses.map(({ name, icon, kill }) => ({ name, icon, log: kill?.log, time: kill && <KillTime at={kill.at} approximate={kill.approximate} compact /> }));
+export const guildBosses = (bosses: { name: string; icon: string | null; kill: ForeverGuildBossKill | null }[]): BossKill[] =>
+  bosses.map(({ name, icon, kill }) => ({ name, icon, rank: kill?.rank, log: kill?.log, time: kill && <KillTime at={kill.at} approximate={kill.approximate} /> }));
 
 /** Bosses killed out of all. */
 export function BossCount({ bosses }: { bosses: BossKill[] }) {
@@ -27,7 +27,7 @@ export function BossCount({ bosses }: { bosses: BossKill[] }) {
 
 /** Every boss's icon in Blizzard's listing order, grey until killed. Pointing at one names it and says when it died; a logged kill opens its log. */
 export function BossIcons({ bosses, size = 26 }: { bosses: BossKill[]; size?: number }) {
-  const t = useTranslations("forever.raids");
+  const t = useTranslations("forever"), id = useId();
   const [open, setOpen] = useState<number | null>(null);
   const row = useRef<HTMLSpanElement>(null), tip = useRef<HTMLSpanElement>(null);
   // A popover, so that no card or scrolling box around the icons clips it.
@@ -37,22 +37,35 @@ export function BossIcons({ bosses, size = 26 }: { bosses: BossKill[]; size?: nu
     tooltip.showPopover();
     const { left, width, top, bottom } = icon.getBoundingClientRect(), { offsetWidth, offsetHeight } = tooltip;
     tooltip.style.left = `${Math.max(8, Math.min(left + (width - offsetWidth) / 2, document.documentElement.clientWidth - offsetWidth - 8))}px`;
-    tooltip.style.top = `${top - offsetHeight - 6 >= 8 ? top - offsetHeight - 6 : bottom + 6}px`;
+    tooltip.style.top = `${top - offsetHeight >= 8 ? top - offsetHeight : bottom}px`;
+    const close = () => setOpen(null);
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    window.addEventListener("keydown", escape);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("scroll", close, true);
+    };
   }, [open]);
   const killed = bosses.filter(boss => boss.time).map(boss => boss.name).join(", ");
-  return <span ref={row} className={styles.bossIcons} role={bosses.some(boss => boss.log) ? "group" : "img"} aria-label={killed || t("noKillsShort")} style={{ "--boss-icon": `${size}px` } as CSSProperties}
+  return <span ref={row} className={styles.bossIcons} role="group" aria-label={killed || t("raids.noKillsShort")} style={{ "--boss-icon": `${size}px` } as CSSProperties}
     onPointerLeave={() => setOpen(null)}>
     {bosses.map((boss, index) => {
-      const icon = <RaidIcon icon={boss.icon} size={size} grey={!boss.time} />;
-      return boss.log ? <a key={boss.name} href={logUrl(boss.log)} target="_blank" rel="noopener noreferrer" aria-label={`${boss.name}: ${t("viewLog")}`}
-        onPointerEnter={() => setOpen(index)} onFocus={() => setOpen(index)} onBlur={() => setOpen(null)}>{icon}</a>
-        : <span key={boss.name} onPointerEnter={() => setOpen(index)}>{icon}</span>;
+      const trigger = { onPointerEnter: () => setOpen(index), onFocus: () => setOpen(index), onBlur: () => setOpen(null),
+        "aria-describedby": open === index ? id : undefined };
+      // The popover shares the portrait's link, so its log action works without a second tab stop.
+      const content = <><RaidIcon boss icon={boss.icon} size={size} grey={!boss.time} />
+        {open === index && <span ref={tip} id={id} role="tooltip" popover="manual" className={styles.bossTip}>
+          <span>
+            <strong>{boss.name}</strong>
+            {boss.time ?? t("raids.notKilled")}
+            {boss.rank && <b>{t("guilds.rankFinland", { place: boss.rank })}</b>}
+            {boss.log && <em>{t("raids.viewLog")}</em>}
+          </span>
+        </span>}</>;
+      return boss.log ? <a key={boss.name} href={logUrl(boss.log)} target="_blank" rel="noopener noreferrer" aria-label={`${boss.name}: ${t("raids.viewLog")}`} {...trigger}>{content}</a>
+        : <span key={boss.name} tabIndex={0} role="img" aria-label={boss.name} {...trigger}>{content}</span>;
     })}
-    {/* Inside the row: beside it, it would count as an item of the layout around the icons and move them from under the pointer. */}
-    {open !== null && bosses[open] && <span key={open} ref={tip} popover="manual" className={styles.bossTip} aria-hidden="true">
-      <strong>{bosses[open].name}</strong>{bosses[open].time ?? t("notKilled")}
-      {bosses[open].log && <em>{t("viewLog")}</em>}
-    </span>}
   </span>;
 }
 
@@ -115,7 +128,7 @@ export function RaidCard({ raid, cleared, bosses }: {
     </header>
     {entered && <ol>{bosses.map(boss => <li key={boss.name} data-killed={boss.time ? true : undefined}>
       <span aria-hidden="true">{boss.time ? "✓" : "·"}</span>
-      <RaidIcon icon={boss.icon} size={20} grey={!boss.time} />
+      <RaidIcon boss icon={boss.icon} size={20} grey={!boss.time} />
       <span>{boss.name}{boss.count && boss.count > 1 ? <small> ×{boss.count}</small> : null}</span>
       <span>{boss.time ?? <span className={styles.muted}>{t("profile.notKilledShort")}</span>}</span>
     </li>)}</ol>}
@@ -127,7 +140,7 @@ export function KillFeed({ kills }: { kills: ForeverKillEvent[] }) {
   if (!kills.length) return <p className={styles.quiet}>{t("noRecent")}</p>;
   return <ol className={styles.feed}>{kills.map(kill => <li key={`${kill.instance}/${kill.boss}/${kill.at}`} className={styles.kill} data-clear={kill.clear || undefined}>
     <ForeverDate value={kill.at} compact />
-    <RaidIcon icon={kill.icon} size={30} />
+    <RaidIcon boss={!kill.clear} icon={kill.icon} size={30} />
     <div className={styles.killTitle}>
       <strong>{kill.clear ? t("fullClear") : kill.boss}</strong><small>{kill.instance}</small>
       <GuildName guild={kill.guild} size={18} />

@@ -1,5 +1,5 @@
 import type { GuildCrest } from "@/types";
-import type { ForeverBuild, ForeverKillLog, ForeverRecordRow, ForeverSpec } from "./forever-api";
+import type { ForeverBuild, ForeverGuildBossKill, ForeverRecordRow, ForeverSpec } from "./forever-api";
 export interface PublicForeverGuild {
   _id: string; name: string; region: string; slug: string; rosterCount: number;
   lastFetchedAt: string | null; faction: string | null; ruleset: string | null; foundedAt: string | null;
@@ -42,7 +42,7 @@ export interface PublicForeverGuildDetail extends PublicForeverGuild {
     warcraftLogsId: number | null;
     raids: { key: string; instance: string; size: number | null; icon: string | null; opensAt: string | null; bossCount: number; killed: number; clearedAt: string | null; clearApproximate: boolean;
       rank: number | null; /** On Warcraft Logs; null where it doesn't rank the guild. */ worldRank: number | null;
-      bosses: { name: string; icon: string | null; kill: { name: string; at: string; approximate: boolean; log: ForeverKillLog | null } | null }[] }[];
+      bosses: { name: string; icon: string | null; kill: (ForeverGuildBossKill & { name: string }) | null }[] }[];
   };
 }
 export const guildSorts = ["sizeDesc", "sizeAsc", "activeDesc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;

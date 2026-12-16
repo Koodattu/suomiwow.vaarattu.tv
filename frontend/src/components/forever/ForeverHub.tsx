@@ -27,12 +27,11 @@ function RaidRace({ raids }: { raids: ForeverHubData["raids"] }) {
   return <ul className={styles.raids}>{raids.map(raid => {
     const bosses = raid.leader && guildBosses(raid.leader.bosses);
     return <li key={raid.key} data-raid={raid.key}>
-    <Link href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
       <RaidIcon icon={raid.icon} size={52} />
-      <span className={styles.raidText}>
+      <Link className={styles.raidText} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
         <strong>{raid.instance}</strong>
         <small>{[raid.size ? t("raids.players", { count: raid.size }) : null, t("raids.bossCount", { count: raid.bossCount })].filter(Boolean).join(" · ")}</small>
-      </span>
+      </Link>
       <span className={styles.raidState}>
         {raid.leader && bosses ? <>
           <span className={styles.leader}><GuildBadge crest={raid.leader.guild.crest} faction={raid.leader.guild.faction} size={24} />{raid.leader.guild.name}</span>
@@ -41,7 +40,6 @@ function RaidRace({ raids }: { raids: ForeverHubData["raids"] }) {
           : <small>{t("raids.noKillsShort")}</small>}
       </span>
       {bosses && <BossIcons bosses={bosses} size={24} />}
-    </Link>
   </li>; })}</ul>;
 }
 

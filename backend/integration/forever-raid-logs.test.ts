@@ -58,8 +58,9 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   const worldRanks = new Map([[1, [{ raid: "hyjal-summit", rank: 27 }, { raid: "barrow-deeps", rank: 49 }]], [8, [{ raid: "barrow-deeps", rank: 300 }, { raid: "hyjal-summit", rank: 90 }]],
     [9, [{ raid: "barrow-deeps", rank: 400 }]]]);
   const matched: string[][] = [], listed: number[][] = [], uploaders: number[][] = [], asked: string[][] = [], reads: string[] = [], checked: string[] = [], ranked: number[][] = [];
-  let limited = false;
-  const logs = new ForeverLogsRunner({ hasBudget: async () => true,
+  let limited = false, budget = true, catalogChecks = 0;
+  const logs = new ForeverLogsRunner({ hasBudget: async () => budget,
+    encounters: async () => { catalogChecks++; return [{ zone: 3003, id: 3488, name: "Umbrinoth" }, { zone: 3003, id: 9999, name: "Hidden" }]; },
     guildIds: async guilds => { matched.push(guilds.map(guild => `${guild.name}/${guild.ruleset}`)); return guilds.map(guild => guild.name === "kilta" ? 1 : null); },
     guildReports: async ids => { listed.push(ids); return ids.map(id => byGuild.get(id) ?? []); },
     uploaderReports: async ids => { uploaders.push(ids); return ids.map(id => byUploader.get(id) ?? []); },
@@ -266,4 +267,50 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   assert.deepEqual([nine.guilds[0].killed, nine.guilds[0].clearedAt, nine.firstClear?.at, (await profile()).clearedAt],
     [9, ninth.toISOString(), ninth.toISOString(), ninth]);
   assert.equal((await buildForeverRaids()).overall[0].killed, 23);
+  assert.deepEqual(nine.guilds.flatMap(row => row.bosses.filter(boss => boss.name === "Chillhowl").map(boss => [row.guild.slug, boss.rank])),
+    [["kilta", 3], ["hiljainen", 1], ["pieni", 2]],
+    "the first Chillhowl kill outranks a later one even when the latter guild cleared the raid first");
+
+  const late = new Date(opened + 720 * MINUTE);
+  await ForeverLogKill.create({ report: "joined", fight: 1, bossKey: "barrow-deeps:chillhowl", at: late,
+    players: kilta.slice(0, 10).map(slug => ({ slug, guildSlug: "kilta" })) });
+  assert.deepEqual((await profile()).clearedAt, late, "a character can kill a skipped boss after Umbrinoth");
+
+  assert.equal(catalogChecks, 1);
+  assert.deepEqual((await ForeverWorker.findById("logs").lean())?.logUnknownEncounters, [9999]);
+  assert.deepEqual((await ForeverLogReport.findById("luola").lean())?.unmappedEncounters, [10329],
+    "even an inexpensive dungeon check remembers encounters the catalog might add later");
+  for (const code of ["past1", "past2"]) {
+    reports.set(code, payload(opened, [{ encounterID: 3488, at: opened + 700 * MINUTE, players: muu.slice(0, 10) }]));
+    await ForeverLogReport.create({ _id: code, raid: false, endTime: late, readAt: late, unmappedEncounters: [3488] });
+  }
+  budget = false;
+  await at(1600);
+  assert.deepEqual([reads, catalogChecks], [[], 1], "the shared points reserve blocks discovery and recovery");
+  budget = true;
+  await at(1605);
+  assert.deepEqual([reads, catalogChecks], [["past1"], 2], "one daily catalog check and one targeted report, without a second kill query");
+  await at(1606);
+  assert.deepEqual(reads, []);
+  await at(1610);
+  assert.deepEqual(reads, ["past2"]);
+  await at(1615);
+  assert.deepEqual(reads, [], "unchanged reports are not recovered twice");
+  assert.equal(await ForeverLogKill.countDocuments({ report: /^past/, bossKey: "barrow-deeps:umbrinoth" }), 2);
+
+  // Reports from before encounter indexing: only retry Sonya reports that might be missing Umbrinoth.
+  await ForeverWorker.updateOne({ _id: "logs" }, { $unset: { logRecoveryCheckedAt: 1 } });
+  await ForeverLogReport.insertMany(["old", "unrelated", "secret"].map(_id => ({ _id, raid: true, endTime: late, readAt: late })));
+  await ForeverLogKill.insertMany(["old", "secret"].map(report => ({ report, fight: 1, bossKey: "barrow-deeps:sonya darkhallow", at: late, players: [] })));
+  await at(1620);
+  assert.deepEqual(reads, ["old"]);
+  await at(1625);
+  assert.deepEqual(reads, [], "unavailable reports back off without occupying the live queue");
+  reports.set("old", payload(opened, [{ encounterID: 3490, at: late.getTime(), players: kilta.slice(0, 10) },
+    { encounterID: 3488, at: late.getTime() + MINUTE, players: kilta.slice(0, 10) }]));
+  await at(1640);
+  assert.deepEqual(reads, ["old"]);
+  assert.equal(await ForeverLogKill.countDocuments({ report: "old" }), 2, "recovery retains the existing kill and adds only the missing one");
+  await at(1645);
+  assert.deepEqual(reads, []);
 });

@@ -39,8 +39,8 @@ export function CharacterRender({ src, priority = false }: { src: string; priori
 }
 
 /** A raid's or boss's icon, grey for a boss not killed. It shrinks to fit a narrower column. */
-export function RaidIcon({ icon, size = 40, grey = false }: { icon: string | null | undefined; size?: number; grey?: boolean }) {
-  return <span className={styles.raidIcon} data-grey={grey || undefined} style={{ width: size }} aria-hidden="true">
+export function RaidIcon({ icon, size = 40, grey = false, boss = false }: { icon: string | null | undefined; size?: number; grey?: boolean; boss?: boolean }) {
+  return <span className={styles.raidIcon} data-grey={grey || undefined} data-boss={boss || undefined} style={{ width: size }} aria-hidden="true">
     {icon && <Image src={icon} width={size} height={size} alt="" unoptimized />}
   </span>;
 }

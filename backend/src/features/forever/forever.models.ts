@@ -114,6 +114,9 @@ const workerSchema = new Schema({
   logGuildsMatchedAt: Date, logsSearchedAt: Date,
   /** When their world ranks were last read there. */
   logRanksReadAt: Date,
+  /** Shared across restarts and workers holding the logs lease. */
+  logCatalogCheckedAt: Date, logUnknownEncounters: { type: [Number], default: undefined },
+  logRecoveryCheckedAt: Date,
   /** When items with a random suffix, once rejected by the item name check, were queued again (once). */
   suffixItemsRequeuedAt: Date,
 }, { collection: "forever_worker" });

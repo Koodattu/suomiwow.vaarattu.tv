@@ -1,6 +1,6 @@
 // Forever queries shared by the server, which loads each page's first data, and the browser.
 import { queryOptions } from "@tanstack/react-query";
-import { foreverApi, foreverRecordBoards, type ForeverAnalyticsSelection, type ForeverCharacter, type ForeverPublicGuildRef, type ForeverRaids,
+import { foreverApi, foreverRecordBoards, type ForeverAnalyticsSelection, type ForeverCharacter, type ForeverGuildBossKill, type ForeverPublicGuildRef, type ForeverRaids,
   type ForeverRecordBoard, type ForeverRecordsPage, type ForeverSpec } from "./forever-api";
 import type { ForeverGuildDirectory, PublicForeverGuildDetail } from "./forever-guilds";
 import { foreverLevelingRefetchInterval } from "./forever-leveling-query";
@@ -12,7 +12,7 @@ export type ForeverHubData = {
   topGeared: { name: string; slug: string; className: string | null; avatarUrl: string | null; spec: ForeverSpec | null; guild: { name: string; slug: string } | null; itemLevel: number }[];
   raids: { key: string; instance: string; icon: string | null; size: number | null; opensAt: string | null; bossCount: number;
     leader: { guild: ForeverPublicGuildRef; killed: number; clearedAt: string | null;
-      bosses: { name: string; icon: string | null; kill: { at: string; approximate: boolean } | null }[] } | null }[];
+      bosses: { name: string; icon: string | null; kill: ForeverGuildBossKill | null }[] } | null }[];
 };
 
 export function foreverHubOptions() {

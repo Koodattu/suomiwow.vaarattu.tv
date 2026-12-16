@@ -291,9 +291,12 @@ without its statistic, and each matched the account of a character that was ther
 account (`accountGroups`), and ignored where a log or statistic already shows a kill by one of the account's
 characters. Onyxia's one-boss achievement adds nothing to her statistic and is not used as a kill. A guild has cleared a
 raid once it is credited with every boss, whoever was there for each, and the last of them dates it ("≈" when that kill is
-approximate). For Hyjal Summit the "Conqueror" achievement can supply an exact or earlier time. Achievement
-evidence uses each player's current guild; logs and statistics use the guild when the kill was first read. Each boss
-shows the first Finnish guild to kill it. Guilds rank by bosses killed, then by full clear, then by when they
+approximate). A character's clear also uses the latest first kill across all bosses, even when they joined a
+lockout in progress. For a boss known only from a criterion, the "Conqueror" achievement can date it earlier
+than the profile check when calculating the clear. It cannot replace a dated kill or supply Umbrinoth.
+Achievement evidence uses each player's current guild. Logs and statistics use the guild when the kill was first read.
+The boss tooltips show Finnish guild rank by first kill time for that encounter, with equal times sharing a rank.
+Guilds rank by bosses killed, then by full clear, then by when they
 reached that count.
 
 **Item level** is not in Forever's profile API. Each new item ID is queued in
@@ -576,6 +579,17 @@ step 1. Those kills keep Blizzard's approximate time, as do bosses killed before
 
 A raid report is read again whenever it grows. Reports filed under dungeons can contain raid bosses: 30 minutes after their
 last event their kills are checked, and they are read only if a raid boss is among them.
+
+Once a day the logs worker checks the tracked raid zones together in one Warcraft Logs query. It records
+unrecognized encounter IDs in `forever_worker.logs` (`logUnknownEncounters`) and logs a warning with the
+zone, name and ID when a new one appears. Review the encounter and add it to `forever-raid-catalog.ts`
+with its portrait before it affects standings.
+
+Normal reads retain unrecognized kill IDs in `forever_log_reports.unmappedEncounters`, including dungeon
+reports. Once an ID appears in the local catalog, the worker rereads matching reports, at most one every
+five minutes when the live queue is clear and the shared points budget allows. Existing kills keep their
+original guilds. Unavailable reports retry with increasing delays up to five attempts. For reports predating
+this index, the first pass targets only recorded Sonya kills without Umbrinoth in the same report.
 
 `forever_log_guilds` holds each guild's Warcraft Logs guild and uploader IDs and last search, `forever_log_reports` each report's schedule,
 and `forever_log_kills` each raid kill with its players and their guild when it was first read. Encounter IDs are in

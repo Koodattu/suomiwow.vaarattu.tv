@@ -63,7 +63,7 @@ function Standing({ rank, guild, raids, children }: { rank: number; guild: Forev
       <strong>{guild.name}</strong>
       <small>{children}</small>
     </Link>
-    <div className={styles.standingBosses}>{bosses.map((group, index) => <BossIcons key={raids[index].key} bosses={group} />)}</div>
+    <div className={styles.standingBosses}>{bosses.map((group, index) => <BossIcons key={raids[index].key} bosses={group} size={32} />)}</div>
     <BossCount bosses={bosses.flat()} />
   </li>;
 }
@@ -125,7 +125,7 @@ function RaidView({ raid, kills }: { raid: ForeverRaidProgress; kills: ForeverRa
           <h3 id="forever-raid-bosses" className={styles.columnHeading}>{t("firstKills")}</h3>
           <ol className={styles.bossList}>{raid.bosses.map((boss, index) => <li key={`${boss.name}-${index}`} data-killed={boss.first ? true : undefined}>
             <span className={styles.bossNo}>{index + 1}</span>
-            <BossIcons bosses={guildBosses([{ name: boss.name, icon: boss.icon, kill: boss.first }])} />
+            <BossIcons bosses={guildBosses([{ name: boss.name, icon: boss.icon, kill: boss.first && { ...boss.first, rank: 1 } }])} />
             <span className={styles.bossName}>{boss.name || t("unknownBoss")}</span>
             <BossCredit credit={boss.first} />
           </li>)}</ol>

@@ -38,6 +38,8 @@ const SEARCH_AGAIN = HOUR;
 const SEARCHED_RAIDERS = 40;
 const SEARCHES_PER_TURN = 5;
 const RANKS_INTERVAL = HOUR;
+const CATALOG_INTERVAL = 24 * HOUR;
+const RECOVERY_INTERVAL = 5 * MINUTE;
 /** This many of those raiders must share a report for it to be read as their guild's raid. */
 const SHARED_BY = 3;
 const MAX_FAILURES = 5;
@@ -46,6 +48,7 @@ const LEASE = 10 * MINUTE;
 const MIN_CAPACITY = 0.3;
 const RANKED_RAIDS = FOREVER_RAIDS.flatMap(({ key, zone }) => zone ? [{ key, zone }] : []);
 const RAID_ZONES = new Set(RANKED_RAIDS.map(raid => raid.zone));
+const ENCOUNTERS = FOREVER_RAIDS.flatMap(raid => raid.bosses.flatMap(boss => boss.encounter ? [boss.encounter] : []));
 const OPENED = Math.min(...FOREVER_RAIDS.flatMap(raid => raid.opensAt ? [Date.parse(raid.opensAt)] : []));
 
 /** The smallest raids take ten players. */
@@ -57,6 +60,7 @@ export interface ListedReport { code: string; endTime: number; zone: { id: numbe
 export interface LoggedName { name: string; ruleset: string }
 export interface WorldRank { raid: string; rank: number }
 export interface LogsSource {
+  encounters: () => Promise<{ zone: number; id: number; name: string }[]>;
   /** The Warcraft Logs guild with each name, if there is one. */
   guildIds: (guilds: LoggedName[]) => Promise<(number | null)[]>;
   /** Each guild's reports, most recently updated first. */
@@ -105,6 +109,12 @@ async function euRealms(site: Site): Promise<string[]> {
 }
 const REPORTS = "data { code endTime zone { id } }";
 const warcraftLogs: LogsSource = {
+  async encounters() {
+    const zones = await each<{ id: number; encounters: { id: number; name: string }[] }>("worldData",
+      RANKED_RAIDS.map(({ zone }) => `zone(id: ${zone}) { id encounters { id name } }`), RANKED_RAIDS.length);
+    if (zones.some(zone => !zone?.encounters?.length)) throw new Error("Incomplete Forever raid catalog");
+    return zones.flatMap(zone => zone!.encounters.map(boss => ({ zone: zone!.id, ...boss })));
+  },
   async guildIds(guilds) {
     return (await each<{ id: number }>("guildData", guilds.map(guild => `guild(${identity(guild)}) { id }`), 4)).map(guild => guild?.id ?? null);
   },
@@ -211,6 +221,27 @@ export class ForeverLogsRunner {
         await save({ $set: { logRanksReadAt: now } });
         await this.readWorldRanks();
       }
+      if (due(lease.logCatalogCheckedAt, CATALOG_INTERVAL) && await this.source.hasBudget()) {
+        await save({ $set: { logCatalogCheckedAt: now } });
+        const unknown = (await this.source.encounters()).filter(boss => boss.id > 0 && raidEncounter(boss.id)?.raid.zone !== boss.zone);
+        for (const boss of unknown) if (!lease.logUnknownEncounters?.includes(boss.id)) {
+          logger.warn(`[Forever] New Warcraft Logs encounter in zone ${boss.zone}: ${boss.name} (${boss.id}). Review the raid catalog.`);
+        }
+        await save({ $set: { logUnknownEncounters: unknown.map(boss => boss.id) } });
+      }
+      if (due(lease.logRecoveryCheckedAt, RECOVERY_INTERVAL) && !await ForeverLogReport.exists({ nextReadAt: { $type: "date", $lte: now } })) {
+        if (!lease.logRecoveryCheckedAt) {
+          // Before we recorded unrecognized IDs, only reports with Sonya are known candidates for Umbrinoth.
+          const sonya = await ForeverLogKill.distinct("report", { bossKey: "barrow-deeps:sonya darkhallow" });
+          const known = await ForeverLogKill.distinct("report", { bossKey: "barrow-deeps:umbrinoth" });
+          await ForeverLogReport.updateMany({ _id: { $in: sonya, $nin: known }, unmappedEncounters: null, nextReadAt: null, failures: 0 },
+            { $set: { recoverAt: now } });
+        }
+        await save({ $set: { logRecoveryCheckedAt: now } });
+        const report = await ForeverLogReport.findOne({ nextReadAt: null, failures: { $lt: MAX_FAILURES },
+          $or: [{ recoverAt: { $lte: now } }, { recoverAt: null, unmappedEncounters: { $in: ENCOUNTERS } }] }).sort({ _id: 1 }).lean();
+        if (report && await this.source.hasBudget()) await this.readReport(report, true);
+      }
       await save({ $set: { lastSuccessAt: new Date() }, $unset: { errorCode: 1 } });
     } catch (error) {
       nextRequestAt = new Date(Date.now() + 5 * MINUTE);
@@ -302,20 +333,25 @@ export class ForeverLogsRunner {
     if (writes.length) await ForeverLogReport.bulkWrite(writes, { ordered: false });
   }
 
-  private async readReport(report: { _id: string; raid: boolean; endTime: Date; failures?: number | null }) {
+  private async readReport(report: { _id: string; raid: boolean; endTime: Date; failures?: number | null }, recovery = false) {
     // Events that arrive while this runs move `endTime` in the next listing, which schedules another read.
     const done = { _id: report._id, endTime: report.endTime };
     let payload: LogReportPayload | null;
+    let encounters: number[] = [];
     try {
       // A raid logged together with dungeons can be filed under them, but most such reports hold no raid boss.
-      const read = report.raid || (await this.source.killed(report._id)).some(encounter => raidEncounter(encounter));
+      if (!report.raid && !recovery) encounters = await this.source.killed(report._id);
+      const read = recovery || report.raid || encounters.some(encounter => raidEncounter(encounter));
       payload = read ? await this.source.report(report._id) : null;
+      if (recovery && !payload?.fights) throw new Error("Historical report unavailable");
+      if (payload?.fights) encounters = payload.fights.map(fight => fight.encounterID);
     } catch (error) {
       if (error instanceof LogsRateLimited) throw error;
       // Deleted or made private since it was listed, or the site failed: try a few times, then let it go.
       const failures = (report.failures ?? 0) + 1;
       logger.warn(`[Forever] Warcraft Logs report ${report._id} could not be read (${failures}/${MAX_FAILURES}): ${error instanceof Error ? error.message : error}`);
-      await ForeverLogReport.updateOne(done, { $set: { failures, nextReadAt: failures >= MAX_FAILURES ? null : new Date(Date.now() + 10 * MINUTE * 2 ** failures) } });
+      await ForeverLogReport.updateOne(done, { $set: { failures,
+        [recovery ? "recoverAt" : "nextReadAt"]: failures >= MAX_FAILURES ? null : new Date(Date.now() + 10 * MINUTE * 2 ** failures) } });
       return;
     }
     const readAt = new Date(), kills = payload ? parseLogReport(report._id, payload, readAt.getTime()) : [];
@@ -329,7 +365,8 @@ export class ForeverLogsRunner {
     if (source) for (const slug of new Set(kills.map(kill => creditedGuild(kill.players.map(player => ({ guildSlug: player.guildSlug ?? null })), kill.players.length)))) {
       if (slug && await ForeverGuild.exists({ ...RAIDING_GUILDS, slug })) await this.follow(slug, source, readAt);
     }
-    await ForeverLogReport.updateOne(done, { $set: { readAt, nextReadAt: null, failures: 0 } });
+    const unmappedEncounters = [...new Set(encounters.filter(id => id > 0 && !raidEncounter(id)))];
+    await ForeverLogReport.updateOne(done, { $set: { readAt, unmappedEncounters, nextReadAt: null, recoverAt: null, failures: 0 } });
   }
 }
 
