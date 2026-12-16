@@ -8,12 +8,14 @@ test("a report's raid kills name the boss and every player, whatever Warcraft Lo
   const kills = parseLogReport("abc", { startTime: start, masterData: { actors: [
     { id: 1, name: "Väijy Myrkkynen" }, { id: 2, name: "De Coil" }, { id: 3, name: "Multiple Players!" }] },
   fights: [
-    // "Sonya Darkhollow" on Warcraft Logs, "Sonya Darkhallow" at Blizzard.
     { id: 7, encounterID: 3490, endTime: 5 * MINUTE, friendlyPlayers: [1, 2, 2, 99, null] },
+    { id: 10, encounterID: 3488, endTime: 7 * MINUTE, friendlyPlayers: [1, 2] },
     { id: 8, encounterID: 10329, endTime: 6 * MINUTE, friendlyPlayers: [1] },
     { id: 9, encounterID: 251084, endTime: 900 * MINUTE, friendlyPlayers: [1] }] }, start + 10 * MINUTE);
   assert.deepEqual(kills, [{ report: "abc", fight: 7, bossKey: "barrow-deeps:sonya darkhallow", at: new Date(start + 5 * MINUTE),
-    players: [{ slug: "väijy-myrkkynen" }, { slug: "de-coil" }] }], "dungeon bosses and kills from the future are left out");
+    players: [{ slug: "väijy-myrkkynen" }, { slug: "de-coil" }] },
+    { report: "abc", fight: 10, bossKey: "barrow-deeps:umbrinoth", at: new Date(start + 7 * MINUTE),
+      players: [{ slug: "väijy-myrkkynen" }, { slug: "de-coil" }] }], "dungeon bosses and kills from the future are left out");
 });
 
 const group = (prefix: string, size = 10) => Array.from({ length: size }, (_, index) => ({ slug: `${prefix}-${index}`, guildSlug: "kilta" }));

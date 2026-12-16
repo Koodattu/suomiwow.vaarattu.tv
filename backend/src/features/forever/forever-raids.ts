@@ -59,12 +59,15 @@ function statisticKills(detail: DetailRow): KillEntry[] {
   }
   return entries;
 }
+// Conqueror of the Deeps stops at Sonya. Umbrinoth needs independent kill evidence.
+const extraEncounter = (raid: ForeverRaidDefinition) => raid.bosses.length > 1 ? raid.bosses.find(boss => !boss.criteria.length) : undefined;
+
 /** Full clears, dated by the raid's achievement. */
 function achievementClears(detail: DetailRow): KillEntry[] {
   const characterId = String(detail._id), entries: KillEntry[] = [];
   for (const clear of detail.blizzard?.raidClears ?? []) {
     const raid = raidClearAchievement(clear.id);
-    if (!raid || raid.bosses.length === 1 || !clear.completedAt) continue;
+    if (!raid || raid.bosses.length === 1 || extraEncounter(raid) || !clear.completedAt) continue;
     entries.push({ bossKey: `${raid.key}:clear`, boss: "", instance: raid.instance, at: clear.completedAt.getTime(), characterId, guildSlug: null });
   }
   return entries;
@@ -255,7 +258,7 @@ export async function buildForeverRaids(): Promise<StoredRaids> {
 
 // Logs are listed every ten minutes; five minutes keeps the page current without rescanning every tracked character's
 // kill history twice a minute.
-export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v7", buildForeverRaids, undefined, 5 * 60_000);
+export const foreverRaidsCache = new ForeverSnapshotCache("forever:raids:v8", buildForeverRaids, undefined, 5 * 60_000);
 export async function foreverRaids(): Promise<ForeverRaidsSnapshot> {
   const { unlogged: _unlogged, ...page } = await foreverRaidsCache.get();
   return page;
@@ -302,9 +305,14 @@ export function characterRaidProgress(detail: (DetailRow & { slug?: string }) | 
         firstKillAt: exact, seenAt: !exact && seen ? seen.seenAt : null, seenAfter: !exact && seen ? seen.after : null,
         beforeTracking: !!stat && !stat.firstKillAt };
     });
-    return { key: raid.key, instance: raid.instance, size: raid.size, opensAt: raid.opensAt, icon: raid.icon ?? null,
-      clearedAt: entries.every(entry => entry.killed) ? clears.filter(clear => raidClearAchievement(clear.id) === raid).map(clear => clear.completedAt)
-        .sort((a, b) => a.getTime() - b.getTime())[0] ?? null : null,
-      bosses: entries };
+    let clearedAt: Date | null = null;
+    if (entries.every(entry => entry.killed)) {
+      const extra = extraEncounter(raid);
+      clearedAt = extra
+        ? entries.find(entry => entry.name === extra.name)?.firstKillAt ?? null
+        : clears.filter(clear => raidClearAchievement(clear.id) === raid).map(clear => clear.completedAt)
+          .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+    }
+    return { key: raid.key, instance: raid.instance, size: raid.size, opensAt: raid.opensAt, icon: raid.icon ?? null, clearedAt, bosses: entries };
   });
 }

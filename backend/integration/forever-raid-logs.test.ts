@@ -142,12 +142,12 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
     "without a log, half a raid of members must show the boss; both achievement versions count once");
   assert.equal(raid("barrow-deeps").bosses[0].first?.participants, 10);
   assert.deepEqual(recent.map(kill => [kill.boss, kill.guild.slug, kill.at, kill.icon?.split("/").pop(), kill.log]), [
-    ["Onyxia", "kilta", new Date(unlogged).toISOString(), "achievement_boss_onyxia.jpg", null],
-    ["Old Gloomlurker", "kilta", new Date(gloomlurker).toISOString(), "spell_shadow_deathscream.jpg", { report: "kilta1", fight: 2 }],
-    ["Bandalar", "kilta", new Date(bandalar).toISOString(), "spell_nature_thorns.jpg", { report: "kilta1", fight: 1 }]], "each guild kill once; a pickup group's Onyxia is not shown");
+    ["Onyxia", "kilta", new Date(unlogged).toISOString(), "1084.jpg", null],
+    ["Old Gloomlurker", "kilta", new Date(gloomlurker).toISOString(), "3338.jpg", { report: "kilta1", fight: 2 }],
+    ["Bandalar", "kilta", new Date(bandalar).toISOString(), "3337.jpg", { report: "kilta1", fight: 1 }]], "each guild kill once; a pickup group's Onyxia is not shown");
 
-  assert.deepEqual(raid("barrow-deeps").bosses.filter(boss => boss.icon === raid("barrow-deeps").icon).map(boss => boss.name),
-    ["Del'lynar Songwood", "Ravus and Darlissa", "Sonya Darkhallow"], "bosses without an icon of their own show the raid's");
+  assert.deepEqual(raid("barrow-deeps").bosses.map(boss => boss.icon),
+    [3491, 3486, 3489, 3483, 3484, 3487, 3485, 3490, 3488].map(id => `/icons/forever-bosses/${id}.jpg`));
 
   const { overall } = await buildForeverRaids();
   assert.deepEqual(overall.map(row => [row.guild.slug, row.killed, row.reachedAt]), [["kilta", 3, new Date(unlogged).toISOString()], ["hiljainen", 1, new Date(opened + 202 * MINUTE).toISOString()]],
@@ -249,4 +249,21 @@ test("raid kills from logs and Blizzard become guild progress (isolated replica-
   await ForeverGuild.updateOne({ slug: "pieni" }, { $pull: { roster: { slug: "pieni-a" } } });
   await at(722);
   assert.equal(await ForeverLogGuild.exists({ _id: "pieni" }), null, "a guild that falls below ten is no longer followed");
+
+  // Both versions of Conqueror of the Deeps cover only the first eight bosses.
+  const completedAt = new Date(opened + 650 * MINUTE), ninth = new Date(opened + 710 * MINUTE);
+  const blizzard = { raidCriteria: seen(660, 230806, 230801, 230802, 230804, 230803, 230805, 230807, 230800).map(entry => ({ ...entry, after: null })),
+    raidClears: [62035, 64020].map(id => ({ id, completedAt })) };
+  await ForeverCharacterDetail.updateMany({ slug: { $in: kilta } }, { $set: { "blizzard.raidCriteria": blizzard.raidCriteria, "blizzard.raidClears": blizzard.raidClears } });
+  const deeps = async () => (await buildForeverRaids()).raids.find(entry => entry.key === "barrow-deeps")!;
+  const profile = async () => characterRaidProgress({ _id: 1, slug: kilta[0], blizzard }, await characterLogKills([kilta[0]]))
+    .find(entry => entry.key === "barrow-deeps")!;
+  const eight = await deeps();
+  assert.deepEqual([eight.guilds[0].killed, eight.guilds[0].clearedAt, eight.firstClear, (await profile()).clearedAt], [8, null, null, null]);
+  await ForeverLogKill.create({ report: "secret", fight: 9, bossKey: "barrow-deeps:umbrinoth", at: ninth,
+    players: kilta.slice(0, 10).map(slug => ({ slug, guildSlug: "kilta" })) });
+  const nine = await deeps();
+  assert.deepEqual([nine.guilds[0].killed, nine.guilds[0].clearedAt, nine.firstClear?.at, (await profile()).clearedAt],
+    [9, ninth.toISOString(), ninth.toISOString(), ninth]);
+  assert.equal((await buildForeverRaids()).overall[0].killed, 23);
 });

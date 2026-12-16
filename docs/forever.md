@@ -263,15 +263,18 @@ Hyjal Summit and 20 in Onyxia's Lair, or half the logged group if that is larger
 guild is credited with, such as pickup groups, are not shown anywhere except on the raiders' own profiles. Only catalog raids form group kills; dungeon boss
 statistics are kept but not shown.
 
-**Raids** are listed in `forever-raid-catalog.ts`, from Blizzard's static achievement data. Barrow Deeps
-(10 players, 8 bosses), Hyjal Summit (20 players, 13 bosses) and Onyxia's Lair (40 players) open worldwide at
-3pm Pacific on 9 December 2026 (01:00 on 10 December in Finland), per community guides. Each raid's
-"Conqueror" achievement names one criterion per encounter. The catalog keeps Blizzard's listing order, which is not a guaranteed kill order. Hyjal Summit's route can vary.
-Both achievement versions per raid map to the same bosses. Vanilla raids appear only once a guild has a kill.
-Instances outside the catalog are not raids: a new Forever raid needs a catalog entry. Each entry also
-carries its "Conqueror" achievement icon from Blizzard's achievement media. Bosses have no achievements of their own here, so each
-boss's icon is that of one of its abilities, chosen in the catalog from Warcraft Logs and Wowhead; until a log shows what a
-boss casts, it uses the raid's icon.
+**Raids** are listed in `forever-raid-catalog.ts`. Barrow Deeps (10 players, 9 bosses), Hyjal Summit (20 players,
+13 bosses) and Onyxia's Lair (40 players, 1 boss) opened worldwide at 3pm Pacific on 9 December 2026
+(01:00 on 10 December in Finland). The catalog follows Blizzard's achievement order. Hyjal Summit's route can vary.
+Both versions of each "Conqueror" achievement map to the same bosses. [Warcraft Logs](https://forever.warcraftlogs.com/zone/rankings/3003?metric=progress)
+also counts Umbrinoth (3488) after Sonya, bringing the total to 23. Neither Barrow Deeps achievement (62035 or 64020)
+covers Umbrinoth. A full clear needs evidence for all nine, including a log or statistic for Umbrinoth.
+Vanilla raids appear only once a guild has a kill. A new Forever raid needs a catalog entry.
+
+Raid icons come from Blizzard's "Conqueror" achievement media. Boss portraits are local JPEGs in
+`frontend/public/icons/forever-bosses/`, sourced on 16 December 2026 from Warcraft Logs
+(`https://assets.rpglogs.com/img/warcraft/bosses/{id}-icon.jpg?v=4`). The filename is the encounter ID
+with a `.jpg` extension, except Onyxia (encounter 251084, portrait 1084).
 
 **Raid kills** use the best evidence available, in this order:
 
@@ -288,7 +291,7 @@ without its statistic, and each matched the account of a character that was ther
 account (`accountGroups`), and ignored where a log or statistic already shows a kill by one of the account's
 characters. Onyxia's one-boss achievement adds nothing to her statistic and is not used as a kill. A guild has cleared a
 raid once it is credited with every boss, whoever was there for each, and the last of them dates it ("≈" when that kill is
-approximate). The "Conqueror" achievement dates it instead when that is exact or earlier. Achievement
+approximate). For Hyjal Summit the "Conqueror" achievement can supply an exact or earlier time. Achievement
 evidence uses each player's current guild; logs and statistics use the guild when the kill was first read. Each boss
 shows the first Finnish guild to kill it. Guilds rank by bosses killed, then by full clear, then by when they
 reached that count.

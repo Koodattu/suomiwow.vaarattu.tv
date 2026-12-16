@@ -212,7 +212,8 @@ test("raid achievements expose per-boss criteria and dated clears", () => {
 
 test("the raid catalog maps Blizzard's criteria, clears and statistic names to the same bosses", () => {
   const deeps = FOREVER_RAIDS.find(raid => raid.key === "barrow-deeps")!;
-  assert.equal(deeps.bosses.length, 8);
+  assert.equal(deeps.bosses.length, 9);
+  assert.deepEqual(deeps.bosses.filter(boss => !boss.criteria.length).map(boss => boss.name), ["Umbrinoth"]);
   assert.deepEqual(raidCriterion(230806), { raid: deeps, boss: "Chillhowl" });
   assert.deepEqual(raidCriterion(234187), { raid: deeps, boss: "Chillhowl" }, "both achievement versions");
   assert.equal(raidClearAchievement(64020), deeps);
