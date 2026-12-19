@@ -27,12 +27,9 @@ export function publicRoute(path: string) {
 }
 
 export type Mode = "production" | "qa" | null;
-export function destination(mode: Mode) {
-  if (mode === "production" && location.origin === "https://suomiwow.vaarattu.tv")
-    return { site_id: "cecef3a04d4d", hostname: "suomiwow.vaarattu.tv" };
-  if (mode === "qa" && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname))
-    return { site_id: "0562e59641c3", hostname: "suomiwow-qa.koodattu.dev" };
-  return null;
+export function configured(mode: Mode) {
+  return mode === "production" ? location.origin === "https://suomiwow.vaarattu.tv"
+    : mode === "qa" && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 }
 
 export const preferenceKey = "suomiwow:optional-analytics:v1";
@@ -99,6 +96,33 @@ export function eventProperties<N extends Name>(name: N, properties: Properties<
   return JSON.stringify(safe);
 }
 
+// The server accepts templates only. Never normalize incoming raw paths into events.
+export function validateEvent(input: unknown) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const { pathname, type, event_name: name, properties } = input as Record<string, unknown>;
+  if (typeof pathname !== "string" || (pathname !== "/fun/:game" && publicRoute(pathname) !== pathname)) return null;
+  const size = Object.keys(input).length;
+  if (type === "pageview" && size === 2) return { pathname, type };
+  if (type !== "custom_event" || size !== 4 || typeof name !== "string" || !Object.hasOwn(schema, name)
+    || typeof properties !== "string") return null;
+  let decoded;
+  try {
+    decoded = JSON.parse(properties);
+  } catch {
+    return null;
+  }
+  if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) return null;
+  const { schema_version, locale, ...fields } = decoded;
+  if (schema_version !== 1) return null;
+  const safe = eventProperties(name as Name, fields, locale);
+  if (!safe) return null;
+  if (name.startsWith("content_") && surfaces[fields.surface as Surface] !== pathname) return null;
+  if (name === "search_detail_loaded" ? profiles[fields.kind as Kind] !== pathname : name.startsWith("search_") && pathname !== "/search") return null;
+  if (name === "progress_detail_opened" && pathname !== "/") return null;
+  if (name === "collectibles_explored" && pathname !== "/collectibles") return null;
+  return { pathname, type, event_name: name, properties: safe };
+}
+
 function source() {
   const entry = performance.getEntriesByType("navigation")[0];
   if (!entry || new URL(entry.name).pathname !== location.pathname) return null;
@@ -130,7 +154,7 @@ function transport(mode: Mode) {
       active = controller;
       const timer = setTimeout(() => controller.abort(), 3000);
       try {
-        await fetch("https://analytics.koodattu.dev/api/track", {
+        await fetch("/api/product-events", {
           method: "POST", headers: { "Content-Type": "application/json" },
           credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
           body: queue.shift(), signal: controller.signal,
@@ -145,9 +169,8 @@ function transport(mode: Mode) {
     }
   }
   function send(pathname: string, event?: { event_name: Name; properties: string }) {
-    const site = destination(mode);
-    if (!site || (mode === "production" && navigator.webdriver) || queue.length >= 12) return;
-    const body = JSON.stringify({ ...site, pathname, type: event ? "custom_event" : "pageview", ...event });
+    if (!configured(mode) || (mode === "production" && navigator.webdriver) || queue.length >= 12) return;
+    const body = JSON.stringify({ pathname, type: event ? "custom_event" : "pageview", ...event });
     if (body.length > 512) return;
     queue.push(body);
     if (!active) void drain();
@@ -200,7 +223,7 @@ export function createJourney(mode: Mode) {
       forgetSelection();
       return;
     }
-    if (choice() !== "yes" || !destination(mode)) return clear();
+    if (choice() !== "yes" || !configured(mode)) return clear();
     if (page?.path !== path) {
       if (selection?.path !== path) forgetSelection();
       if (document.visibilityState !== "visible") {

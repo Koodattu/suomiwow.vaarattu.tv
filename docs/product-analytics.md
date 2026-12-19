@@ -148,8 +148,17 @@ Re-enabling or clearing the preference restores the default. DNT, GPC,
 storage access errors and a previous refusal override collection. No payload
 contains titles, raw URLs, parameters, referrers, personal identifiers, free
 text or error details. No SDK, cookies, user linking, replay or heartbeat.
-Browser IP, Origin, user agent, language and client hints may reach the
-collector. Check device and IP-derived location including city/coordinates,
+The browser sends one same-origin JSON POST to /api/product-events. Nginx
+accepts up to 512 bytes, limits each restored address to 5 requests/second
+with a burst of 20, and disables request logging on that exact path. It drops
+all supplied forwarding headers and restores the client address from trusted
+Cloudflare peers or the TCP connection. Do not expose the frontend port.
+The handler checks origin, mode, site, schema, privacy signals and template,
+then sends validated facts to https://analytics.koodattu.dev/api/track with
+the original user agent and production X-Real-IP only. The operator verified
+this header takes precedence at the collector. No cookie, URL query, referrer,
+authorization or arbitrary header forwarding. No fallback or retry. A blocked
+request, full queue (12 waiting), exit or timeout can lose facts. Check device and IP-derived location including city/coordinates,
 daily salting, IP storage off, bot filtering and restricted viewer/export
 access. Operator handles erasure requests and restore tests. Production
 events including bots expire after 90 days, bot observations after 30 days.
@@ -165,8 +174,9 @@ The normal main deployment runs docker compose -f docker-compose.prod.yml
 up --build -d. For a setting-only change run docker compose -f
 docker-compose.prod.yml up -d --no-deps --force-recreate frontend and
 restart the nginx service to resolve the new container. Missing or
-mismatched settings stay off. Nginx has report-only CSP. Allow the collector
-in connect-src only. Verify OPTIONS and POST. Compare aggregate traffic and
+mismatched settings stay off. Nginx has report-only CSP. Keep connect-src
+restricted to self. Verify the same-origin POST returns 204 and inspect stored
+QA rows separately. A 204 alone does not establish storage. Compare aggregate traffic and
 failures the same day. Budget one POST per fact, under 512 bytes of body,
 unsampled. At 10k views × 3 facts allow 15.36 MB/day before headers. Operator
 checks actual disk and ingest lag weekly.
@@ -174,4 +184,6 @@ checks actual disk and ingest lag weekly.
 On privacy, duplication or performance regression, disable ingestion at
 the collector for already open clients, unset the variable and recreate the
 frontend. Verify silence on reload and contain exposed data. Never replay.
-Repeat QA after changing the contract. No production sends in tests.
+Repeat QA after changing the contract. No production sends in tests. Version 1 originally sent directly to Rybbit.
+Annotate the switch to first-party delivery in trend comparisons. Older open
+clients may still send directly until reloaded.

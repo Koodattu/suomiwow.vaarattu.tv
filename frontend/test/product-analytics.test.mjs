@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import * as net from "node:net";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
@@ -10,9 +11,84 @@ function compile(path) {
   }).outputText;
 }
 const code = compile("../src/lib/product-analytics.ts");
+const handler = compile("../src/app/api/product-events/route.ts");
 const types = {};
 runInNewContext(compile("../src/types/index.ts"), { exports: types });
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+function proxy(mode = "production", respond = () => new Response(null)) {
+  const events = [], exports = {};
+  const product = browser().api;
+  runInNewContext(handler, {
+    exports, URL, Headers, Response, AbortSignal, Buffer, process: { env: { SUOMIWOW_ANALYTICS: mode } },
+    require: name => name === "node:net" ? net : product,
+    fetch: async (url, init) => { events.push({ url, ...init }); return respond(); },
+  });
+  async function send(data, headers = {}, query = "") {
+    const body = typeof data === "string" ? data : JSON.stringify(data);
+    return exports.POST(new Request("https://suomiwow.vaarattu.tv/api/product-events" + query, {
+      method: "POST", body,
+      headers: {
+        host: "suomiwow.vaarattu.tv", origin: "https://suomiwow.vaarattu.tv",
+        "content-type": "application/json", "content-length": String(Buffer.byteLength(body)),
+        "user-agent": "Fixture", "x-real-ip": "2001:db8::1", ...headers,
+      },
+    }));
+  }
+  return { send, events };
+}
+
+const view = { type: "pageview", pathname: "/search" };
+const start = { type: "custom_event", pathname: "/search", event_name: "search_started",
+  properties: JSON.stringify({ schema_version: 1, locale: "fi" }) };
+
+test("first-party handler rebuilds the upstream request and binds the site", async () => {
+  const p = proxy();
+  const response = await p.send(start, { cookie: "Marker", authorization: "Marker", referer: "Marker",
+    "x-forwarded-for": "Marker", "cf-connecting-ip": "Marker", "accept-language": "Marker" });
+  assert.equal(response.status, 204);
+  assert.equal(p.events.length, 1);
+  const event = p.events[0];
+  assert.equal(event.url, "https://analytics.koodattu.dev/api/track");
+  assert.equal(event.method, "POST");
+  assert.equal(event.redirect, "error");
+  assert.deepEqual(Object.fromEntries(event.headers), {
+    "content-type": "application/json", "user-agent": "Fixture", "x-real-ip": "2001:db8::1",
+  });
+  assert.deepEqual(JSON.parse(event.body), { ...start, site_id: "cecef3a04d4d", hostname: "suomiwow.vaarattu.tv" });
+  const qa = proxy("qa");
+  await qa.send(view, { host: "localhost:3000", origin: "http://localhost:3000" });
+  assert.deepEqual(JSON.parse(qa.events[0].body), { ...view, site_id: "0562e59641c3", hostname: "suomiwow-qa.koodattu.dev" });
+  assert.equal(qa.events[0].headers.has("x-real-ip"), false);
+});
+
+test("proxy rejects raw data, misrouting, privacy signals, unknown fields and malformed requests before forwarding", async () => {
+  const p = proxy();
+  for (const data of ["{", "x".repeat(513), null, {}, { ...view, site_id: "Marker" },
+    { ...view, pathname: "/characters/r/Marker" }, { ...view, pathname: "/profile" }, { ...view, pathname: "/search?q=Marker" },
+    { ...start, event_name: "Marker" }, { ...start, pathname: "/guilds" },
+    { ...start, properties: "{}" }, { ...start, properties: "null" }, { ...start, properties: "{" },
+    { ...start, properties: JSON.stringify({ locale: "en", schema_version: 1, name: "Marker" }) }]) {
+    assert.ok((await p.send(data)).status >= 400);
+  }
+  for (const headers of [{ "x-real-ip": "" }, { "x-real-ip": "10.0.0.1, 10.0.0.2" }, { "content-length": "" },
+    { "content-type": "text/plain" }, { origin: "https://example.com" }, { host: "localhost" }, { "user-agent": "" }])
+    assert.ok((await p.send(view, headers)).status >= 400);
+  assert.equal((await p.send(view, {}, "?debug=Marker")).status, 400);
+  for (const headers of [{ dnt: "1" }, { "sec-gpc": "1" }]) assert.equal((await p.send(view, headers)).status, 204);
+  assert.deepEqual(p.events, []);
+  for (const mode of ["", "qa", "other"]) assert.equal((await proxy(mode).send(view)).status, 403);
+});
+
+test("upstream failures are bounded, opaque and never retried", async () => {
+  for (const respond of [() => new Response("Marker", { status: 429 }), () => { throw new Error("Marker"); }]) {
+    const p = proxy("production", respond);
+    const response = await p.send(view);
+    assert.equal(response.status, 502);
+    assert.equal(await response.text(), "");
+    assert.equal(p.events.length, 1);
+  }
+});
 
 function browser({ mode = "qa", saved = null, origin = "http://localhost:3000", privacy = {}, respond } = {}) {
   const events = [], requests = [], api = {};
@@ -114,8 +190,7 @@ test("opt-out, privacy signals, config, automation and callback gates fail close
   assert.deepEqual(b.events, []);
   b.location.search = "";
   b.visit("/");
-  assert.equal(b.events[0].site_id, "cecef3a04d4d");
-  assert.equal(b.events[0].hostname, "suomiwow.vaarattu.tv");
+  assert.deepEqual(b.events[0], { type: "pageview", pathname: "/", properties: undefined });
 });
 
 test("visible navigation, loops, excluded detours and distinct masked entities", async () => {
@@ -136,7 +211,7 @@ test("visible navigation, loops, excluded detours and distinct masked entities",
   assert.deepEqual(b.names(), ["/search", "landing_source", "/characters/:realm/:name", "/characters/:realm/:name", "/characters/:realm/:name", "/search"]);
   assert.equal(b.events[1].properties.source, "community");
   for (const { url, options } of b.requests) {
-    assert.equal(url, "https://analytics.koodattu.dev/api/track");
+    assert.equal(url, "/api/product-events");
     assert.equal(options.method, "POST");
     assert.equal(options.credentials, "omit");
     assert.equal(options.referrerPolicy, "no-referrer");
@@ -145,8 +220,8 @@ test("visible navigation, loops, excluded detours and distinct masked entities",
     assert.equal(options.headers["Content-Type"], "application/json");
     assert.doesNotMatch(options.body, /Marker|discord|referrer|user_id|title|query|different/);
     const body = JSON.parse(options.body);
-    assert.equal(body.site_id, "0562e59641c3");
-    assert.equal(body.hostname, "suomiwow-qa.koodattu.dev");
+    assert.equal(body.site_id, undefined);
+    assert.equal(body.hostname, undefined);
     assert.ok(options.body.length <= 512);
   }
 });

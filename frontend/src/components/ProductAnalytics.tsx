@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
-  choice, createJourney, destination, preferenceKey, saveChoice, type Mode, type Observation,
+  choice, createJourney, configured as isConfigured, preferenceKey, saveChoice, type Mode, type Observation,
 } from "@/lib/product-analytics";
 
 type Journey = ReturnType<typeof createJourney>;
@@ -41,7 +41,7 @@ function ConfiguredAnalytics({ mode, children }: { mode: Mode; children: ReactNo
   const path = usePathname();
   const params = useSearchParams();
   const preference = useSyncExternalStore(subscribe, browserChoice, serverChoice);
-  const configured = preference !== null && destination(mode) !== null;
+  const configured = preference !== null && isConfigured(mode);
   const enabled = configured && preference === "yes";
 
   useEffect(() => {
