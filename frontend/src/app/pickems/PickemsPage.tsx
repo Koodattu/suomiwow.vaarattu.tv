@@ -1,6 +1,6 @@
 "use client";
 
-import { usePageOutcome } from "@/components/ProductAnalytics";
+import { useJourney, usePageOutcome } from "@/components/ProductAnalytics";
 
 import { useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -1198,6 +1198,8 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
     await login(`/pickems?pickem=${encodeURIComponent(selectedPickemId)}`);
   };
 
+  const journey = useJourney();
+
   // Submit or update account predictions.
   const handleSubmit = async () => {
     if (!selectedPickemId || !pickemDetails || pickemDetails.id !== selectedPickemId) return;
@@ -1218,12 +1220,14 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
     const filledPredictions = getCompletePredictions();
     if (!filledPredictions) return;
 
+    const finish = journey?.startTask("pickems_submit");
     try {
       setSubmitting(true);
       setError(null);
       const result = await api.submitPickemPredictions(requestedPickemId, filledPredictions);
       if (selectedPickemIdRef.current !== requestedPickemId) return;
 
+      finish?.("success");
       setSuccessMessage(result.message);
       setTimeout(() => {
         if (selectedPickemIdRef.current === requestedPickemId) {
@@ -1233,6 +1237,7 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
       await refreshSelectedPickemDetails();
     } catch (err) {
       if (selectedPickemIdRef.current !== requestedPickemId) return;
+      finish?.("failure");
       setError(err instanceof Error ? err.message : t("submitFailed"));
     } finally {
       if (selectedPickemIdRef.current === requestedPickemId) {

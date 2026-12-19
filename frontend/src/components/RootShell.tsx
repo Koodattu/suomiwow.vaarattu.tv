@@ -188,8 +188,8 @@ export default function RootShell({
                 <SiteActivityTracker />
                 {/* Server-rendered pages need a fixed time zone so server and browser format dates alike. */}
                 <NextIntlClientProvider locale={locale} messages={messages} timeZone={serverRendered ? "Europe/Helsinki" : undefined}>
-                  {!isCcgPage && !isForeverPage && !isCollectibleOpening && <Navigation />}
                   <ProductAnalytics mode={analyticsMode}>
+                    {!isCcgPage && !isForeverPage && !isCollectibleOpening && <Navigation />}
                     {children}
                   </ProductAnalytics>
                   {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isForeverPage && !isCollectibleOpening && <Footer />}

@@ -1,6 +1,6 @@
 "use client";
 
-import { usePageOutcome } from "@/components/ProductAnalytics";
+import { usePageOutcome, useJourney } from "@/components/ProductAnalytics";
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
@@ -15,6 +15,7 @@ export default function GuildsPage() {
   const tTable = useTranslations("guildTable");
   const { data, isLoading, error } = useGuildList();
   const guilds = useMemo(() => data ?? [], [data]);
+  const journey = useJourney();
   usePageOutcome({ surface: "guild_directory", status: isLoading ? "loading" : error ? "failed" : guilds.length ? "ready" : "empty" });
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -166,6 +167,7 @@ export default function GuildsPage() {
                         <div className="flex items-center gap-1.5">
                           {guild.warcraftlogsId && (
                             <a
+                              onClick={() => journey?.guildLink("warcraftlogs")}
                               href={`https://www.warcraftlogs.com/guild/id/${guild.warcraftlogsId}`}
                               target="_blank"
                               rel="noopener noreferrer"
@@ -176,6 +178,7 @@ export default function GuildsPage() {
                             </a>
                           )}
                           <a
+                            onClick={() => journey?.guildLink("raiderio")}
                             href={getRaiderIOGuildUrl(guild.region, guild.realm, guild.name)}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -225,6 +228,7 @@ export default function GuildsPage() {
                         <div className="flex items-center gap-1.5">
                           {guild.warcraftlogsId && (
                             <a
+                              onClick={() => journey?.guildLink("warcraftlogs")}
                               href={`https://www.warcraftlogs.com/guild/id/${guild.warcraftlogsId}`}
                               target="_blank"
                               rel="noopener noreferrer"
@@ -235,6 +239,7 @@ export default function GuildsPage() {
                             </a>
                           )}
                           <a
+                            onClick={() => journey?.guildLink("raiderio")}
                             href={getRaiderIOGuildUrl(guild.region, guild.realm, guild.name)}
                             target="_blank"
                             rel="noopener noreferrer"

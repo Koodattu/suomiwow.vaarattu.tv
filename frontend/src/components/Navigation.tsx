@@ -1,5 +1,7 @@
 "use client";
 
+import { useJourney } from "@/components/ProductAnalytics";
+
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -173,6 +175,9 @@ export default function Navigation() {
   const searchResults: GlobalSearchResult[] = searchActive && searchIsCurrent ? siteSearch.data?.results ?? [] : [];
   const isSearchLoading = searchActive && (!searchIsCurrent || siteSearch.isFetching);
   const searchError = searchActive && searchIsCurrent && siteSearch.isError;
+  const journey = useJourney();
+  const suggestionStatus = !searchActive ? "closed" : isSearchLoading ? "loading" : searchError ? "failed" : searchResults.length ? "ready" : "empty";
+  useEffect(() => journey?.suggestions(suggestionStatus), [journey, suggestionStatus]);
 
   // Menus close when the page changes.
   const [menuPathname, setMenuPathname] = useState(pathname);
@@ -221,6 +226,7 @@ export default function Navigation() {
 
     event.preventDefault();
     const activeResult = searchResults[activeSearchResultIndex];
+    if (activeResult) journey?.select(activeResult.type, activeResult.href, true);
     setIsSearchDropdownOpen(false);
     router.push(activeResult?.href ?? `/search?q=${encodeURIComponent(trimmedSearchQuery)}`);
   };
@@ -475,6 +481,7 @@ export default function Navigation() {
                               key={`${result.type}:${result.realm}:${result.name}`}
                               id={`global-search-result-${index}`}
                               href={result.href}
+                              onNavigate={() => journey?.select(result.type, result.href, true)}
                               onClick={() => setIsSearchDropdownOpen(false)}
                               onFocus={() => setActiveSearchResultIndex(index)}
                               onMouseEnter={() => setActiveSearchResultIndex(index)}

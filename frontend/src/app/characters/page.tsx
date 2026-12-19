@@ -1,5 +1,7 @@
 "use client";
 
+import { useRankingOutcome } from "@/components/ProductAnalytics";
+
 import { Suspense, useCallback, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -255,8 +257,8 @@ function CharacterRankingsState({ searchParamsKey }: { searchParamsKey: string }
   const queryString = useMemo(() => buildQuery(queryFilters), [queryFilters]);
   const rankingsEnabled = activeTab === "rankings" && !!resolvedFilters.zoneId;
   const mechanicsEnabled = isMechanicsBackedTab && !!resolvedFilters.zoneId;
-  const { data: rankingsData, isLoading: rankingsLoading, isFetching: rankingsFetching, error: rankingsError } = useCharacterRankings(queryString, rankingsEnabled);
-  const { data: mechanicsData, isLoading: mechanicsLoading, isFetching: mechanicsFetching, error: mechanicsError } = useCharacterMechanics(queryString, mechanicsEnabled);
+  const { data: rankingsData, isLoading: rankingsLoading, isFetching: rankingsFetching, isPlaceholderData: previousRankings, error: rankingsError } = useCharacterRankings(queryString, rankingsEnabled);
+  const { data: mechanicsData, isLoading: mechanicsLoading, isFetching: mechanicsFetching, isPlaceholderData: previousMechanics, error: mechanicsError } = useCharacterMechanics(queryString, mechanicsEnabled);
 
   // ─── Derived state ───────────────────────────────────────────────────────────
 
@@ -272,6 +274,9 @@ function CharacterRankingsState({ searchParamsKey }: { searchParamsKey: string }
   const loading = optionsLoading || (isMechanicsBackedTab ? mechanicsLoading : rankingsLoading);
   const updating = !loading && (isMechanicsBackedTab ? mechanicsFetching : rankingsFetching);
   const error = optionsError?.message ?? (isMechanicsBackedTab ? mechanicsError?.message : rankingsError?.message) ?? null;
+  const placeholder = isMechanicsBackedTab ? previousMechanics : previousRankings;
+  useRankingOutcome(activeTab, isMythicPlusTab ? "loading" : error ? "failed"
+    : loading || placeholder || !activeData ? "loading" : rows.length ? "ready" : "empty");
 
   const hasResettableRankingState =
     (!!resolvedRaidSelection &&

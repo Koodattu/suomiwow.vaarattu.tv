@@ -65,8 +65,30 @@ type Kind = keyof typeof profiles;
 const surface = Object.keys(surfaces) as Surface[];
 const kind = ["guild", "character"] as const;
 const timing = { latency: ["lt_1s", "1_3s", "gte_3s"], recovered: [true, false] } as const;
+const ranking = ["rankings", "combined", "mechanics", "mythic-plus"] as const;
+const taskPaths = { ccg_pack: "/ccg/open", pickems_submit: "/pickems", rclc_import: "/tools/rclc" };
+type Task = keyof typeof taskPaths;
+const task = Object.keys(taskPaths) as Task[];
+const channels = new Map<string, string>([
+  ["https://www.google.com", "google"], ["https://www.google.fi", "google"],
+  ["https://www.bing.com", "bing"], ["https://duckduckgo.com", "duckduckgo"],
+  ["https://discord.com", "discord"], ["https://www.twitch.tv", "twitch"],
+  ["https://raider.io", "raiderio"], ["https://raiderio.com", "raiderio"],
+  ["https://www.warcraftlogs.com", "warcraftlogs"],
+] as const);
 const schema = {
-  landing_source: { source: ["search", "community", "other", "unknown"] },
+  landing_source: { source: ["search", "community", "other", "unknown"], channel: [...channels.values(), "other", "unknown"] },
+  guild_link_opened: { destination: ["raiderio", "warcraftlogs"] },
+  ranking_mode_viewed: { mode: ranking },
+  ranking_results_shown: { mode: ranking, result: ["ready", "empty"], ...timing },
+  ranking_failed: { mode: ranking },
+  suggestions_started: {},
+  suggestions_shown: { result: ["ready", "empty"], ...timing },
+  suggestions_failed: {},
+  suggestion_selected: { kind },
+  suggestion_detail_loaded: { kind },
+  task_started: { task },
+  task_finished: { task, result: ["success", "failure"], latency: timing.latency },
   content_shown: { surface, result: ["ready", "empty"], ...timing },
   content_failed: { surface },
   progress_detail_opened: {},
@@ -96,6 +118,14 @@ export function eventProperties<N extends Name>(name: N, properties: Properties<
   return JSON.stringify(safe);
 }
 
+const vitalLimits = { lcp: 120000, inp: 60000, cls: 100 };
+
+function performanceEvent(pathname: string, key: string, value: unknown) {
+  if (key !== "lcp" && key !== "inp" && key !== "cls") return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > vitalLimits[key]) return null;
+  return { type: "performance", pathname, [key]: key === "cls" ? Math.round(value * 1000) / 1000 : Math.round(value) };
+}
+
 // The server accepts templates only. Never normalize incoming raw paths into events.
 export function validateEvent(input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
@@ -103,6 +133,10 @@ export function validateEvent(input: unknown) {
   if (typeof pathname !== "string" || (pathname !== "/fun/:game" && publicRoute(pathname) !== pathname)) return null;
   const size = Object.keys(input).length;
   if (type === "pageview" && size === 2) return { pathname, type };
+  if (type === "performance" && size === 3) {
+    const field = Object.keys(input).find(key => Object.hasOwn(vitalLimits, key));
+    return field ? performanceEvent(pathname, field, (input as Record<string, unknown>)[field]) : null;
+  }
   if (type !== "custom_event" || size !== 4 || typeof name !== "string" || !Object.hasOwn(schema, name)
     || typeof properties !== "string") return null;
   let decoded;
@@ -114,27 +148,32 @@ export function validateEvent(input: unknown) {
   if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) return null;
   const { schema_version, locale, ...fields } = decoded;
   if (schema_version !== 1) return null;
+  // Older open tabs send only the broad source.
+  if (name === "landing_source" && !Object.hasOwn(fields, "channel")) fields.channel = "unknown";
   const safe = eventProperties(name as Name, fields, locale);
   if (!safe) return null;
   if (name.startsWith("content_") && surfaces[fields.surface as Surface] !== pathname) return null;
-  if (name === "search_detail_loaded" ? profiles[fields.kind as Kind] !== pathname : name.startsWith("search_") && pathname !== "/search") return null;
+  if (name === "search_detail_loaded" || name === "suggestion_detail_loaded") {
+    if (profiles[fields.kind as Kind] !== pathname) return null;
+  } else if (name.startsWith("search_") && pathname !== "/search") return null;
+  if (name.startsWith("ranking_") && pathname !== "/characters") return null;
+  if (name.startsWith("task_") && taskPaths[fields.task as Task] !== pathname) return null;
+  if (name === "guild_link_opened" && pathname !== profiles.guild && pathname !== "/guilds") return null;
   if (name === "progress_detail_opened" && pathname !== "/") return null;
   if (name === "collectibles_explored" && pathname !== "/collectibles") return null;
   return { pathname, type, event_name: name, properties: safe };
 }
 
 function source() {
-  const entry = performance.getEntriesByType("navigation")[0];
-  if (!entry || new URL(entry.name).pathname !== location.pathname) return null;
-  if (!document.referrer) return "unknown";
+  if (!document.referrer) return { source: "unknown", channel: "unknown" } as const;
   try {
     const { origin } = new URL(document.referrer);
     if (origin === location.origin) return null;
-    if (["https://www.google.com", "https://www.google.fi", "https://www.bing.com", "https://duckduckgo.com"].includes(origin)) return "search";
-    if (["https://discord.com", "https://www.twitch.tv", "https://raider.io", "https://www.warcraftlogs.com"].includes(origin)) return "community";
-    return "other";
+    const channel = channels.get(origin);
+    if (!channel) return { source: "other", channel: "other" } as const;
+    return { source: ["google", "bing", "duckduckgo"].includes(channel) ? "search" : "community", channel } as const;
   } catch {
-    return "unknown";
+    return { source: "unknown", channel: "unknown" } as const;
   }
 }
 
@@ -142,28 +181,36 @@ function source() {
 function transport(mode: Mode) {
   let active: AbortController | null = null;
   const queue: string[] = [];
-  function stop() {
+  const vitals = new Set<AbortController>();
+  function stop(leaving = false) {
+    if (!leaving) {
+      for (const request of vitals) request.abort();
+      vitals.clear();
+    }
     queue.length = 0;
     active?.abort();
     active = null;
+  }
+  async function post(body: string, controller: AbortController, keepalive: boolean) {
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      await fetch("/api/product-events", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+        body, keepalive, signal: controller.signal,
+      });
+    } catch {
+      // Blocked, aborted and offline sends are deliberately dropped.
+    } finally {
+      clearTimeout(timer);
+    }
   }
   async function drain() {
     while (queue.length) {
       if (choice() !== "yes") return stop();
       const controller = new AbortController();
       active = controller;
-      const timer = setTimeout(() => controller.abort(), 3000);
-      try {
-        await fetch("/api/product-events", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
-          body: queue.shift(), signal: controller.signal,
-        });
-      } catch {
-        // Blocked, aborted and offline sends are deliberately dropped.
-      } finally {
-        clearTimeout(timer);
-      }
+      await post(queue.shift()!, controller, false);
       if (controller !== active) return;
       active = null;
     }
@@ -175,7 +222,14 @@ function transport(mode: Mode) {
     queue.push(body);
     if (!active) void drain();
   }
-  return { send, stop };
+  function vital(event: NonNullable<ReturnType<typeof performanceEvent>>) {
+    if (!configured(mode) || (mode === "production" && navigator.webdriver) || choice() !== "yes") return;
+    // CLS and INP often finalize while leaving. Never put them behind the event queue.
+    const controller = new AbortController();
+    vitals.add(controller);
+    void post(JSON.stringify(event), controller, true).finally(() => vitals.delete(controller));
+  }
+  return { send, stop, vital };
 }
 
 function eligiblePath(path: string, params: Pick<URLSearchParams, "has">) {
@@ -183,7 +237,8 @@ function eligiblePath(path: string, params: Pick<URLSearchParams, "has">) {
   return publicRoute(path);
 }
 
-type Status = "loading" | "failed" | "empty" | "ready";
+export type Ranking = (typeof ranking)[number];
+export type Status = "loading" | "failed" | "empty" | "ready";
 export type Observation =
   | { surface: Surface; status: Status; engaged?: boolean }
   | { surface: "search"; query: string; status: Status; count: number };
@@ -192,11 +247,28 @@ function attempt() {
   return { start: performance.now(), failed: false, shown: false, engaged: false };
 }
 
+function latency(start: number): (typeof timing.latency)[number] {
+  const ms = performance.now() - start;
+  return ms < 1000 ? "lt_1s" : ms < 3000 ? "1_3s" : "gte_3s";
+}
+
+type Attempt = ReturnType<typeof attempt>;
+type Page = {
+  path: string;
+  route: string;
+  outcome: Attempt;
+  query?: string;
+  ranking?: Attempt & { mode: Ranking };
+  suggestions?: Attempt;
+};
+
 export function createJourney(mode: Mode) {
   const sink = transport(mode);
-  let page: { path: string; route: string; outcome: ReturnType<typeof attempt>; query?: string } | undefined;
+  let page: Page | undefined;
+  let documentPath: string | undefined;
+  const reported = new Set<string>();
   let landing = true;
-  let selection: { path: string; kind: Kind; expires: number } | undefined;
+  let selection: { path: string; kind: Kind; expires: number; suggestion: boolean } | undefined;
 
   let expiry: ReturnType<typeof setTimeout> | undefined;
   function forgetSelection() {
@@ -206,7 +278,27 @@ export function createJourney(mode: Mode) {
 
   function clear() {
     page = undefined;
+    documentPath = undefined;
     discardPending();
+  }
+
+  function leave() {
+    page = undefined;
+    forgetSelection();
+    sink.stop(true);
+  }
+
+  // Restrict document metrics to uninterrupted eligible landings. Later SPA
+  // screens can have different privacy rules and are not separate page loads.
+  function reportVital({ name, value, navigationType }: { name: string; value: number; navigationType: string }) {
+    if (!documentPath || location.pathname !== documentPath || choice() !== "yes" ||
+      navigationType === "soft-navigation" || reported.has(name)) return;
+    const route = eligiblePath(documentPath, new URLSearchParams(location.search));
+    if (!route) return;
+    const event = performanceEvent(route, name.toLowerCase(), value);
+    if (!event) return;
+    reported.add(name);
+    sink.vital(event);
   }
 
   function track<N extends Name>(name: N, props: Properties<N>) {
@@ -217,13 +309,17 @@ export function createJourney(mode: Mode) {
   function observe(path: string, state?: Observation) {
     if (path !== location.pathname) return;
     const route = eligiblePath(path, new URLSearchParams(location.search));
+    if (path !== documentPath || !route) documentPath = undefined;
     if (!route) {
       landing = false;
       page = undefined;
       forgetSelection();
       return;
     }
-    if (choice() !== "yes" || !configured(mode)) return clear();
+    if (choice() !== "yes" || !configured(mode)) {
+      landing = false;
+      return clear();
+    }
     if (page?.path !== path) {
       if (selection?.path !== path) forgetSelection();
       if (document.visibilityState !== "visible") {
@@ -234,8 +330,12 @@ export function createJourney(mode: Mode) {
       sink.send(route);
       if (landing) {
         landing = false;
-        const channel = source();
-        if (channel) track("landing_source", { source: channel });
+        const initial = performance.getEntriesByType("navigation")[0];
+        if (initial && new URL(initial.name).pathname === path) {
+          documentPath = path;
+          const channel = source();
+          if (channel) track("landing_source", channel);
+        }
       }
     }
     if (!state || document.visibilityState !== "visible") return;
@@ -259,15 +359,13 @@ export function createJourney(mode: Mode) {
     if (state.status !== "ready" && state.status !== "empty") return;
     if (!outcome.shown) {
       outcome.shown = true;
-      const ms = performance.now() - outcome.start;
-      const latency = ms < 1000 ? "lt_1s" : ms < 3000 ? "1_3s" : "gte_3s";
-      const recovered = outcome.failed;
+      const time = { latency: latency(outcome.start), recovered: outcome.failed };
       if (state.surface === "search") {
-        track("search_results_shown", { result_bucket: !state.count ? "zero" : state.count <= 5 ? "1_5" : "6_20", latency, recovered });
+        track("search_results_shown", { result_bucket: !state.count ? "zero" : state.count <= 5 ? "1_5" : "6_20", ...time });
       } else {
-        track("content_shown", { surface: state.surface, result: state.status, latency, recovered });
+        track("content_shown", { surface: state.surface, result: state.status, ...time });
         if (selection && selection.kind === state.surface && performance.now() < selection.expires && state.status === "ready") {
-          track("search_detail_loaded", { kind: selection.kind });
+          track(selection.suggestion ? "suggestion_detail_loaded" : "search_detail_loaded", { kind: selection.kind });
         }
         forgetSelection();
       }
@@ -279,21 +377,86 @@ export function createJourney(mode: Mode) {
     }
   }
 
-  function select(kind: Kind, href: string) {
-    if (choice() !== "yes") return clear();
-    if (page?.route !== "/search" || !page.outcome.shown || document.visibilityState !== "visible") return;
+  function current() {
+    if (page && page.path === location.pathname && choice() === "yes" && document.visibilityState === "visible") return page;
+  }
+
+  function observeRanking(mode: Ranking, status: Status) {
+    observe("/characters");
+    const here = current();
+    if (here?.route !== "/characters") return;
+    if (here.ranking?.mode !== mode) {
+      here.ranking = { ...attempt(), mode };
+      track("ranking_mode_viewed", { mode });
+    }
+    const a = here.ranking;
+    if (a.shown || status === "loading") return;
+    if (status === "failed") {
+      if (!a.failed) track("ranking_failed", { mode });
+      a.failed = true;
+    } else {
+      a.shown = true;
+      track("ranking_results_shown", { mode, result: status, recovered: a.failed, latency: latency(a.start) });
+    }
+  }
+
+  function suggestions(status: Status | "closed") {
+    const here = current();
+    if (!here) return;
+    if (status === "closed") {
+      here.suggestions = undefined;
+      return;
+    }
+    if (!here.suggestions) {
+      here.suggestions = attempt();
+      track("suggestions_started", {});
+    }
+    const a = here.suggestions;
+    if (a.shown || status === "loading") return;
+    if (status === "failed") {
+      if (!a.failed) track("suggestions_failed", {});
+      a.failed = true;
+    } else {
+      a.shown = true;
+      track("suggestions_shown", { result: status, recovered: a.failed, latency: latency(a.start) });
+    }
+  }
+
+  function select(kind: Kind, href: string, suggestion = false) {
+    const here = current();
+    if (!here || (suggestion ? !here.suggestions?.shown : here.route !== "/search" || !here.outcome.shown)) return;
     const path = href.split(/[?#]/, 1)[0];
     if (publicRoute(path) !== profiles[kind]) return;
     forgetSelection();
-    selection = { path, kind, expires: performance.now() + 60000 };
+    selection = { path, kind, suggestion, expires: performance.now() + 60000 };
     expiry = setTimeout(forgetSelection, 60000);
-    track("search_result_selected", { kind });
+    track(suggestion ? "suggestion_selected" : "search_result_selected", { kind });
+  }
+
+  function startTask(task: Task) {
+    const here = current();
+    if (here?.route !== taskPaths[task]) return;
+    const started = performance.now();
+    const owner = here.outcome;
+    let finished = false;
+    track("task_started", { task });
+    return (result: "success" | "failure") => {
+      if (finished || current()?.outcome !== owner) return;
+      finished = true;
+      track("task_finished", { task, result, latency: latency(started) });
+    };
+  }
+
+  function guildLink(destination: "raiderio" | "warcraftlogs") {
+    const route = current()?.route;
+    if (route === "/guilds" || route === profiles.guild) track("guild_link_opened", { destination });
   }
 
   function discardPending() {
     forgetSelection();
+    if (page) page.outcome = { ...page.outcome };
     sink.stop();
   }
 
-  return { observe, select, clear, discardPending };
+  return { observe, select, clear, leave, discardPending, suggestions, observeRanking, startTask, guildLink, reportVital };
 }

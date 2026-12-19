@@ -141,7 +141,12 @@ test("schema rejects unknown, extra, missing and out-of-range values for both JS
     search_started: {}, search_results_shown: { result_bucket: "zero", ...timing }, search_failed: {},
     search_result_selected: { kind: "character" }, search_detail_loaded: { kind: "guild" },
     content_shown: { surface: "progress", result: "ready", ...timing }, content_failed: { surface: "pickems" },
-    progress_detail_opened: {}, collectibles_explored: {}, landing_source: { source: "unknown" },
+    progress_detail_opened: {}, collectibles_explored: {}, landing_source: { source: "unknown", channel: "unknown" },
+    ranking_mode_viewed: { mode: "mechanics" }, ranking_results_shown: { mode: "rankings", result: "empty", ...timing },
+    ranking_failed: { mode: "combined" }, task_started: { task: "pickems_submit" },
+    task_finished: { task: "ccg_pack", result: "success", latency: "gte_3s" }, guild_link_opened: { destination: "raiderio" },
+    suggestions_started: {}, suggestions_shown: { result: "ready", ...timing }, suggestions_failed: {},
+    suggestion_selected: { kind: "character" }, suggestion_detail_loaded: { kind: "character" },
   })) {
     assert.deepEqual(JSON.parse(eventProperties(name, props, "en")), { schema_version: 1, locale: "en", ...props });
     assert.equal(eventProperties(name, { ...props, extra: "Marker" }, "fi"), null);
@@ -210,6 +215,7 @@ test("visible navigation, loops, excluded detours and distinct masked entities",
   await settle();
   assert.deepEqual(b.names(), ["/search", "landing_source", "/characters/:realm/:name", "/characters/:realm/:name", "/characters/:realm/:name", "/search"]);
   assert.equal(b.events[1].properties.source, "community");
+  assert.equal(b.events[1].properties.channel, "discord");
   for (const { url, options } of b.requests) {
     assert.equal(url, "/api/product-events");
     assert.equal(options.method, "POST");
@@ -218,7 +224,7 @@ test("visible navigation, loops, excluded detours and distinct masked entities",
     assert.equal(options.redirect, "error");
     assert.deepEqual(Object.keys(options.headers), ["Content-Type"]);
     assert.equal(options.headers["Content-Type"], "application/json");
-    assert.doesNotMatch(options.body, /Marker|discord|referrer|user_id|title|query|different/);
+    assert.doesNotMatch(options.body, /Marker|discord\.com|referrer|user_id|title|query|different/);
     const body = JSON.parse(options.body);
     assert.equal(body.site_id, undefined);
     assert.equal(body.hostname, undefined);
@@ -281,6 +287,100 @@ test("in-place exploration and first recovery stay distinct from automatic refre
     assert.deepEqual(b.names(), [path, "content_failed", "content_shown", event]);
     assert.deepEqual(b.events[2].properties, { schema_version: 1, locale: "fi", surface, result: "ready", recovered: true, latency: "1_3s" });
   }
+});
+
+test("source detail uses exact origins, ignores unregistered campaigns and accepts older source-only clients", async () => {
+  const b = browser();
+  b.document.referrer = "https://discord.com.example/Marker";
+  b.location.search = "?utm_source=discord&utm_campaign=Marker";
+  b.visit("/search");
+  await settle();
+  assert.deepEqual(b.events[1].properties, { schema_version: 1, locale: "fi", source: "other", channel: "other" });
+  const p = proxy();
+  const response = await p.send({ ...start, event_name: "landing_source",
+    properties: JSON.stringify({ schema_version: 1, locale: "fi", source: "search" }) });
+  assert.equal(response.status, 204);
+  assert.equal(JSON.parse(JSON.parse(p.events[0].body).properties).channel, "unknown");
+});
+
+test("document vitals survive page exit, reject invalid fields, and respect opt-out and excluded detours", async () => {
+  const b = browser();
+  b.visit("/search");
+  b.journey.reportVital({ name: "LCP", value: 1205.3, entries: ["Marker"] });
+  b.journey.reportVital({ name: "LCP", value: 3500 });
+  b.journey.reportVital({ name: "FCP", value: 100 });
+  b.journey.leave();
+  b.document.visibilityState = "hidden";
+  b.journey.reportVital({ name: "CLS", value: 0.12345 });
+  b.journey.reportVital({ name: "INP", value: 78 });
+  const bodies = b.requests.filter(r => r.options.keepalive).map(r => JSON.parse(r.options.body));
+  const performance = { type: "performance", pathname: "/search" };
+  assert.deepEqual(bodies, [{ ...performance, lcp: 1205 }, { ...performance, cls: 0.123 }, { ...performance, inp: 78 }]);
+  const p = proxy();
+  for (const body of bodies) assert.equal((await p.send(body)).status, 204);
+  for (const props of [{ lcp: -1 }, { inp: 1e9 }, { cls: "Marker" }, { inp: 1, cls: 1 }, { id: "Marker" }])
+    assert.equal((await p.send({ ...performance, ...props })).status, 400);
+  assert.equal(p.events.length, 3);
+  for (const action of ["opt-out", "private", "other"]) {
+    const app = browser();
+    app.visit("/search");
+    if (action === "opt-out") app.api.saveChoice("no");
+    else app.visit(action === "private" ? "/profile" : "/guilds");
+    app.journey.reportVital({ name: "CLS", value: 1 });
+    assert.ok(!app.requests.some(r => r.options.keepalive));
+  }
+});
+
+test("actions pair visible starts and outcomes only on the same visit", async () => {
+  for (const [task, path] of [["ccg_pack", "/ccg/open"], ["pickems_submit", "/pickems"], ["rclc_import", "/tools/rclc"]]) {
+    const b = browser();
+    b.visit(path);
+    const finish = b.journey.startTask(task);
+    b.advance(1000);
+    finish("success");
+    finish("failure");
+    b.journey.startTask(task)("failure");
+    const interrupted = b.journey.startTask(task);
+    b.visit("/profile");
+    b.visit(path);
+    interrupted("success");
+    await settle();
+    assert.deepEqual(b.names(), [path, "task_started", "task_finished", "task_started", "task_finished", "task_started", path]);
+    assert.deepEqual(b.events[2].properties, { locale: "fi", schema_version: 1, task, result: "success", latency: "1_3s" });
+    assert.equal(b.events[4].properties.result, "failure");
+    const p = proxy();
+    for (const event of b.requests) assert.equal((await p.send(event.options.body)).status, 204);
+    assert.equal((await p.send({ ...JSON.parse(b.requests[1].options.body), pathname: "/guilds" })).status, 400);
+  }
+});
+
+test("ranking filters do not inflate mode views and failure followed by recovery remains visible", async () => {
+  const b = browser();
+  b.visit("/characters");
+  for (const status of ["loading", "failed", "failed", "ready", "ready"]) b.journey.observeRanking("mechanics", status);
+  b.journey.observeRanking("mythic-plus", "empty");
+  b.journey.observeRanking("mechanics", "ready");
+  await settle();
+  assert.deepEqual(b.names(), ["/characters", "ranking_mode_viewed", "ranking_failed", "ranking_results_shown",
+    "ranking_mode_viewed", "ranking_results_shown", "ranking_mode_viewed", "ranking_results_shown"]);
+  assert.equal(b.events[3].properties.recovered, true);
+  assert.equal(b.events[5].properties.mode, "mythic-plus");
+});
+
+test("header suggestion handoff stays separate from full search and links have fixed destinations", async () => {
+  const b = browser();
+  b.visit("/guilds");
+  b.journey.guildLink("warcraftlogs");
+  for (const s of ["loading", "failed", "ready", "loading", "ready"]) b.journey.suggestions(s);
+  b.journey.select("guild", "/guilds/a/Marker", true);
+  b.journey.suggestions("closed");
+  b.visit("/guilds/a/Marker", guild);
+  b.journey.guildLink("raiderio");
+  await settle();
+  assert.deepEqual(b.names(), ["/guilds", "guild_link_opened", "suggestions_started", "suggestions_failed", "suggestions_shown",
+    "suggestion_selected", "/guilds/:realm/:name", "content_shown", "suggestion_detail_loaded", "guild_link_opened"]);
+  assert.equal(b.events[9].properties.destination, "raiderio");
+  assert.doesNotMatch(JSON.stringify(b.events), /Marker/);
 });
 
 test("collector errors never retry and withdrawal aborts and drops pending sends", async () => {

@@ -1,15 +1,17 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useReportWebVitals } from "next/web-vitals";
 import { useAuth } from "@/context/AuthContext";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
-  choice, createJourney, configured as isConfigured, preferenceKey, saveChoice, type Mode, type Observation,
+  choice, createJourney, configured as isConfigured, preferenceKey, saveChoice, type Mode, type Observation, type Ranking, type Status,
 } from "@/lib/product-analytics";
 
 type Journey = ReturnType<typeof createJourney>;
 const Analytics = createContext<Journey | null>(null);
+const Preference = createContext<ReturnType<typeof choice> | null>(null);
 const serverChoice = () => null;
 const browserChoice = () => document.visibilityState === "visible" ? choice() : "hidden";
 
@@ -31,6 +33,7 @@ export function ProductAnalytics({ mode, children }: { mode: Mode; children: Rea
 
 function ConfiguredAnalytics({ mode, children }: { mode: Mode; children: ReactNode }) {
   const [journey] = useState(() => createJourney(mode));
+  useReportWebVitals(journey.reportVital);
   const { user, isLoading } = useAuth();
   const previous = useRef(user);
   useEffect(() => {
@@ -48,11 +51,11 @@ function ConfiguredAnalytics({ mode, children }: { mode: Mode; children: ReactNo
     const stopIfDenied = () => { if (choice() !== "yes") journey.clear(); };
     window.addEventListener("storage", stopIfDenied);
     window.addEventListener(preferenceKey, stopIfDenied);
-    window.addEventListener("pagehide", journey.clear);
+    window.addEventListener("pagehide", journey.leave);
     return () => {
       window.removeEventListener("storage", stopIfDenied);
       window.removeEventListener(preferenceKey, stopIfDenied);
-      window.removeEventListener("pagehide", journey.clear);
+      window.removeEventListener("pagehide", journey.leave);
     };
   }, [journey]);
 
@@ -67,19 +70,20 @@ function ConfiguredAnalytics({ mode, children }: { mode: Mode; children: ReactNo
 
   return (
     <Analytics.Provider value={enabled ? journey : null}>
-      {configured && path === "/privacy" && preference !== "hidden" && (
-        <AnalyticsChoice preference={preference} />
-      )}
-      {children}
+      <Preference.Provider value={configured && preference !== "hidden" ? preference : null}>
+        {children}
+      </Preference.Provider>
     </Analytics.Provider>
   );
 }
 
-function AnalyticsChoice({ preference }: { preference: ReturnType<typeof choice> }) {
+export function AnalyticsChoice() {
+  const preference = useContext(Preference);
   const t = useTranslations("siteAnalytics");
+  if (!preference) return null;
   const enabled = preference === "yes";
   return (
-    <section aria-labelledby="analytics-title" className="mx-auto mt-8 max-w-4xl space-y-3 px-4 text-sm leading-6 text-gray-300">
+    <section aria-labelledby="analytics-title" className="space-y-3 text-sm leading-6 text-gray-300">
       <h2 id="analytics-title" className="text-xl font-semibold text-white">{t("optionalTitle")}</h2>
       <p>{t("optionalPrompt")}</p>
       <div className="flex flex-wrap items-center gap-3 text-white">
@@ -97,6 +101,15 @@ function AnalyticsChoice({ preference }: { preference: ReturnType<typeof choice>
       <p>{t("optionalRetention")}</p>
     </section>
   );
+}
+
+export function useJourney() {
+  return useContext(Analytics);
+}
+
+export function useRankingOutcome(mode: Ranking, status: Status) {
+  const journey = useJourney();
+  useEffect(() => journey?.observeRanking(mode, status), [journey, mode, status]);
 }
 
 export function usePageOutcome(state: Observation) {

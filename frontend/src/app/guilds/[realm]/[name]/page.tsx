@@ -1,6 +1,6 @@
 "use client";
 
-import { usePageOutcome } from "@/components/ProductAnalytics";
+import { usePageOutcome, useJourney } from "@/components/ProductAnalytics";
 
 import { use, useEffect, useState, useCallback, useRef, Fragment, useMemo } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
@@ -214,6 +214,7 @@ export default function GuildProfilePage({ params }: PageProps) {
   // Combined loading/error states
   const loading = isLoadingGuildSummary || isLoadingRaids;
   const error = guildSummaryError || raidsError;
+  const journey = useJourney();
   usePageOutcome({ surface: "guild", status: loading ? "loading" : error || !guildSummary ? "failed" : "ready" });
 
   // Modal-related state (kept as local state - imperative on-demand fetching)
@@ -582,6 +583,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                   <div className="flex items-center gap-1">
                     {guildSummary.warcraftlogsId && (
                       <a
+                        onClick={() => journey?.guildLink("warcraftlogs")}
                         href={`https://www.warcraftlogs.com/guild/id/${guildSummary.warcraftlogsId}`}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -592,6 +594,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                       </a>
                     )}
                     <a
+                      onClick={() => journey?.guildLink("raiderio")}
                       href={getRaiderIOGuildUrl(guildSummary.region, guildSummary.realm, guildSummary.name)}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -661,6 +664,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                     </h1>
                     {guildSummary.warcraftlogsId && (
                       <a
+                        onClick={() => journey?.guildLink("warcraftlogs")}
                         href={`https://www.warcraftlogs.com/guild/id/${guildSummary.warcraftlogsId}`}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -671,6 +675,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                       </a>
                     )}
                     <a
+                      onClick={() => journey?.guildLink("raiderio")}
                       href={getRaiderIOGuildUrl(guildSummary.region, guildSummary.realm, guildSummary.name)}
                       target="_blank"
                       rel="noopener noreferrer"

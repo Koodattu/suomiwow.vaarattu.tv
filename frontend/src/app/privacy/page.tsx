@@ -1,5 +1,6 @@
 "use client";
 
+import { AnalyticsChoice } from "@/components/ProductAnalytics";
 import { useTranslations } from "next-intl";
 
 export default function PrivacyPolicy() {
@@ -10,6 +11,7 @@ export default function PrivacyPolicy() {
       <h1 className="text-4xl font-bold mb-8">{footer("privacyPolicy")}</h1>
 
       <div className="space-y-6 text-gray-300">
+        <AnalyticsChoice />
         <section>
           <h2 className="text-2xl font-semibold mb-3 text-white">1. Introduction</h2>
           <p>

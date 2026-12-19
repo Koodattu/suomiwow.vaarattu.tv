@@ -1,5 +1,7 @@
 "use client";
 
+import { useJourney } from "@/components/ProductAnalytics";
+
 import Link from "next/link";
 import { Fragment, useDeferredValue, useMemo, useState, type ChangeEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -229,21 +231,25 @@ export default function RclcAnalyzer() {
     setPage(1);
   };
 
+  const journey = useJourney();
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
 
+    const finish = journey?.startTask("rclc_import");
     setIsParsing(true);
     setImportError(null);
 
     try {
       const result = parseRclcExport(await file.text());
+      finish?.("success");
       setRecords(result.records);
       setFileName(file.name);
       setSkippedRows(result.skipped);
       resetFilters();
     } catch (error) {
+      finish?.("failure");
       setImportError(error instanceof RclcParseError ? error.code : "read-failed");
     } finally {
       setIsParsing(false);

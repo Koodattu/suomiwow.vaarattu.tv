@@ -1,5 +1,7 @@
 "use client";
 
+import { useRankingOutcome } from "@/components/ProductAnalytics";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -242,6 +244,7 @@ export default function MythicPlusLeaderboard({ filters, onFiltersChange: update
     data,
     isLoading: leaderboardLoading,
     isFetching: leaderboardFetching,
+    isPlaceholderData,
     error: leaderboardError,
   } = useMythicPlusLeaderboard(queryString, leaderboardEnabled);
   const rows = data?.data ?? [];
@@ -249,6 +252,7 @@ export default function MythicPlusLeaderboard({ filters, onFiltersChange: update
   const loading = optionsLoading || leaderboardLoading;
   const updating = !loading && leaderboardFetching;
   const error = optionsError?.message ?? leaderboardError?.message ?? null;
+  useRankingOutcome("mythic-plus", error ? "failed" : loading || isPlaceholderData || !data ? "loading" : rows.length ? "ready" : "empty");
   const dungeonColumns = selectedSeason?.dungeons ?? [];
   const tableColumnCount = selectedDungeon ? 7 : 5 + dungeonColumns.length;
   const tableMinWidth = selectedDungeon ? 980 : Math.max(1100, 780 + dungeonColumns.length * 96);

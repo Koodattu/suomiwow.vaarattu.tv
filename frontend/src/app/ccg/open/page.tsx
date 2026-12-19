@@ -1,5 +1,7 @@
 "use client";
 
+import { useJourney } from "@/components/ProductAnalytics";
+
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -576,7 +578,9 @@ export default function CcgOpenPage() {
     }, MOBILE_SUMMARY_DELAY_MS);
   };
 
+  const journey = useJourney();
   const mutation = useMutation({
+    onMutate: () => journey?.startTask("ccg_pack"),
     mutationFn: async (request: PackRequest) => {
       const showAfter = performance.now() + request.exitMs;
       packRequestStartedAtRef.current = request.count > 1 ? performance.now() : null;
@@ -612,7 +616,8 @@ export default function CcgOpenPage() {
       router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
       return { result, packCount: openings.length };
     },
-    onSuccess: ({ result, packCount }) => {
+    onSuccess: ({ result, packCount }, _request, finish) => {
+      finish?.("success");
       setRevealedRecoveryId(null);
       setRechargeNow(Date.now());
       setIsPackCycling(false);
@@ -638,7 +643,8 @@ export default function CcgOpenPage() {
       queryClient.invalidateQueries({ queryKey: ["ccg", "collection"] });
       queryClient.invalidateQueries({ queryKey: ["ccg", "featured"] });
     },
-    onError: () => {
+    onError: (_error, _request, finish) => {
+      finish?.("failure");
       packRequestStartedAtRef.current = null;
       skipNextDesktopCardAutofocusRef.current = false;
       setIsPackCycling(false);
