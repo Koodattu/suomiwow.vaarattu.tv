@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { type KeyboardEvent, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -1052,6 +1054,12 @@ export default function CharacterProfilePage({ params }: PageProps) {
 
   const survivalRaidGroups = useMemo<MechanicsRaidGroup[]>(() => buildMechanicsRaidGroups(performance.mechanics, raids, bossesByRaid, "survival"), [performance, raids, bossesByRaid]);
   const combinedRaidGroups = useMemo<MechanicsRaidGroup[]>(() => buildMechanicsRaidGroups(performance.mechanics, raids, bossesByRaid, "combined"), [performance, raids, bossesByRaid]);
+
+  usePageOutcome({
+    surface: "character",
+    status: loading || isLoadingRaids || choices || (!lookup && !error) ? "loading"
+      : error || raidsError || !profile ? "failed" : "ready",
+  });
 
   if (loading || isLoadingRaids) {
     return (

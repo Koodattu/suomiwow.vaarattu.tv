@@ -4790,7 +4790,17 @@
     "privacyAudience": "Mittaamme näkyvillä sivuilla tehtyjä käyntejä ja toimintaa omalla, evästeettömällä analytiikalla. Tallennamme normalisoidun sivupolun ilman kyselyparametreja, tapahtuma-ajat sekä verkko- ja selaintiedoista avaimella lasketut tiivisteet. Kirjautuneiden toiminnasta tallennetaan myös tilitunnisteen tiiviste erillisten aktiivisten tilien laskemiseksi. Tiedot ovat pseudonyymejä, eivät täysin anonyymejä. Emme luo analytiikkaevästeitä tai pysyviä selaintunnisteita. Ilmeinen automaattinen liikenne jätetään kävijäraporteista pois. Do Not Track- ja Global Privacy Control -asetukset estävät sivutoiminnan keräämisen.",
     "privacyRetention": "Sivutoiminnan tiedot poistuvat 90 päivän jälkeen. Tilapäiset istuntotiedot poistuvat yhden päivän jälkeen. API-pyyntölokit, jotka sisältävät selaintietoja ja pyyntöjen tunnisteiden tiivisteitä, poistuvat 30 päivän jälkeen; koottuja pyyntötilastoja säilytetään pidempään. Teknisiä lokeja käytetään vianmääritykseen. Kävijä- ja istuntomäärät ovat arvioita, eivät tarkkoja henkilömäärän laskentoja.",
     "privacyPurpose": "Sivuston käytön ymmärtäminen ja suorituskyvyn parantaminen omalla mittauksella ja koostetuilla raporteilla",
-    "privacyUpdated": "Päivitetty viimeksi: 6.11.2026",
+    "optionalTitle": "Rybbit-analytiikka",
+    "optionalPrompt": "Käytämme oletuksena Koodattu-tiimin Rybbit-palvelua selvittääksemme, miten kävijät liikkuvat julkisilla sivuilla ja missä lataus epäonnistuu. Voit poistaa mittauksen käytöstä tässä selaimessa. Valinta säilyy, kunnes otat mittauksen uudelleen käyttöön tai tyhjennät sivuston tiedot. Sivuston oma evästeetön kävijälaskuri toimii erikseen.",
+    "optionalOn": "Rybbit on käytössä.",
+    "optionalOff": "Rybbit ei ole käytössä.",
+    "optionalDisable": "Poista Rybbit käytöstä",
+    "optionalEnable": "Ota Rybbit käyttöön",
+    "optionalBlocked": "Selaimesi tietosuoja-asetukset estävät analytiikan.",
+    "optionalUnavailable": "Valintaa ei voitu tallentaa tai lukea. Rybbit ei ole käytössä tässä välilehdessä.",
+    "optionalData": "Lähetämme osoitteeseen analytics.koodattu.dev sivun tyypin, tietoja toiminnoista kuten hakutuloksen avaamisesta, latausajan suuruusluokan, sivuston kielen ja tulolähteen luokan. Emme lähetä nimiä, tilitunnuksia, hakusanoja tai viittaavan sivun osoitetta. Rybbit arvioi IP-osoitteen ja selaimen lähettämien tietojen perusteella sijainnin (myös kaupungin ja likimääräiset koordinaatit), tunnistaa botteja sekä laite- ja selaintyyppejä ja yhdistää käyntejä päivittäin vaihtuvalla tunnisteella. IP-osoitteen tallennus on pois päältä.",
+    "optionalRetention": "Tapahtumat, myös bottien tapahtumat, poistuvat 90 päivän ja bottihavainnot 30 päivän jälkeen. Paikallisissa varmuuskopioissa tiedot voivat säilyä vielä 30 päivää. Säilytämme sivuston kuukausittaiset kokonaismäärät pysyvästi ja jätämme pienet ryhmät pois.",
+    "privacyUpdated": "Päivitetty viimeksi: 19.12.2026",
     "method": "Miten määrät lasketaan"
   }
 }

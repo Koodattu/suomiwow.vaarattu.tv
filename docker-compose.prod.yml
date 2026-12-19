@@ -127,6 +127,7 @@ services:
     environment:
       - NEXT_PUBLIC_API_URL=https://suomiwow.vaarattu.tv
       - API_URL=http://backend:3001
+      - SUOMIWOW_ANALYTICS=${SUOMIWOW_ANALYTICS:-}
       - NODE_ENV=production
     volumes:
       - frontend_cache:/app/.next/cache

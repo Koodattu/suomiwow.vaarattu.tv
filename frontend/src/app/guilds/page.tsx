@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -13,6 +15,7 @@ export default function GuildsPage() {
   const tTable = useTranslations("guildTable");
   const { data, isLoading, error } = useGuildList();
   const guilds = useMemo(() => data ?? [], [data]);
+  usePageOutcome({ surface: "guild_directory", status: isLoading ? "loading" : error ? "failed" : guilds.length ? "ready" : "empty" });
   const [searchQuery, setSearchQuery] = useState("");
 
   // Filter and group guilds by first letter

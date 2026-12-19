@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import Link from "next/link";
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { useLocale, useTranslations } from "next-intl";
@@ -297,6 +299,10 @@ export default function CcgLeaderboardPage() {
     : null;
   const selectedShowcaseQuery = useCcgLeaderboardShowcase(selectedCollectorId);
   const entries = leaderboardQuery.data?.entries ?? [];
+  usePageOutcome({
+    surface: "ccg_leaderboard",
+    status: leaderboardQuery.isPending ? "loading" : leaderboardQuery.isError ? "failed" : entries.length ? "ready" : "empty",
+  });
   const highlightedCollectors = entries.slice(0, 6);
   const remainingCollectors = entries.slice(6);
   const me = meQuery.data?.entry ?? null;

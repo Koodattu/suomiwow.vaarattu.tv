@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -48,7 +50,7 @@ export default function HomePage({ horseRaceSeed }: { horseRaceSeed: number }) {
   const { data: eventsData, error: eventsError } = useEventsPaginated(1, HOME_EVENT_COUNT, eventFilters, showEvents);
   const events = eventsData?.events ?? homeData?.events ?? [];
   const useHomeGuilds = selectedRaidId !== null && selectedRaidId === homeRaidId;
-  const { data: guildsData = [], error: guildsError } = useGuilds(selectedRaidId ?? undefined, !useHomeGuilds);
+  const { data: guildsData = [], error: guildsError, isPending: guildsPending } = useGuilds(selectedRaidId ?? undefined, !useHomeGuilds);
   const guilds = useHomeGuilds ? (homeData?.guilds ?? []) : guildsData;
   const { data: reservedUmaImages = [] } = useHorseRaceUmaReservations();
   const useHomeRaidDates = selectedRaidId !== null && selectedRaidId === homeRaidId;
@@ -59,6 +61,13 @@ export default function HomePage({ horseRaceSeed }: { horseRaceSeed: number }) {
   const loading = homeLoading;
   const queryError = homeError || eventsError || guildsError || raidDatesError;
   const error = queryError ? "Failed to load data. Make sure the backend server is running." : modalError;
+
+  usePageOutcome({
+    surface: "progress",
+    status: homeLoading ? "loading" : homeError || guildsError ? "failed"
+      : !useHomeGuilds && selectedRaidId !== null && guildsPending ? "loading" : guilds.length ? "ready" : "empty",
+    engaged: Boolean(selectedGuildDetail),
+  });
 
   // Helper function to update URL with query parameters
   const updateURL = useCallback(

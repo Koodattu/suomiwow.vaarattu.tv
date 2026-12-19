@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+
+function compile(path) {
+  return ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+}
+const code = compile("../src/lib/product-analytics.ts");
+const types = {};
+runInNewContext(compile("../src/types/index.ts"), { exports: types });
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+function browser({ mode = "qa", saved = null, origin = "http://localhost:3000", privacy = {}, respond } = {}) {
+  const events = [], requests = [], api = {};
+  const location = new URL(origin + "/search?q=Marker#Marker");
+  const document = { documentElement: { lang: "fi" }, title: "Marker", visibilityState: "visible", referrer: "https://discord.com/Marker?Marker" };
+  let now = 0;
+  runInNewContext(code, {
+    exports: api, require: () => types, location, document, navigator: privacy, URL, URLSearchParams, AbortController,
+    setTimeout: (callback, ms) => setTimeout(callback, ms).unref(), clearTimeout,
+    localStorage: { getItem: () => saved, setItem: (_, value) => { saved = value; }, removeItem: () => { saved = null; } },
+    window: { dispatchEvent() {} }, Event,
+    performance: { now: () => now, getEntriesByType: () => [{ name: origin + "/search?q=Marker" }] },
+    fetch: async (url, options) => {
+      requests.push({ url, options });
+      const body = JSON.parse(options.body);
+      events.push({ ...body, properties: body.properties && JSON.parse(body.properties) });
+      return respond?.(options);
+    },
+  });
+  const journey = api.createJourney(mode);
+  return {
+    api, events, requests, journey, location, document,
+    saved: () => saved,
+    advance(ms) { now += ms; },
+    visit(path, state) { location.pathname = path; journey.observe(path, state); },
+    names() { return events.map(event => event.event_name ?? event.pathname); },
+  };
+}
+
+test("actual public routes are mapped, private, unknown and redirect paths are dropped", () => {
+  const { publicRoute } = browser().api;
+  for (const [path, expected] of [
+    ["/guilds/Marker/Marker", "/guilds/:realm/:name"], ["/characters/r/%C3%A4", "/characters/:realm/:name"],
+    ["/forever/characters/Marker", "/forever/characters/:character"], ["/forever/guilds/id", "/forever/guilds/:guild"],
+    ["/reporter/Marker", "/reporter/:slug"], ["/fun/lock-it-in", "/fun/:game"],
+  ]) assert.equal(publicRoute(path), expected);
+  for (const path of ["/", "/analytics/network", "/pickems", "/ccg/leaderboard/records", "/collectibles", "/forever", "/timetable", "/tools/rclc"])
+    assert.equal(publicRoute(path), path);
+  for (const path of ["/admin", "/admin/analytics", "/api/search", "/ccg/overlay", "/ccg/activity", "/ccg/share/card/id",
+    "/profile", "/profile/discord", "/privacy", "/accounts/id", "/guilds/r/n/raids/3/tierlist/shared/id", "/fun/unregistered",
+    "/progress", "/compare", "/raid-analytics", "/collectibles/gallery", "/collectibles/loonletbirthdaygift",
+    "/search?q=Marker", "/reporter/x%2Fy", "/guilds/r/n#x", "/other", "/reporter/" + "x".repeat(501)])
+    assert.equal(publicRoute(path), null, path);
+});
+
+test("schema rejects unknown, extra, missing and out-of-range values for both JSON layers", () => {
+  const { eventProperties } = browser().api;
+  const timing = { latency: "lt_1s", recovered: false };
+  for (const [name, props] of Object.entries({
+    search_started: {}, search_results_shown: { result_bucket: "zero", ...timing }, search_failed: {},
+    search_result_selected: { kind: "character" }, search_detail_loaded: { kind: "guild" },
+    content_shown: { surface: "progress", result: "ready", ...timing }, content_failed: { surface: "pickems" },
+    progress_detail_opened: {}, collectibles_explored: {}, landing_source: { source: "unknown" },
+  })) {
+    assert.deepEqual(JSON.parse(eventProperties(name, props, "en")), { schema_version: 1, locale: "en", ...props });
+    assert.equal(eventProperties(name, { ...props, extra: "Marker" }, "fi"), null);
+    assert.equal(eventProperties(name, props, "Marker"), null);
+    for (const field of Object.keys(props)) {
+      for (const value of ["Marker".repeat(500), null, Infinity, {}, undefined])
+        assert.equal(eventProperties(name, { ...props, [field]: value }, "fi"), null);
+    }
+  }
+  assert.equal(eventProperties("content_shown", {}, "en"), null);
+  assert.equal(eventProperties("constructor", {}, "en"), null);
+});
+
+test("first visible view writes nothing, opt-out persists and re-enabling removes only the preference", async () => {
+  const b = browser();
+  b.visit("/guilds");
+  await settle();
+  assert.equal(b.saved(), null);
+  assert.deepEqual(b.names(), ["/guilds"]);
+  b.api.saveChoice("no");
+  assert.equal(b.saved(), "no");
+  b.visit("/characters");
+  const reload = browser({ saved: b.saved() });
+  reload.visit("/characters");
+  assert.deepEqual(reload.names(), []);
+  b.api.saveChoice("yes");
+  assert.equal(b.saved(), null);
+  b.visit("/collectibles");
+  await settle();
+  assert.deepEqual(b.names(), ["/guilds", "/collectibles"]);
+});
+
+test("opt-out, privacy signals, config, automation and callback gates fail closed", () => {
+  const production = "https://suomiwow.vaarattu.tv";
+  for (const options of [{ saved: "no" }, { saved: "true" }, { mode: null }, { mode: "invalid" },
+    { mode: "production" }, { origin: production }, { origin: "https://preview.example" },
+    { origin: production, mode: "production", privacy: { webdriver: true } },
+    { privacy: { doNotTrack: "1" } }, { privacy: { globalPrivacyControl: true } }]) {
+    const b = browser(options);
+    b.visit("/search", search("Marker"));
+    assert.deepEqual(b.events, []);
+  }
+  const b = browser({ mode: "production", origin: production });
+  b.location.search = "?error=Marker";
+  b.visit("/");
+  assert.deepEqual(b.events, []);
+  b.location.search = "";
+  b.visit("/");
+  assert.equal(b.events[0].site_id, "cecef3a04d4d");
+  assert.equal(b.events[0].hostname, "suomiwow.vaarattu.tv");
+});
+
+test("visible navigation, loops, excluded detours and distinct masked entities", async () => {
+  const b = browser();
+  b.document.visibilityState = "hidden";
+  b.visit("/guilds");
+  b.visit("/search");
+  assert.deepEqual(b.events, []);
+  b.document.visibilityState = "visible";
+  b.visit("/search");
+  b.visit("/search");
+  b.document.visibilityState = "hidden";
+  b.visit("/search");
+  b.document.visibilityState = "visible";
+  b.location.search = "?q=different";
+  for (const path of ["/search", "/characters/r/Marker", "/characters/r/Marker2", "/profile", "/characters/r/Marker2", "/search"]) b.visit(path);
+  await settle();
+  assert.deepEqual(b.names(), ["/search", "landing_source", "/characters/:realm/:name", "/characters/:realm/:name", "/characters/:realm/:name", "/search"]);
+  assert.equal(b.events[1].properties.source, "community");
+  for (const { url, options } of b.requests) {
+    assert.equal(url, "https://analytics.koodattu.dev/api/track");
+    assert.equal(options.method, "POST");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    assert.equal(options.redirect, "error");
+    assert.deepEqual(Object.keys(options.headers), ["Content-Type"]);
+    assert.equal(options.headers["Content-Type"], "application/json");
+    assert.doesNotMatch(options.body, /Marker|discord|referrer|user_id|title|query|different/);
+    const body = JSON.parse(options.body);
+    assert.equal(body.site_id, "0562e59641c3");
+    assert.equal(body.hostname, "suomiwow-qa.koodattu.dev");
+    assert.ok(options.body.length <= 512);
+  }
+});
+
+const search = (query, count = 1, status = "ready") => ({ surface: "search", query, count, status });
+const guild = { surface: "guild", status: "ready" };
+test("one search start per eligible query, zero, visible failure and recovery, matching detail once", async () => {
+  const b = browser();
+  b.visit("/search", search("x"));
+  b.visit("/search", search("empty", 0));
+  b.visit("/search", search("Marker", 0, "loading"));
+  b.visit("/search", search("Marker", 0, "failed"));
+  b.visit("/search", search("Marker", 0, "failed"));
+  b.advance(3200);
+  b.visit("/search", search("Marker", 7));
+  b.visit("/search", search("Marker", 8));
+  b.journey.select("guild", "/guilds/a/Marker");
+  b.visit("/guilds/a/Marker", { ...guild, status: "loading" });
+  b.visit("/guilds/a/Marker", guild);
+  b.visit("/guilds/a/Marker", guild);
+  await settle();
+  assert.deepEqual(b.names(), ["/search", "landing_source", "search_started", "search_results_shown", "search_started",
+    "search_failed", "search_results_shown", "search_result_selected", "/guilds/:realm/:name", "content_shown", "search_detail_loaded"]);
+  assert.equal(b.events[3].properties.result_bucket, "zero");
+  assert.deepEqual(b.events[6].properties, { schema_version: 1, locale: "fi", result_bucket: "6_20", recovered: true, latency: "gte_3s" });
+  assert.doesNotMatch(JSON.stringify(b.events), /Marker/);
+});
+
+test("direct, interrupted, expired and mismatched arrivals cannot finish search", async () => {
+  for (const reason of ["direct", "timeout", "different", "account", "reload", "new search", "excluded"]) {
+    const b = browser();
+    if (reason !== "direct") {
+      b.visit("/search", search("ok"));
+      b.journey.select("guild", "/guilds/a/b");
+    }
+    if (reason === "timeout") b.advance(60000);
+    if (reason === "different") b.visit("/guilds/a/c", guild);
+    if (reason === "account") b.journey.discardPending();
+    if (reason === "reload") b.journey.clear();
+    if (reason === "new search") b.visit("/search", search("other"));
+    if (reason === "excluded") b.visit("/profile");
+    b.visit("/guilds/a/b", guild);
+    await settle();
+    assert.ok(!b.names().includes("search_detail_loaded"), reason);
+    assert.ok(b.names().includes("content_shown"));
+  }
+});
+
+test("in-place exploration and first recovery stay distinct from automatic refreshes", async () => {
+  for (const [path, surface, event] of [["/", "progress", "progress_detail_opened"], ["/collectibles", "collectibles", "collectibles_explored"]]) {
+    const b = browser();
+    b.visit(path, { surface, status: "failed" });
+    b.advance(1700);
+    b.visit(path, { surface, status: "ready" });
+    for (const status of ["ready", "failed", "ready"]) b.visit(path, { surface, status, engaged: true });
+    await settle();
+    assert.deepEqual(b.names(), [path, "content_failed", "content_shown", event]);
+    assert.deepEqual(b.events[2].properties, { schema_version: 1, locale: "fi", surface, result: "ready", recovered: true, latency: "1_3s" });
+  }
+});
+
+test("collector errors never retry and withdrawal aborts and drops pending sends", async () => {
+  for (const status of [0, 400, 429, 503]) {
+    const b = browser({ respond: () => { if (!status) throw new TypeError("offline"); return { status }; } });
+    b.visit("/guilds");
+    await settle();
+    assert.deepEqual(b.names(), ["/guilds"]);
+  }
+  const b = browser({ respond: ({ signal }) => new Promise(resolve => signal.addEventListener("abort", resolve)) });
+  b.visit("/search", search("ok"));
+  b.api.saveChoice("no");
+  b.visit("/guilds");
+  await settle();
+  assert.ok(b.requests[0].options.signal.aborted);
+  assert.deepEqual(b.names(), ["/search"]);
+});

@@ -4,9 +4,10 @@ import { useTranslations } from "next-intl";
 
 export default function PrivacyPolicy() {
   const t = useTranslations("siteAnalytics");
+  const footer = useTranslations("footer");
   return (
     <div className="max-w-4xl mx-auto px-4 py-12">
-      <h1 className="text-4xl font-bold mb-8">Privacy Policy</h1>
+      <h1 className="text-4xl font-bold mb-8">{footer("privacyPolicy")}</h1>
 
       <div className="space-y-6 text-gray-300">
         <section>
@@ -60,7 +61,6 @@ export default function PrivacyPolicy() {
           <h2 className="text-2xl font-semibold mb-3 text-white">4. What We Don&apos;t Do</h2>
           <ul className="list-disc list-inside space-y-1 ml-4">
             <li>We do not run ads or use ad tracking</li>
-            <li>We do not use third-party analytics services (no Google Analytics, etc.)</li>
             <li>We do not sell, share, or give your personal data to third parties</li>
             <li>We do not use tracking cookies</li>
           </ul>

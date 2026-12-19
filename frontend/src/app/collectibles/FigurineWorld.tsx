@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -180,6 +182,11 @@ export default function FigurineWorld() {
   useEffect(() => { void prefetchFigurineAudio([...new Set(FIGURINE_SERIES.flatMap((entry) => entry.characters.map((character) => character.classKey)))], ALL_QUIPS.map(({ file }) => file)); }, []);
   const figureSettled = wanted !== null && (model === "ready" || model === "failed");
   const loaded = stageLoaded && figureSettled;
+  usePageOutcome({
+    surface: "collectibles",
+    status: webglUnavailable || model === "failed" ? "failed" : revealedWorld && introDone ? "ready" : "loading",
+    engaged: view !== "overview",
+  });
   // Once shown, the world stays revealed.
   if (!revealedWorld && (loaded || webglUnavailable)) setRevealedWorld(true);
   const progress = Math.round(100 * (0.85 * stageProgress + 0.15 * (figureSettled ? 1 : 0)));

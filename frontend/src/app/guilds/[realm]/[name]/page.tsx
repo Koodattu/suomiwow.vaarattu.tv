@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { use, useEffect, useState, useCallback, useRef, Fragment, useMemo } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Image from "next/image";
@@ -212,6 +214,7 @@ export default function GuildProfilePage({ params }: PageProps) {
   // Combined loading/error states
   const loading = isLoadingGuildSummary || isLoadingRaids;
   const error = guildSummaryError || raidsError;
+  usePageOutcome({ surface: "guild", status: loading ? "loading" : error || !guildSummary ? "failed" : "ready" });
 
   // Modal-related state (kept as local state - imperative on-demand fetching)
   const [selectedGuildDetail, setSelectedGuildDetail] = useState<Guild | null>(null);

@@ -4790,7 +4790,17 @@
     "privacyAudience": "We measure visible page visits and activity using first-party, cookie-free analytics. We store a normalized page path without query strings, event times, and keyed hashes of network/browser information. Signed-in activity also uses a hashed account identifier to count distinct active accounts. These are pseudonymous records, not fully anonymous data. We do not create analytics cookies or persistent browser identifiers. Obvious automated traffic is excluded from audience reports. Do Not Track and Global Privacy Control signals disable page-activity collection.",
     "privacyRetention": "Page-activity records expire after 90 days. Temporary session records expire after one day. API request logs, including browser information and hashed request identities, expire after 30 days; aggregated request statistics are kept longer. Technical logs support troubleshooting. Visitor and session totals are estimates, not an exact count of people.",
     "privacyPurpose": "To understand site usage and improve performance using first-party measurement and aggregated reports",
-    "privacyUpdated": "Last updated: 6.11.2026",
+    "optionalTitle": "Rybbit analytics",
+    "optionalPrompt": "We use Koodattu’s Rybbit service by default to understand how visitors move between public pages and where loading fails. You can turn it off here. This browser remembers your opt-out until you turn it back on or clear site data. Our own cookie-free counters run separately.",
+    "optionalOn": "Rybbit is on.",
+    "optionalOff": "Rybbit is off.",
+    "optionalDisable": "Turn off Rybbit",
+    "optionalEnable": "Turn on Rybbit",
+    "optionalBlocked": "Your browser’s privacy settings block analytics.",
+    "optionalUnavailable": "We couldn’t save or read your choice. Rybbit is off in this tab.",
+    "optionalData": "The service at analytics.koodattu.dev receives page types, actions such as opening a search result, loading time ranges, interface language and a broad source category. We omit names, account IDs, search terms and referring addresses. Rybbit uses your IP address and browser headers to estimate location (including city and approximate coordinates), detect bots, identify device and browser types and group visits with a daily changing code. IP storage is off.",
+    "optionalRetention": "Events, including bot events, expire after 90 days and bot observations after 30 days. Local backups may keep them for up to 30 more days. We keep monthly site totals indefinitely, excluding small groups.",
+    "privacyUpdated": "Last updated: 19 December 2026",
     "method": "How counts work"
   }
 }

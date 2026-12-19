@@ -14,11 +14,12 @@ export default async function RootLayout({
   const locale = (await getLocale()) as Locale;
   const messages = await getMessages();
   const cookieStore = await cookies();
+  const mode = process.env.SUOMIWOW_ANALYTICS;
   const preferences = readPreferences((name) => cookieStore.get(name)?.value);
 
   return (
     <html lang={locale}>
-      <RootShell initialLocale={locale} initialMessages={messages} initialPreferences={preferences}>
+      <RootShell analyticsMode={mode === "qa" || mode === "production" ? mode : null} initialLocale={locale} initialMessages={messages} initialPreferences={preferences}>
         {children}
       </RootShell>
     </html>

@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -825,7 +827,8 @@ export default function PickemsPage({ initialPickemId, serverNow }: { initialPic
   const mounted = useSyncExternalStore(subscribeToNothing, getMountedOnClient, getMountedOnServer);
   const now = mounted ? new Date() : new Date(serverNow);
 
-  const { data: pickems = [], isPending: loading } = usePickems();
+  const { data: pickems = [], isPending: loading, isError: listFailed } = usePickems();
+  usePageOutcome({ surface: "pickems", status: loading ? "loading" : listFailed ? "failed" : pickems.length ? "ready" : "empty" });
   const [selectedPickemId, setSelectedPickemId] = useState<string | null>(initialPickemId);
   const [pickemDetails, setPickemDetails] = useState<PickemDetails | null>(null);
 

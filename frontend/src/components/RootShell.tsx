@@ -2,6 +2,7 @@
 
 import { Geist, Geist_Mono } from "next/font/google";
 import dynamic from "next/dynamic";
+import { ProductAnalytics } from "@/components/ProductAnalytics";
 import SiteActivityTracker from "@/components/SiteActivityTracker";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
@@ -54,11 +55,13 @@ const getMountedOnClient = () => true;
 const getMountedOnServer = () => false;
 
 export default function RootShell({
+  analyticsMode,
   initialLocale,
   initialMessages,
   initialPreferences,
   children,
 }: Readonly<{
+  analyticsMode: "qa" | "production" | null;
   initialLocale: Locale;
   initialMessages: AbstractIntlMessages;
   initialPreferences: Preferences;
@@ -186,7 +189,9 @@ export default function RootShell({
                 {/* Server-rendered pages need a fixed time zone so server and browser format dates alike. */}
                 <NextIntlClientProvider locale={locale} messages={messages} timeZone={serverRendered ? "Europe/Helsinki" : undefined}>
                   {!isCcgPage && !isForeverPage && !isCollectibleOpening && <Navigation />}
-                  {children}
+                  <ProductAnalytics mode={analyticsMode}>
+                    {children}
+                  </ProductAnalytics>
                   {!isLivestreamsPage && !isNetworkAnalyticsPage && !isCcgPage && !isForeverPage && !isCollectibleOpening && <Footer />}
                 </NextIntlClientProvider>
               </PreferencesProvider>

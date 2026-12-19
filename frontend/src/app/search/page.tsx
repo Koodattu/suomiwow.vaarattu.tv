@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { Suspense, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -30,6 +32,10 @@ function SearchResultsContent() {
   const results: GlobalSearchResult[] = search.data?.results ?? [];
   const isLoading = search.isLoading;
   const hasError = search.isError;
+  const selectResult = usePageOutcome({
+    surface: "search", query, count: results.length,
+    status: search.isPending ? "loading" : hasError ? "failed" : results.length ? "ready" : "empty",
+  });
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -105,6 +111,7 @@ function SearchResultsContent() {
                   <Link
                     key={`${result.type}:${result.href}:${result.name}`}
                     href={result.href}
+                    onNavigate={() => selectResult?.(result.type, result.href)}
                     className="flex min-h-16 items-center justify-between gap-3 border-b border-white/5 px-3 py-3 transition-[background-color,transform] last:border-b-0 hover:bg-white/10 active:scale-[0.96] sm:px-4"
                   >
                     <span className="flex min-w-0 items-center gap-3">
