@@ -1862,10 +1862,14 @@ class GuildService {
   // Creates/updates synthetic progress entries, official progress, and world rankings.
   // Returns true if the guild has current-tier progress (should be considered active).
   async updateGuildFromRaiderIO(guildId: string): Promise<boolean> {
+    return (await this.refreshRaiderIOGuild(guildId)) === "with_progress";
+  }
+
+  async refreshRaiderIOGuild(guildId: string): Promise<"with_progress" | "without_progress" | "not_found" | "failed"> {
     const guild = await Guild.findById(guildId);
     if (!guild) {
       logger.error(`Guild not found for RIO update: ${guildId}`);
-      return false;
+      return "failed";
     }
 
     const guildLog = getGuildLogger(guild.name, guild.realm);
@@ -1880,11 +1884,11 @@ class GuildService {
       );
 
       if (!progression) {
-        guildLog.info("Guild not found on Raider.IO or no progression data");
+        guildLog.info("Guild not found on Raider.IO");
         guild.rioStatus = "not_found";
         guild.lastRioUpdate = new Date();
         await ingestionLeases.write(async () => guild.save());
-        return false;
+        return "not_found";
       }
 
       // Update faction if we got it and don't have it yet
@@ -1956,12 +1960,12 @@ class GuildService {
       await ingestionLeases.write(async () => guild.save());
 
       guildLog.info(`RIO update complete: ${hasCurrentTierProgress ? "active" : "no"} current-tier progress`);
-      return hasCurrentTierProgress;
+      return hasCurrentTierProgress ? "with_progress" : "without_progress";
     } catch (error) {
       guildLog.error("Error updating guild from Raider.IO:", error);
       guild.lastRioUpdate = new Date();
       await ingestionLeases.write(async () => guild.save());
-      return false;
+      return "failed";
     }
   }
 

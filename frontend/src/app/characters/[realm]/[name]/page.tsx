@@ -157,7 +157,7 @@ function getCharacterExternalUrls(region: string, realm: string, name: string) {
 
   return {
     wcl: `https://www.warcraftlogs.com/character/${encodedRegion}/${encodedRealm}/${encodedName}`,
-    raiderIo: `https://raider.io/characters/${encodedRegion}/${encodedRealm}/${encodedName}`,
+    raiderIo: `https://raiderio.com/characters/${encodedRegion}/${encodedRealm}/${encodedName}`,
     armory: `https://worldofwarcraft.blizzard.com/en-gb/character/${encodedRegion}/${encodedRealm}/${encodedName}`,
   };
 }

@@ -28,6 +28,7 @@
     "test:ccg-rewards": "node --test -r ts-node/register/transpile-only integration/ccg-rewards.test.ts",
     "test:ccg-supporter": "node --test -r ts-node/register/transpile-only integration/ccg-supporter.test.ts",
     "test:mythic-plus-cache": "node --test -r ts-node/register/transpile-only integration/mythic-plus-cache.test.ts",
+    "test:mythic-plus-refresh": "node --test -r ts-node/register/transpile-only integration/mythic-plus-refresh.test.ts",
     "start": "node --max-old-space-size=1536 dist/index.js",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "npm run typecheck && node --test -r ts-node/register/transpile-only \"test/**/*.test.ts\""

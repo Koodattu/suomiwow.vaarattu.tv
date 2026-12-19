@@ -240,7 +240,7 @@ export function getGuildProfileUrl(realm: string, name: string): string {
 export function getRaiderIOGuildUrl(region: string, realm: string, guildName: string): string {
   const encodedRealm = encodeURIComponent(realm.toLowerCase().replace(/\s+/g, "-"));
   const encodedGuildName = encodeURIComponent(guildName);
-  return `https://raider.io/guilds/${region.toLowerCase()}/${encodedRealm}/${encodedGuildName}`;
+  return `https://raiderio.com/guilds/${region.toLowerCase()}/${encodedRealm}/${encodedGuildName}`;
 }
 
 // Tier score thresholds (matching tierlists page)

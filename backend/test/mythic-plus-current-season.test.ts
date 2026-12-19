@@ -3,6 +3,7 @@ import test from "node:test";
 import mongoose from "mongoose";
 import Character from "../src/models/Character";
 import CharacterRaidParticipation from "../src/models/CharacterRaidParticipation";
+import CharacterMythicPlusFetchJob from "../src/models/CharacterMythicPlusFetchJob";
 import CharacterMythicPlusSeasonScore from "../src/models/CharacterMythicPlusSeasonScore";
 import mythicPlusService from "../src/services/mythic-plus.service";
 
@@ -30,6 +31,8 @@ test("current-season refresh uses recent eligible participation despite stale ch
     service.enqueueSeasonProgressJobsForCharacters = original.detail;
   });
   service.getCurrentSeasonSlug = async () => "season-mn-2";
+  t.mock.method(CharacterMythicPlusSeasonScore, "distinct", async () => []);
+  t.mock.method(CharacterMythicPlusFetchJob, "distinct", async () => []);
   CharacterRaidParticipation.aggregate = (async (pipeline: any[]) => {
     assert.deepEqual(pipeline[0].$match.affiliationQualifiedAt, { $type: "date" });
     assert.ok(pipeline[0].$match.lastSeenAt.$gte instanceof Date);

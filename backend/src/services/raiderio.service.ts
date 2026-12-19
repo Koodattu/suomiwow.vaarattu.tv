@@ -336,19 +336,21 @@ export class RaiderIOApiClient {
 
     const response = await this.rateLimitedFetch(url, logLabel);
 
-    if (!response) {
-      logger.warn(`Raider.IO combined fetch failed for ${guildName} (${region}-${realmSlug}): no response after retries`);
-      return { progression: null, rankings: null, faction: null };
-    }
-
+    if (!response) throw new Error("Raider.IO guild lookup received no response after retries");
     if (!response.ok) {
-      logger.warn(`Raider.IO combined request failed for ${guildName} (${region}-${realmSlug}): ${response.status} ${response.statusText}`);
-      return { progression: null, rankings: null, faction: null };
+      const body = response.status === 400 ? await response.json().catch(() => null) : null;
+      if (response.status === 404 || body?.message === "Could not find requested guild") {
+        return { progression: null, rankings: null, faction: null };
+      }
+      throw new Error(`Raider.IO guild lookup failed with HTTP ${response.status}`);
     }
 
     const data = (await response.json()) as RaiderIOGuildProfile & { raid_rankings?: Record<string, RaiderIORaidDifficultyRankings> };
+    if (!data?.raid_progression || typeof data.raid_progression !== "object" || Array.isArray(data.raid_progression)) {
+      throw new Error("Raider.IO guild lookup returned invalid raid progression");
+    }
     return {
-      progression: data.raid_progression ?? null,
+      progression: data.raid_progression,
       rankings: data.raid_rankings ?? null,
       faction: data.faction ?? null,
     };

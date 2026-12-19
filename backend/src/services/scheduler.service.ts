@@ -1761,9 +1761,9 @@ class UpdateScheduler {
         const guild = rioCandidates[i];
         rioAttempted++;
         try {
-          const hasProgress = await guildService.updateGuildFromRaiderIO((guild._id as mongoose.Types.ObjectId).toString());
-          rioSucceeded++;
-          if (hasProgress) rioWithProgress++;
+          const outcome = await guildService.refreshRaiderIOGuild((guild._id as mongoose.Types.ObjectId).toString());
+          if (outcome === "with_progress" || outcome === "without_progress") rioSucceeded++;
+          if (outcome === "with_progress") rioWithProgress++;
         } catch (error) {
           logger.error(`[Hot/Transition/RIO] Failed to update ${guild.name}:`, error instanceof Error ? error.message : "Unknown");
         }
@@ -2079,15 +2079,16 @@ class UpdateScheduler {
 
       logger.info(`[Nightly/RaiderIO] Updating ${guilds.length} RIO-only guild(s)...`);
 
-      let updatedCount = 0;
+      const outcomes = { with_progress: 0, without_progress: 0, not_found: 0, failed: 0 };
       for (let i = 0; i < guilds.length; i++) {
         const guild = guilds[i];
         logger.info(`[Nightly/RaiderIO] Guild ${i + 1}/${guilds.length}: ${guild.name} (${guild.realm})`);
 
         try {
-          const hasProgress = await guildService.updateGuildFromRaiderIO((guild._id as mongoose.Types.ObjectId).toString());
-          if (hasProgress) updatedCount++;
+          const outcome = await guildService.refreshRaiderIOGuild((guild._id as mongoose.Types.ObjectId).toString());
+          outcomes[outcome]++;
         } catch (error) {
+          outcomes.failed++;
           logger.error(`[Nightly/RaiderIO] Failed to update ${guild.name}:`, error instanceof Error ? error.message : "Unknown");
         }
 
@@ -2111,8 +2112,9 @@ class UpdateScheduler {
       // Warm caches with updated data
       await this.debouncedWarmCurrentRaidCaches();
 
-      logger.info(`[Nightly/RaiderIO] Completed: ${updatedCount}/${guilds.length} guilds have current-tier progress`);
-      await taskTracker.complete(taskId, { guildsUpdated: guilds.length, withProgress: updatedCount });
+      const guildsUpdated = outcomes.with_progress + outcomes.without_progress;
+      logger.info(`[Nightly/RaiderIO] Updated ${guildsUpdated}/${guilds.length} guilds`, outcomes);
+      await taskTracker.complete(taskId, { guildsUpdated, withProgress: outcomes.with_progress, notFound: outcomes.not_found, failed: outcomes.failed });
     } catch (error) {
       logger.error("[Nightly/RaiderIO] Error:", error);
       await taskTracker.fail(taskId, error instanceof Error ? error.message : String(error));

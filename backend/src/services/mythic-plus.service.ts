@@ -51,12 +51,14 @@ const PROCESS_IDLE_RECHECK_MS = 60 * 1000;
 const RAIDER_IO_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RAIDER_IO_RATE_LIMIT_BUFFER_MS = 250;
 const DEFAULT_RETRY_AFTER_SECONDS = 60;
-const DEFAULT_NIGHTLY_CURRENT_SEASON_LIMIT = Math.max(25, Number(process.env.RAIDER_IO_MPLUS_NIGHTLY_CHARACTER_LIMIT || 750));
+const HOUR_MS = 60 * 60 * 1000;
+const DEFAULT_NIGHTLY_CURRENT_SEASON_LIMIT = Math.max(25, positiveIntegerEnv("RAIDER_IO_MPLUS_NIGHTLY_CHARACTER_LIMIT", 1800));
 const DEFAULT_NIGHTLY_ACTIVE_DAYS = Math.max(1, Number(process.env.RAIDER_IO_MPLUS_NIGHTLY_ACTIVE_DAYS || 21));
-const DEFAULT_NIGHTLY_PROFILE_STALE_HOURS = Math.max(1, Number(process.env.RAIDER_IO_MPLUS_NIGHTLY_PROFILE_STALE_HOURS || 24));
+const DEFAULT_NIGHTLY_PROFILE_STALE_HOURS = positiveIntegerEnv("RAIDER_IO_MPLUS_NIGHTLY_PROFILE_STALE_HOURS", 18);
 const DEFAULT_NIGHTLY_RUN_STALE_HOURS = Math.max(1, Number(process.env.RAIDER_IO_MPLUS_NIGHTLY_RUN_STALE_HOURS || 18));
 const DEFAULT_NIGHTLY_HISTORICAL_REPAIR_LIMIT = Math.max(25, Number(process.env.RAIDER_IO_MPLUS_NIGHTLY_REPAIR_LIMIT || 750));
 const CURRENT_IDENTITY_FILTER = { identityStatus: { $ne: "stale" } } as const;
+const MISSING_CHARACTER = /"message"\s*:\s*"Could not find requested character"/i;
 
 type RaiderIoHttpResult =
   | {
@@ -424,6 +426,10 @@ function redactRaiderIoSecrets(value: string): string {
   return value.replace(/([?&]access_key=)[^&\s]+/gi, "$1[redacted]");
 }
 
+function crawlerTotals() {
+  return { profiles: 0, scoresWritten: 0, dungeonJobs: 0, runsWritten: 0, notFound: 0, classMismatch: 0, failed: 0, skipped: 0, rateLimited: 0 };
+}
+
 function positiveIntegerEnv(name: string, fallback: number): number {
   const parsed = Number(process.env[name]);
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
@@ -454,6 +460,7 @@ class MythicPlusService {
   private isCheckingRecovery = false;
   private currentJob: ReturnType<MythicPlusService["summarizeJob"]> | null = null;
   private lastMessage: string | null = null;
+  private totals = crawlerTotals();
   private leaderboardEligibleCharacterIdsCache: { expiresAt: number; ids: mongoose.Types.ObjectId[] } | null = null;
   private leaderboardEligibleCharacterIdsPromise: Promise<mongoose.Types.ObjectId[]> | null = null;
   private leaderboardEligibilityVersion = 0;
@@ -1010,7 +1017,8 @@ class MythicPlusService {
     const nonZeroSeasons: string[] = [];
 
     resolveMythicPlusSeasonRows(requestedSeasons, rows).forEach(({ season, row }) => {
-      if (!row) return;
+      // Only an explicit zero means no score. Keep the last good row for malformed responses.
+      if (toFiniteNumber(row?.scores?.all, -1) < 0) return;
 
       const scores = this.normalizeScores(row?.scores);
       const segments = row?.segments && typeof row.segments === "object" ? row.segments : {};
@@ -1559,6 +1567,19 @@ class MythicPlusService {
     };
   }
 
+  private async deferredProfileIds(cooldownDays: number, currentSeason?: string) {
+    const cutoff = new Date(Date.now() - cooldownDays * 24 * HOUR_MS);
+    const ids = await CharacterMythicPlusFetchJob.distinct("characterId", {
+      $or: [
+        { season: { $in: currentSeason ? [null, currentSeason] : [null] }, status: { $in: ["pending", "in_progress", "rate_limited"] } },
+        { jobType: "profile", status: { $in: ["not_found", "class_mismatch"] }, completedAt: { $gt: cutoff } },
+        // Jobs recorded before Raider.IO's missing-character 400 was recognized.
+        { jobType: "profile", status: "failed", httpStatus: 400, lastError: MISSING_CHARACTER, completedAt: { $gt: cutoff } },
+      ],
+    });
+    return new Set(ids.map(String));
+  }
+
   async enqueueCurrentSeasonRefreshJobs(
     options: {
       characterLimit?: number;
@@ -1584,11 +1605,11 @@ class MythicPlusService {
     const activeSinceDays = Math.max(1, options.activeSinceDays ?? DEFAULT_NIGHTLY_ACTIVE_DAYS);
     const profileStaleHours = Math.max(1, options.profileStaleHours ?? DEFAULT_NIGHTLY_PROFILE_STALE_HOURS);
     const runStaleHours = Math.max(1, options.runStaleHours ?? DEFAULT_NIGHTLY_RUN_STALE_HOURS);
-    const activeSince = new Date(Date.now() - activeSinceDays * 24 * 60 * 60 * 1000);
-    const profileStaleBefore = new Date(Date.now() - profileStaleHours * 60 * 60 * 1000);
-    const runStaleBefore = new Date(Date.now() - runStaleHours * 60 * 60 * 1000);
+    const now = Date.now();
+    const activeSince = new Date(now - activeSinceDays * 24 * HOUR_MS);
+    const profileStaleBefore = new Date(now - profileStaleHours * HOUR_MS);
+    const runStaleBefore = new Date(now - runStaleHours * HOUR_MS);
     // Report imports can leave Character.lastMythicSeenAt stale or unset.
-    // Use participation for both eligibility and recency, including the queue order.
     const participation = await CharacterRaidParticipation.aggregate<{ _id: mongoose.Types.ObjectId; lastSeenAt: Date }>([
       { $match: {
         characterId: { $ne: null },
@@ -1598,8 +1619,19 @@ class MythicPlusService {
       { $group: { _id: "$characterId", lastSeenAt: { $max: "$lastSeenAt" } } },
       { $sort: { lastSeenAt: -1, _id: 1 } },
     ]);
+    const recentRaiders = new Set(participation.map((row) => String(row._id)));
+    // Keep tracking this season's players and discover returning players at rollover.
+    // Older participation still has to qualify for the leaderboard.
+    const seasons: readonly string[] = RAIDER_IO_MAIN_MYTHIC_PLUS_SEASON_SLUGS;
+    const previousSeason = seasons[seasons.indexOf(currentSeason) + 1];
+    const trackedIds = await CharacterMythicPlusSeasonScore.distinct("characterId", {
+      ...CURRENT_IDENTITY_FILTER,
+      $or: [{ season: currentSeason }, ...(previousSeason ? [{ season: previousSeason, "scores.all": { $gt: 0 } }] : [])],
+    });
+    const returningIds = await this.getEligibleCharacterIds(trackedIds.filter((id) => !recentRaiders.has(String(id))));
+    const candidateIds = [...participation.map((row) => row._id), ...returningIds];
     const characters = await Character.find({
-      _id: { $in: participation.map((row) => row._id) },
+      _id: { $in: candidateIds },
       wclProfileHidden: { $ne: true },
     })
       .select(
@@ -1607,11 +1639,11 @@ class MythicPlusService {
       )
       .lean<CharacterIdentity[]>();
     const characterById = new Map(characters.map((character) => [String(character._id), character]));
-    const activeCharacters = participation
-      .map((row) => characterById.get(String(row._id)))
+    const eligibleCharacters = candidateIds
+      .map((id) => characterById.get(String(id)))
       .filter((character): character is CharacterIdentity => !!character);
 
-    if (activeCharacters.length === 0) {
+    if (eligibleCharacters.length === 0) {
       return {
         currentSeason,
         candidates: 0,
@@ -1623,7 +1655,7 @@ class MythicPlusService {
       };
     }
 
-    const characterIds = activeCharacters.map((character) => character._id);
+    const characterIds = eligibleCharacters.map((character) => character._id);
     const scoreRows = await CharacterMythicPlusSeasonScore.find({
       season: currentSeason,
       characterId: { $in: characterIds },
@@ -1631,37 +1663,11 @@ class MythicPlusService {
     })
       .select("characterId scores fetchedAt")
       .lean();
-    const scoreByCharacter = new Map(scoreRows.map((row: any) => [String(row.characterId), row]));
-    // Apply the limit after prioritizing missing/old scores so frequently active
-    // guilds cannot permanently crowd other eligible raiders out of the refresh.
-    const scoreFetchedAt = (character: CharacterIdentity) =>
-      toNullableDate(scoreByCharacter.get(String(character._id))?.fetchedAt)?.getTime() ?? 0;
-    const recentCharacters = activeCharacters
-      .sort((left, right) => scoreFetchedAt(left) - scoreFetchedAt(right))
-      .slice(0, characterLimit);
-    const profileCandidateIds = recentCharacters
-      .filter((character) => {
-        const row = scoreByCharacter.get(String(character._id));
-        if (!row) return true;
-        const fetchedAt = toNullableDate(row.fetchedAt);
-        return !fetchedAt || fetchedAt <= profileStaleBefore;
-      })
-      .map((character) => String(character._id));
-
-    const profileJobs =
-      profileCandidateIds.length > 0
-        ? await this.enqueueProfileJobs({
-            characterIds: profileCandidateIds,
-            refresh: true,
-            targetSeasons: [currentSeason],
-          })
-        : { candidates: 0, queued: 0, existing: 0 };
-
-    const positiveCurrentSeasonCharacters = recentCharacters.filter((character) => toFiniteNumber(scoreByCharacter.get(String(character._id))?.scores?.all, 0) > 0);
-    const positiveCharacterIds = positiveCurrentSeasonCharacters.map((character) => character._id);
+    const scoreByCharacter = new Map(scoreRows.map((row) => [String(row.characterId), row]));
+    const positiveCharacterIds = scoreRows.filter((row) => row.scores?.all > 0).map((row) => row.characterId);
     const runFreshness =
       positiveCharacterIds.length > 0
-        ? await CharacterMythicPlusDungeonRun.aggregate<{ _id: mongoose.Types.ObjectId; latestFetchedAt?: Date | null; runCount: number }>([
+        ? await CharacterMythicPlusDungeonRun.aggregate<{ _id: mongoose.Types.ObjectId; latestFetchedAt: Date; lastRunAt: Date | null }>([
             {
               $match: {
                 season: currentSeason,
@@ -1674,24 +1680,49 @@ class MythicPlusService {
               $group: {
                 _id: "$characterId",
                 latestFetchedAt: { $max: "$fetchedAt" },
-                runCount: { $sum: 1 },
+                lastRunAt: { $max: "$completedAt" },
               },
             },
           ])
         : [];
     const runFreshnessByCharacter = new Map(runFreshness.map((row) => [String(row._id), row]));
-    const progressCharacters = positiveCurrentSeasonCharacters
-      .filter((character) => {
-        const row = runFreshnessByCharacter.get(String(character._id));
-        const latestFetchedAt = toNullableDate(row?.latestFetchedAt);
-        return !row || !latestFetchedAt || latestFetchedAt <= runStaleBefore;
-      })
-      .map((character) => this.resolveFetchIdentity(character));
+    const deferred = await this.deferredProfileIds(7, currentSeason);
+    const due: { character: CharacterIdentity; profile: boolean; dueAt: number }[] = [];
+    let scoresOver7Days = 0;
+    for (const character of eligibleCharacters) {
+      const id = String(character._id);
+      const row = scoreByCharacter.get(id);
+      const ranked = (row?.scores?.all ?? 0) > 0;
+      const fetched = row?.fetchedAt?.getTime() ?? 0;
+      if (ranked && fetched <= now - 7 * 24 * HOUR_MS) scoresOver7Days++;
+      if (deferred.has(id)) continue;
+
+      const runs = runFreshnessByCharacter.get(id);
+      const active = recentRaiders.has(id) || (runs?.lastRunAt && runs.lastRunAt >= activeSince);
+      // Allow six hours of slack around the nightly boundary, including multi-day rotations.
+      const interval = active ? 0 : (ranked ? 3 : 7) * 24 - 6;
+      // Treat rollover discovery as one day overdue, behind long-stale scores.
+      const profileDue = !row && !active ? now - 24 * HOUR_MS : fetched + Math.max(profileStaleHours, interval) * HOUR_MS;
+      const detailDue = (runs?.latestFetchedAt?.getTime() ?? 0) + Math.max(runStaleHours, interval) * HOUR_MS;
+      // A successful profile already queues details for each positive score.
+      if (profileDue <= now) due.push({ character, profile: true, dueAt: profileDue });
+      else if (ranked && detailDue <= now) due.push({ character, profile: false, dueAt: detailDue });
+    }
+
+    const selected = due.sort((a, b) => a.dueAt - b.dueAt).slice(0, characterLimit);
+    const profileCandidateIds = selected.filter((item) => item.profile).map(({ character }) => String(character._id));
+    const profileJobs = profileCandidateIds.length
+      ? await this.enqueueProfileJobs({ characterIds: profileCandidateIds, refresh: true, targetSeasons: [currentSeason] })
+      : { candidates: 0, queued: 0, existing: 0 };
+    const progressCharacters = selected.filter((item) => !item.profile).map(({ character }) => this.resolveFetchIdentity(character));
     const detailJobsQueued = await this.enqueueSeasonProgressJobsForCharacters(progressCharacters, [currentSeason], true);
+    logger.info(`[MythicPlus] ${currentSeason} before refresh`, {
+      ranked: positiveCharacterIds.length, scoresOver7Days, due: due.length, selected: selected.length, limit: characterLimit,
+    });
 
     return {
       currentSeason,
-      candidates: recentCharacters.length,
+      candidates: selected.length,
       activeSince,
       profileStaleBefore,
       runStaleBefore,
@@ -1722,7 +1753,8 @@ class MythicPlusService {
       };
     }
 
-    const eligibleCharacterIds = await this.getEligibleCharacterIds();
+    const deferred = await this.deferredProfileIds(90);
+    const eligibleCharacterIds = (await this.getEligibleCharacterIds()).filter((id) => !deferred.has(String(id)));
     const candidates = await Character.aggregate<
       CharacterIdentity & { storedSeasons: string[]; lastProfileJobAt?: Date | null }
     >([
@@ -2026,6 +2058,7 @@ class MythicPlusService {
 
   private async processLoop(maxJobs?: number): Promise<number> {
     const taskId = await taskTracker.start("Mythic+ Crawler", maxJobs ? { maxJobs } : undefined);
+    this.totals = crawlerTotals();
     let processed = 0;
 
     try {
@@ -2060,7 +2093,8 @@ class MythicPlusService {
       }
 
       if (processed > 0) await mythicPlusCache.markOptionsStale(60 * 60 * 1000);
-      await taskTracker.complete(taskId, { processed });
+      logger.info(`[MythicPlus] Finished ${processed} attempts`, this.totals);
+      await taskTracker.complete(taskId, { processed, ...this.totals });
       return processed;
     } catch (error) {
       await taskTracker.fail(taskId, error instanceof Error ? error.message : String(error));
@@ -2084,6 +2118,12 @@ class MythicPlusService {
           status: "in_progress",
           startedAt: now,
           lastActivityAt: now,
+          httpStatus: null,
+          lastError: null,
+          lastErrorAt: null,
+          profileSeasonsWritten: 0,
+          detailJobsQueued: 0,
+          dungeonRunsWritten: 0,
         },
         $inc: { attempts: 1 },
       },
@@ -2176,6 +2216,14 @@ class MythicPlusService {
     }
 
     const writeResult = await this.upsertCharacterProfileScores(character, result.data, seasons);
+    if (!writeResult.written && seasons.length) {
+      await this.markJob(job, "failed", {
+        httpStatus: result.status,
+        lastError: "Raider.IO returned no valid scores for the requested seasons",
+        lastErrorAt: new Date(),
+      });
+      return;
+    }
     const detailJobsQueued = job.fetchSeasonProgress === false ? 0 : await this.enqueueSeasonProgressJobs(character, writeResult.nonZeroSeasons, true);
 
     await this.markJob(job, "completed", {
@@ -2216,7 +2264,7 @@ class MythicPlusService {
   }
 
   private async handleFetchFailure(job: ICharacterMythicPlusFetchJob, result: Extract<RaiderIoHttpResult, { ok: false }>): Promise<void> {
-    if (result.status === 404) {
+    if (result.status === 404 || (result.status === 400 && MISSING_CHARACTER.test(result.error))) {
       await this.markJob(job, "not_found", {
         httpStatus: result.status,
         completionReason: "Raider.IO character not found",
@@ -2268,7 +2316,7 @@ class MythicPlusService {
 
   private async markJob(job: ICharacterMythicPlusFetchJob, status: CharacterMythicPlusFetchJobStatus, patch: Record<string, unknown> = {}): Promise<void> {
     const terminalStatuses = new Set<CharacterMythicPlusFetchJobStatus>(["completed", "skipped", "not_found", "class_mismatch", "failed"]);
-    await CharacterMythicPlusFetchJob.findOneAndUpdate(
+    const updated = await CharacterMythicPlusFetchJob.findOneAndUpdate(
       {
         _id: job._id,
         status: "in_progress",
@@ -2286,6 +2334,17 @@ class MythicPlusService {
         },
       },
     );
+    if (!updated) return;
+    if (status === "completed") {
+      if (job.jobType === "profile") this.totals.profiles++;
+      else this.totals.dungeonJobs++;
+      this.totals.scoresWritten += Number(patch.profileSeasonsWritten ?? 0);
+      this.totals.runsWritten += Number(patch.dungeonRunsWritten ?? 0);
+    } else if (status === "not_found") this.totals.notFound++;
+    else if (status === "class_mismatch") this.totals.classMismatch++;
+    else if (status === "rate_limited") this.totals.rateLimited++;
+    else if (status === "failed") this.totals.failed++;
+    else if (status === "skipped") this.totals.skipped++;
   }
 
   async getOptions(): Promise<MythicPlusOptionsResponse> {
