@@ -1,4 +1,4 @@
-import { Router, Request, Response } from "express";
+import { Router, Request, Response, NextFunction } from "express";
 import guildService from "../services/guild.service";
 import characterService from "../services/character.service";
 import bossKillPredictionService from "../services/boss-kill-prediction.service";
@@ -6,6 +6,7 @@ import logger from "../utils/logger";
 import cacheService from "../services/cache.service";
 import { cacheMiddleware } from "../middleware/cache.middleware";
 import { CURRENT_RAID_IDS } from "../config/guilds";
+import { getRaidCalendar } from "../services/raid-calendar.service";
 
 const router = Router();
 
@@ -42,6 +43,28 @@ router.get(
     } catch (error) {
       logger.error("Error fetching guild schedules:", error);
       res.status(500).json({ error: "Failed to fetch guild schedules" });
+    }
+  },
+);
+
+// Get the raid nights of one calendar month (YYYY-MM), including the days that complete its first and last week
+router.get(
+  "/calendar/:month",
+  (req: Request<{ month: string }>, res: Response, next: NextFunction) => {
+    const { month } = req.params;
+    if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) && month <= getHelsinkiToday().dateKey.slice(0, 7)) return next();
+    res.status(400).json({ error: "Invalid month" });
+  },
+  cacheMiddleware<{ month: string }>(
+    (req) => cacheService.getRaidCalendarKey(req.params.month),
+    (req) => cacheService.getRaidCalendarTTL(req.params.month),
+  ),
+  async (req: Request<{ month: string }>, res: Response) => {
+    try {
+      res.json(await getRaidCalendar(req.params.month));
+    } catch (error) {
+      logger.error("Error fetching raid calendar:", error);
+      res.status(500).json({ error: "Failed to fetch raid calendar" });
     }
   },
 );

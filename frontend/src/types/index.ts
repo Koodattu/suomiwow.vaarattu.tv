@@ -632,6 +632,30 @@ export interface GuildSchedule {
   raidSchedule: RaidSchedule;
 }
 
+export interface RaidCalendarGuild {
+  _id: string;
+  name: string;
+  realm: string;
+  parent_guild?: string;
+}
+
+export interface RaidCalendarNight {
+  guildId: string;
+  date: string; // YYYY-MM-DD in Helsinki; pulls after midnight belong to the evening before
+  start: number;
+  end: number;
+  reportCode: string;
+  bosses: { id: number; difficulty: number; pulls: number; kills: number }[];
+}
+
+export interface RaidCalendar {
+  month: string;
+  firstMonth: string;
+  guilds: RaidCalendarGuild[];
+  bosses: { id: number; name: string; iconUrl?: string }[];
+  nights: RaidCalendarNight[];
+}
+
 export interface RaidingTodayGuild {
   _id: string;
   name: string;

@@ -859,6 +859,22 @@ class CacheService {
   }
 
   /**
+   * Get cache key for one month (YYYY-MM) of the raid calendar.
+   */
+  getRaidCalendarKey(month: string): string {
+    return `guilds:calendar:${month}`;
+  }
+
+  /**
+   * Months that ended over a week ago rarely change; newer ones still receive logs.
+   */
+  getRaidCalendarTTL(month: string): number {
+    const [year, monthNumber] = month.split("-").map(Number);
+    const settledAt = Date.UTC(year, monthNumber, 8);
+    return Date.now() > settledAt ? this.OLDER_RAID_TTL : this.RAIDING_TODAY_TTL;
+  }
+
+  /**
    * Get cache key for live streamers.
    */
   getLiveStreamersKey(): string {
@@ -1497,6 +1513,7 @@ class CacheService {
     if (key === "guilds:list") return this.GUILD_LIST_TTL;
     if (key === "guilds:schedules") return this.SCHEDULES_TTL;
     if (key.startsWith("guilds:raiding-today:")) return this.RAIDING_TODAY_TTL;
+    if (key.startsWith("guilds:calendar:")) return this.getRaidCalendarTTL(key.slice("guilds:calendar:".length));
     if (key === "guilds:live-streamers") return this.LIVE_STREAMERS_TTL;
     if (key === "guilds:horse-race-uma-reservations") return this.GUILD_LIST_TTL;
     if (key.startsWith("events:")) return this.EVENTS_TTL;

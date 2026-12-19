@@ -1,27 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import RaidCalendar from "@/components/RaidCalendar";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useGuildSchedules } from "@/lib/queries";
-import { getGuildProfileUrl } from "@/lib/utils";
+import { getGuildColor, getGuildProfileUrl } from "@/lib/utils";
 import { GuildSchedule, RaidScheduleDay } from "@/types";
 import { useTranslations } from "next-intl";
 
-// Generate a color from guild ID (darker tones for better readability)
-const getGuildColor = (guildId: string): string => {
-  // Hash the guild ID to get a consistent color
-  let hash = 0;
-  for (let i = 0; i < guildId.length; i++) {
-    hash = guildId.charCodeAt(i) + ((hash << 5) - hash);
-  }
-
-  // Generate HSL color with darker tone (reduced saturation and lightness)
-  const hue = Math.abs(hash % 360);
-  return `hsl(${hue}, 55%, 40%)`; // Reduced from 70%, 50% to 55%, 40%
-};
-
-export default function TimetablePage() {
+function WeeklyTimetable() {
   const t = useTranslations("timetablePage");
 
   // English day keys used by the backend - used for data matching and state
@@ -211,7 +200,7 @@ export default function TimetablePage() {
   };
 
   return (
-    <div className="w-full px-3 md:px-4 py-2 max-w-full md:max-w-[85vw] mx-auto">
+    <div>
       <div className="mb-4">
         {/* Guild Filter */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
@@ -583,5 +572,42 @@ export default function TimetablePage() {
         </div>
       )}
     </div>
+  );
+}
+
+const VIEWS = ["timetable", "calendar"] as const;
+
+function Timetable() {
+  const t = useTranslations("timetablePage");
+  const params = useSearchParams();
+  const view = params.get("view") === "calendar" ? "calendar" : "timetable";
+
+  return (
+    <div className="w-full px-3 md:px-4 py-2 max-w-full md:max-w-[85vw] mx-auto">
+      <div className="mb-4 flex gap-5 border-b border-gray-800" role="group" aria-label={t("view")}>
+        {VIEWS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={view === value}
+            onClick={() => window.history.replaceState(null, "", value === "calendar" ? "?view=calendar" : window.location.pathname)}
+            className={`min-h-11 border-b-2 px-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400 ${
+              view === value ? "border-blue-500 text-white" : "border-transparent text-gray-400 hover:text-white"
+            }`}
+          >
+            {t(value === "calendar" ? "calendar" : "title")}
+          </button>
+        ))}
+      </div>
+      {view === "calendar" ? <RaidCalendar /> : <WeeklyTimetable />}
+    </div>
+  );
+}
+
+export default function TimetablePage() {
+  return (
+    <Suspense>
+      <Timetable />
+    </Suspense>
   );
 }

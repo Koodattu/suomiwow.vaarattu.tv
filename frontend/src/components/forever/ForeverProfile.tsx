@@ -6,6 +6,7 @@ import { Fragment, useId, useRef, useState, type CSSProperties, type PointerEven
 import { useFormatter, useTranslations } from "next-intl";
 import { FiExternalLink, FiMaximize2, FiX } from "react-icons/fi";
 import { foreverWowheadBuildUrl, foreverWowheadItemUrl, foreverWowheadTalentUrl, type ForeverBossKill, type ForeverCharacter, type ForeverGearItem, type ForeverProfile, type ForeverRecordKey, type ForeverTalentTab } from "@/lib/forever-api";
+import { followPointer, stopFollowing } from "@/lib/follow-pointer";
 import { getRankColor } from "@/lib/utils";
 import { classColor, ForeverDate, Skeleton } from "./ForeverShared";
 import { CharacterRender, recordBoardIcons } from "./ForeverIcons";
@@ -90,24 +91,6 @@ function ItemTooltip({ item, id, ref }: { item: ForeverGearItem; id: string; ref
     {tooltip.sellPrice ? <span className={styles.tooltipPrice}>{t("sellPrice")} <Coins copper={tooltip.sellPrice} /></span> : null}
   </span>;
 }
-
-const CURSOR_GAP = 16, VIEWPORT_MARGIN = 8;
-const FOLLOW_PROPERTIES = ["position", "left", "top", "right", "bottom", "transform"] as const;
-/**
- * As on Wowhead, a mouse-opened tooltip sits above and right of the cursor and moves with it, turning to the
- * left or below where the window ends. Styles are set directly, so following the mouse causes no re-render.
- */
-function followPointer(tooltip: HTMLElement | null, x: number, y: number) {
-  if (!tooltip?.offsetWidth) return;
-  const { offsetWidth: width, offsetHeight: height } = tooltip;
-  let left = x + CURSOR_GAP, top = y - height - CURSOR_GAP;
-  if (left + width > window.innerWidth - VIEWPORT_MARGIN) left = x - width - CURSOR_GAP;
-  if (top < VIEWPORT_MARGIN) top = Math.min(y + CURSOR_GAP, window.innerHeight - height - VIEWPORT_MARGIN);
-  Object.assign(tooltip.style, { position: "fixed", left: `${Math.max(VIEWPORT_MARGIN, left)}px`,
-    top: `${Math.max(VIEWPORT_MARGIN, top)}px`, right: "auto", bottom: "auto", transform: "none" });
-}
-/** Back to the slot-anchored place that keyboard focus and touch use. */
-const stopFollowing = (tooltip: HTMLElement | null) => FOLLOW_PROPERTIES.forEach(property => tooltip?.style.removeProperty(property));
 
 function GearSlot({ item, align, loading }: { item?: ForeverGearItem; align: "left" | "right"; loading?: boolean }) {
   const t = useTranslations("forever.profile"), tooltip = useId();

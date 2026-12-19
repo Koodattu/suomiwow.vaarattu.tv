@@ -52,6 +52,7 @@ export const queryKeys = {
     bossPrediction: (realm: string, name: string, raidId: number, bossId: number, difficulty: string) =>
       ["guilds", "bossPrediction", realm, name, raidId, bossId, difficulty] as const,
     schedules: ["guilds", "schedules"] as const,
+    raidCalendar: (month: string) => ["guilds", "raidCalendar", month] as const,
     raidingToday: ["guilds", "raidingToday"] as const,
     liveStreamers: ["guilds", "liveStreamers"] as const,
   },
@@ -222,6 +223,17 @@ export function useGuildSchedules() {
     queryFn: () => api.getGuildSchedules(),
     staleTime: 5 * 60 * 1000, // Schedules are slow-changing
   });
+}
+
+export const raidCalendarQuery = (month: string) =>
+  queryOptions({
+    queryKey: queryKeys.guilds.raidCalendar(month),
+    queryFn: () => api.getRaidCalendar(month),
+    staleTime: 5 * 60 * 1000,
+  });
+
+export function useRaidCalendar(month: string) {
+  return useQuery(raidCalendarQuery(month));
 }
 
 export function useRaidingToday() {

@@ -229,6 +229,16 @@ export function formatGuildName(guildName: string, realm: string, parentGuild?: 
   return `${guildName} - ${realm}`;
 }
 
+// A guild's own color, the same everywhere it is used
+export function getGuildColor(guildId: string): string {
+  let hash = 0;
+  for (let i = 0; i < guildId.length; i++) {
+    hash = guildId.charCodeAt(i) + ((hash << 5) - hash);
+  }
+
+  return `hsl(${Math.abs(hash % 360)}, 55%, 40%)`;
+}
+
 // Generate guild profile URL from realm and name
 export function getGuildProfileUrl(realm: string, name: string): string {
   const encodedRealm = encodeURIComponent(realm);

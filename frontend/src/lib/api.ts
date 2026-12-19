@@ -18,6 +18,7 @@ import {
   RaidProgress,
   GuildBossProgressResponse,
   GuildSchedule,
+  RaidCalendar,
   RaidingTodayResponse,
   LiveStreamer,
   TierList,
@@ -1002,6 +1003,12 @@ export const api = {
   async getGuildSchedules(): Promise<GuildSchedule[]> {
     const response = await fetch(`${API_URL}/api/guilds/schedules`);
     if (!response.ok) throw new Error("Failed to fetch guild schedules");
+    return response.json();
+  },
+
+  async getRaidCalendar(month: string): Promise<RaidCalendar> {
+    const response = await fetch(`${API_URL}/api/guilds/calendar/${month}`);
+    if (!response.ok) throw new Error("Failed to fetch raid calendar");
     return response.json();
   },
 
