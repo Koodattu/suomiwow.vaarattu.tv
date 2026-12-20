@@ -2,7 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { ForeverMember, ForeverRegion } from "./forever-armory";
 import { recordOnline } from "./forever-analytics-timeline";
 import { ForeverCharacterDetail } from "./forever-details.models";
-import { ForeverCharacter } from "./forever.models";
+import { ForeverCharacter, ForeverGuild } from "./forever.models";
 
 type HistoryPoint = { level: number; observedAt: Date; sourceUpdatedAt?: Date | null; source?: "character" | "roster" | null };
 
@@ -24,7 +24,7 @@ function mergeOnlineDays(...days: Date[][]): Date[] {
 /**
  * Folds two records of one character into `targetId`, for a rename the target was already tracked under.
  * The target keeps its current name and roster data; the source adds its earlier history, online days,
- * Twitch channel and profile details, and is then deleted so its old name is free for another character.
+ * Twitch channel, profile details and the guilds it led to, and is then deleted so its old name is free for another character.
  */
 export async function mergeForeverCharacter(sourceId: Types.ObjectId, targetId: Types.ObjectId, session?: ClientSession) {
   // Sequential: concurrent first operations cannot share a new transaction.
@@ -48,6 +48,7 @@ export async function mergeForeverCharacter(sourceId: Types.ObjectId, targetId: 
     await ForeverCharacterDetail.updateMany({ region, slug: source.slug }, { $set: { slug: target.slug } }, { session });
   }
   await ForeverCharacterDetail.deleteMany({ region, slug: source.slug }, { session });
+  await ForeverGuild.updateMany({ foundBy: source._id }, { $set: { foundBy: target._id } }, { session });
   await ForeverCharacter.deleteOne({ _id: source._id }, { session });
 }
 

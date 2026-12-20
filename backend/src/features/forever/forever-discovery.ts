@@ -3,7 +3,8 @@ import { publicGuildFilter } from "./forever-guilds";
 import { ForeverSnapshotCache } from "./forever-snapshot";
 import { foreverVisibility } from "./forever-visibility";
 
-// Nothing records who led to whom, so discovery is rebuilt from what each step leaves behind:
+// A guild stores the character that led to it (`foundBy`), but older guilds lack it and characters do not store the guild
+// that added them. Those links are rebuilt from what each step leaves behind:
 // - A profile read that reveals an unknown guild stores the guild right after the level it saw, and reads run one at a time.
 // - One roster read stamps every level it sees with the same time, including the first level of the characters it adds.
 /** How long before a guild was stored its member's profile read can have been. */
@@ -11,9 +12,9 @@ const SAME_READ_MS = 1000;
 /** The same for a character that has since left the guild: shorter than the time between two reads, as only the time ties them. */
 const FORMER_MEMBER_MS = 150;
 
-type Guild = { slug: string; name: string; faction?: string | null; proposedBy?: string | null; createdAt: Date };
+type Guild = { slug: string; name: string; faction?: string | null; proposedBy?: string | null; foundBy?: unknown; createdAt: Date };
 type Character = {
-  slug: string; name?: string | null; className?: string | null; source: string; createdAt: Date;
+  _id?: unknown; slug: string; name?: string | null; className?: string | null; source: string; createdAt: Date;
   guild?: { slug: string } | null; rosterGuildSlug?: string | null;
   history?: { level: number; observedAt: Date; source?: string | null }[];
 };
@@ -79,7 +80,7 @@ function discoverers(guilds: Guild[], characters: Character[]) {
     bySecond.set(second, [...bySecond.get(second) ?? [], guild]);
   }
   const reads = new Map<string, { character: Character; member: boolean; lag: number }>();
-  const known = new Map<string, Character[]>();
+  const known = new Map<string, Character[]>(), byId = new Map(characters.map(character => [String(character._id), character]));
   for (const character of characters) {
     if (character.guild) known.set(character.guild.slug, [...known.get(character.guild.slug) ?? [], character]);
     for (const point of character.history ?? []) {
@@ -96,6 +97,8 @@ function discoverers(guilds: Guild[], characters: Character[]) {
   const result = new Map<string, { character: Character; likely: boolean }>();
   for (const guild of guilds) {
     if (guild.proposedBy) continue;
+    const recorded = guild.foundBy ? byId.get(String(guild.foundBy)) : undefined;
+    if (recorded) { result.set(guild.slug, { character: recorded, likely: false }); continue; }
     // A read that brought no new level left no time. The character was then known before the guild, and may still be in it.
     const read = reads.get(guild.slug)?.character;
     const character = read ?? (known.get(guild.slug) ?? []).filter(member => member.createdAt < guild.createdAt).sort(byAge)[0];
@@ -145,9 +148,9 @@ export function buildForeverDiscovery(guilds: Guild[], characters: Character[], 
 // A guild a day is found at most, so this is rebuilt far less often than the other pages.
 export const foreverDiscoveryCache = new ForeverSnapshotCache("forever:discovery:v1", async () => {
   const [guilds, characters, visibility] = await Promise.all([
-    ForeverGuild.find({ ...publicGuildFilter, region: "eu" }).select("-_id slug name faction proposedBy createdAt").lean<Guild[]>(),
+    ForeverGuild.find({ ...publicGuildFilter, region: "eu" }).select("-_id slug name faction proposedBy foundBy createdAt").lean<Guild[]>(),
     ForeverCharacter.find({ region: "eu" })
-      .select("-_id region slug name className status source independentlyTracked createdAt guild.slug rosterGuildSlug history.level history.observedAt history.source").lean(),
+      .select("region slug name className status source independentlyTracked createdAt guild.slug rosterGuildSlug history.level history.observedAt history.source").lean(),
     foreverVisibility(),
   ]);
   const visible = new Set(characters.filter(character => character.status === "tracked" && visibility.includes(character)).map(character => character.slug));

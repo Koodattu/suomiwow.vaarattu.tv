@@ -29,6 +29,13 @@ test("a guild comes from the character read when it was found, and its roster's 
   assert.deepEqual([result.startedAt, result.guilds[1].minute, result.unplaced], [at(0).toISOString(), 30, 0]);
 });
 
+test("a recorded finder decides over the timing of reads, until its record is gone", () => {
+  const found = (foundBy: string) => buildForeverDiscovery([guild("a", at(5, 60), { foundBy })], [
+    seed("lukija", "a", 0, [at(5)]), { ...seed("loytaja", null, 1, [at(2)]), _id: "id-1" }], everyone).guilds[0];
+  assert.deepEqual([found("id-1").from, found("id-1").by, found("id-1").likely], [-1, 1, false]);
+  assert.deepEqual([found("poistettu").from, found("poistettu").by], [-1, 0]);
+});
+
 test("a character that has left its guild since still counts when only its read can have found it", () => {
   const found = (lag: number) => buildForeverDiscovery([guild("a", at(5, lag))], [seed("lahtija", null, 0, [at(5)])], everyone).guilds[0];
   assert.deepEqual([found(100).from, found(100).by], [-1, 0]);

@@ -332,7 +332,9 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       } }).tick();
       assert.deepEqual(fetched, ["manual-member"]);
       assert.equal((await find("manual-member")).level, 21);
-      assert.equal((await ForeverGuild.findOne({ slug: "unreviewed-guild" }).lean())?.status, "pending");
+      const found = await ForeverGuild.findOne({ slug: "unreviewed-guild" }).lean();
+      assert.equal(found?.status, "pending");
+      assert.equal(String(found?.foundBy), String((await find("manual-member"))._id), "the guild keeps who led to it");
       assert.equal((await find("guild-member")).level, 20);
     });
 
@@ -585,12 +587,14 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       const now = Date.now(), day = (days: number) => new Date(now - days * DAY);
       await tracked("playerabcdef-ghijkl", { blizzardId: 777, twitchChannel: "streamer", independentlyTracked: true, level: 44,
         history: [{ level: 40, observedAt: day(5) }, { level: 44, observedAt: day(3) }], onlineDays: [day(4)] });
+      await ForeverGuild.create({ ...guildIdentity, slug: "found-guild", nextFetchAt: new Date(now + DAY), foundBy: (await find("playerabcdef-ghijkl"))._id });
       await ForeverCharacterDetail.create({ region: "eu", slug: "playerabcdef-ghijkl", armory: { fetchedAt: day(3) } });
       const current = await tracked("real-name", { level: 44, lastLevelAt: day(1), history: [{ level: 44, observedAt: day(1) }], onlineDays: [day(1)] });
       await run([{ ...member("real-name", 44), blizzardId: 777 }]);
       assert.equal(await ForeverCharacter.countDocuments({ slug: "playerabcdef-ghijkl" }), 0, "the old name is free again");
       const merged = await find("real-name");
       assert.equal(String(merged._id), String(current._id));
+      assert.equal(String((await ForeverGuild.findOne({ slug: "found-guild" }).lean())?.foundBy), String(current._id), "the guild it led to follows");
       assert.deepEqual(merged.history.map(point => [point.level, point.observedAt.getTime()]), [[40, day(5).getTime()], [44, day(3).getTime()]]);
       assert.equal(merged.lastLevelAt?.getTime(), day(3).getTime(), "the level was reached under the old name");
       assert.deepEqual([merged.twitchChannel, merged.independentlyTracked, merged.blizzardId], ["streamer", true, 777]);

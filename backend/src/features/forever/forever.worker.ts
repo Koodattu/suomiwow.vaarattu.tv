@@ -269,7 +269,7 @@ export class ForeverRunner {
                   level: profile.level, observedAt: completedAt, sourceUpdatedAt: profile.sourceUpdatedAt, source: "character",
                 } } } : {}) }, { session });
                 if (profile.guild) await ForeverGuild.updateOne({ region: profile.guild.region, slug: profile.guild.slug },
-                  { $set: { name: profile.guild.name }, $setOnInsert: { status: "pending", nextFetchAt: completedAt } }, { upsert: true, session });
+                  { $set: { name: profile.guild.name }, $setOnInsert: { status: "pending", nextFetchAt: completedAt, foundBy: job._id } }, { upsert: true, session });
               }
             }
           }

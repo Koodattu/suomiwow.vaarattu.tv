@@ -553,7 +553,9 @@ guild-dependent.
 a line from each character to the guild it revealed, and around every guild the characters first found through it. The
 timeline plays the history back. No page links to it yet.
 
-Nothing stores who led to whom, so `GET /api/forever/discovery` (`forever-discovery.ts`) rebuilds it from timestamps:
+A guild found through a profile read stores that character in `foundBy`, and merging a renamed character's records carries
+it over. Guilds found before the field existed lack it, and characters never store the guild that added them, so
+`GET /api/forever/discovery` (`forever-discovery.ts`) rebuilds those links from timestamps:
 
 - **Guild from a character.** Profile reads run one at a time, and a read that reveals an unknown guild stores the guild right
   after the level it saw. A current member whose level was read within a second before, or a former member within 150 ms,

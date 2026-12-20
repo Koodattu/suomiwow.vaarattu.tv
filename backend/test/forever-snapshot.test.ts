@@ -12,6 +12,7 @@ import logger from "../src/utils/logger";
 import { deferred, mockSnapshotStorage } from "./helpers/snapshot-cache";
 import { ForeverCharacterDetail, ForeverItem } from "../src/features/forever/forever-details.models";
 import { foreverRaidsCache } from "../src/features/forever/forever-raids";
+import { foreverDiscoveryCache } from "../src/features/forever/forever-discovery";
 import { foreverRecordsCache } from "../src/features/forever/forever-records";
 import { foreverLeaderboardCache } from "../src/features/forever/forever-leaderboard";
 import { clearForeverVisibilityCache } from "../src/features/forever/forever-visibility";
@@ -37,6 +38,7 @@ test("startup prepares all three public pages and refreshes them through an idle
   t.mock.method(foreverRaidsCache, "start", () => {});
   t.mock.method(foreverRecordsCache, "start", () => {});
   t.mock.method(foreverLeaderboardCache, "start", () => {}); // Same cache class, on a 30-second cycle.
+  t.mock.method(foreverDiscoveryCache, "start", () => {}); // Same cache class, on a 15-minute cycle.
   t.after(stopForeverPageCaches);
   let reads = 0, version = 1;
   const query = (rows: unknown[]) => ({

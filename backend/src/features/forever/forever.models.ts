@@ -67,6 +67,8 @@ const guildSchema = new Schema({
   ...identity, ...polling, name: { type: String, required: true },
   status: { type: String, enum: ["proposed", "pending", "approved", "paused", "rejected"], default: "pending", required: true },
   proposedBy: String, hidden: { type: Boolean, default: false },
+  // The character whose profile first showed this guild. Guilds found before this was recorded lack it.
+  foundBy: Schema.Types.ObjectId,
   manualReviewAt: Date,
   // Suggested guilds are fetched only after an admin asks for a roster preview; cleared by the next successful fetch.
   previewRequestedAt: Date,
