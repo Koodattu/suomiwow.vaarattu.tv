@@ -7,6 +7,10 @@ import express from "express";
 import mongoose from "mongoose";
 import { analyticsMiddleware, flushAnalytics } from "../src/middleware/analytics.middleware";
 import { DailyStats, RequestLog, HourlyStats, DailyUniqueVisitor } from "../src/models/Analytics";
+import { ProfileView } from "../src/services/profile-analytics.service";
+import { ForeverCharacter, ForeverGuild } from "../src/features/forever/forever.models";
+import Character from "../src/models/Character";
+import Guild from "../src/models/Guild";
 import { audienceReport, initializeSiteAnalytics, SiteEvent, SiteSession } from "../src/services/site-analytics.service";
 import { endpointReport } from "../src/services/endpoint-analytics.service";
 import telemetry from "../src/routes/telemetry";
@@ -125,6 +129,53 @@ test("analytics coverage and audience accounting", { skip: !uri }, async t => {
       assert.ok(!JSON.stringify(stored).includes("account-one"));
       await flushAnalytics();
       assert.equal(await RequestLog.countDocuments(), 8, "telemetry must not count as API usage");
+    });
+    await t.test("profile counts are separate, publish only at ten visitors and follow current visibility", async () => {
+      const id = () => new mongoose.Types.ObjectId();
+      const guild = id(), retail = id(), character = id(), fresh = id();
+      await ForeverGuild.collection.insertOne({ _id: guild, name: "Example", slug: "example", region: "eu", status: "approved", roster: [] });
+      await ForeverCharacter.collection.insertOne({ _id: character, name: "Example", slug: "example", region: "eu", status: "tracked", independentlyTracked: true });
+      await Guild.collection.insertOne({ _id: retail, name: "Retail", region: "eu", realm: "Fixture" });
+      await Character.collection.insertOne({ _id: fresh, wclCanonicalCharacterId: 57123, classID: 2, name: "Example", realm: "Fixture", region: "eu" });
+      const submit = (body: object, visitor = 0, headers = {}) => fetch(base + "/api/telemetry/profile", {
+        method: "POST", headers: { origin: "http://localhost:3000", "content-type": "application/json",
+          "user-agent": agent + visitor, "test-account": "account-marker", ...headers }, body: JSON.stringify(body),
+      });
+      const view = { surface: "forever_guild", via: "directory", key: String(guild), eventId: randomUUID() };
+      assert.equal((await submit({ ...view, name: "Marker" })).status, 400);
+      assert.equal((await submit({ ...view, key: "Marker" })).status, 400);
+      assert.equal((await submit(view, 1, { origin: "https://invalid.example" })).status, 403);
+      for (const headers of [{ dnt: "1" }, { "sec-gpc": "1" }, { "user-agent": "Googlebot/2.1" }])
+        assert.equal((await submit(view, 1, headers)).status, 204);
+      assert.equal(await ProfileView.countDocuments(), 0);
+      for (let i = 1; i <= 9; i++) assert.equal((await submit(view, i)).status, 204);
+      await submit(view, 1);
+      await submit({ ...view, eventId: randomUUID() }, 1);
+      assert.equal(await ProfileView.countDocuments(), 10);
+      const group = async () => (await audienceReport(7)).profiles.groups.find(g => g.surface === "forever_guild")!.entries;
+      assert.deepEqual(await group(), []);
+      await submit(view, 10);
+      assert.deepEqual(await group(), [{ label: "Example · EU", visitors: 10, views: 11, previous: null, paths: [{ source: "directory", visitors: 10 }] }]);
+      for (const [surface, key] of [["character", "57123:2"], ["guild", String(retail)], ["forever_character", String(character)]]) {
+        for (let i = 1; i <= 10; i++) assert.equal((await submit({ ...view, surface, key }, i)).status, 204);
+      }
+      const result = await audienceReport(7);
+      assert.equal(result.pageViews, 3);
+      assert.deepEqual(result.profiles.groups.map(g => g.entries[0]?.visitors), [10, 10, 10, 10]);
+      assert.equal((await ProfileView.distinct("visitor")).length, 40);
+      const stored = await ProfileView.findOne().lean();
+      assert.deepEqual(Object.keys(stored!).sort(), ["_id", "profile", "surface", "timestamp", "via", "visitor"]);
+      assert.ok((await ProfileView.collection.indexes()).some(index => index.expireAfterSeconds === 90 * 86400));
+      await ProfileView.updateMany({ profile: guild }, { timestamp: new Date(Date.now() - 8 * 86400000) });
+      assert.deepEqual(await group(), []);
+      for (let i = 1; i <= 10; i++) await submit({ ...view, eventId: randomUUID() }, i);
+      assert.deepEqual(await group(), [{ label: "Example · EU", visitors: 10, views: 10, previous: 10, paths: [{ source: "directory", visitors: 10 }] }]);
+      await ForeverGuild.updateOne({ _id: guild }, { hidden: true });
+      await Character.updateOne({ _id: fresh }, { wclProfileHidden: true });
+      await ForeverCharacter.deleteOne({ _id: character });
+      await submit({ ...view, eventId: randomUUID() });
+      assert.equal(await ProfileView.countDocuments({ profile: guild }), 21);
+      assert.deepEqual((await audienceReport(7)).profiles.groups.map(g => g.entries.length), [1, 0, 0, 0]);
     });
     await t.test("repeated submissions are rate limited", async () => {
       let limited = false;

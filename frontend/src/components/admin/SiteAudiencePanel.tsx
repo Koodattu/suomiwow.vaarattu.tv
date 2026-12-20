@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 
 export default function SiteAudiencePanel({ days }: { days: number }) {
+  const format = useFormatter();
   const t = useTranslations("siteAnalytics");
   const { data, isPending, isError, refetch } = useQuery({ queryKey: ["admin-audience", days], queryFn: () => api.getAnalyticsAudience(days), staleTime: 30000 });
   return <section className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
@@ -20,6 +21,36 @@ export default function SiteAudiencePanel({ days }: { days: number }) {
         <summary className="cursor-pointer">{t("method")}</summary>
         <p className="mt-2">{t("estimateNote")}</p>
       </details>
+      {data.profiles && <details className="mt-4" open>
+        <summary className="cursor-pointer text-sm font-medium text-white">{t("popularity")}</summary>
+        <p className="mt-2 text-sm text-slate-400">{t("profileMethod", { count: data.profiles.threshold })}</p>
+        <div className="mt-3 grid gap-4 xl:grid-cols-2">
+          {data.profiles.groups.map(({ surface, entries }) => <section key={surface} className="min-w-0">
+            <h3 className="text-sm font-semibold text-slate-200">{t(`profiles.${surface}`)}</h3>
+            {!entries.length ? <p className="py-2 text-sm text-slate-400">{t("insufficient")}</p> :
+              <div className="mt-2 max-h-80 overflow-auto">
+                <table className="w-full text-sm tabular-nums">
+                  <thead className="sticky top-0 bg-slate-900 text-slate-300">
+                    <tr>{(["profileName", "visitors", "previousVisitors", "loads"] as const).map(key =>
+                      <th key={key} scope="col" className="p-2 text-right first:text-left">{t(key)}</th>)}</tr>
+                  </thead>
+                  <tbody>{entries.map(({ label, visitors, previous, views, paths }, index) =>
+                    <tr className="border-t border-slate-700/50 text-right" key={index}>
+                      <th scope="row" className="break-words p-2 text-left font-normal text-slate-200">
+                        {label}
+                        {paths.map(path => <span className="block text-xs text-slate-400" key={path.source}>
+                          {t(`arrival.${path.source}`, { count: path.visitors })}
+                        </span>)}
+                      </th>
+                      <td className="p-2">{format.number(visitors)}</td>
+                      <td className="p-2">{previous === null ? t("insufficient") : format.number(previous)}</td>
+                      <td className="p-2">{format.number(views)}</td>
+                    </tr>)}</tbody>
+                </table>
+              </div>}
+          </section>)}
+        </div>
+      </details>}
       <details className="mt-4" open>
         <summary className="cursor-pointer text-sm font-medium text-white">{t("pages")}</summary>
         <div className="mt-2 max-h-80 overflow-auto">

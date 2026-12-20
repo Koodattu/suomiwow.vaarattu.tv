@@ -1,5 +1,7 @@
 "use client";
 
+import { useJourney, usePageOutcome } from "@/components/ProductAnalytics";
+
 import Link from "next/link";
 import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
@@ -37,6 +39,9 @@ function GuildDirectory() {
   const pageCount = Math.max(1, Math.ceil(guilds.length / guildPageSize));
   const currentPage = Math.min(state.page, pageCount);
   const filtered = !!(state.search || state.faction || state.ruleset);
+  const journey = useJourney();
+  usePageOutcome({ surface: "forever_directory", status: query.isPending ? "loading"
+    : query.error ? "failed" : guilds.length ? "ready" : "empty" });
   const directoryQuery = guildDirectoryQuery({ ...state, page: currentPage });
   useEffect(() => {
     if (!query.data || restored.current) return;
@@ -46,6 +51,7 @@ function GuildDirectory() {
     row?.focus({ preventScroll: true });
   }, [query.data]);
   function update(values: Partial<typeof state>, push = false) {
+    journey?.discover(push ? "directory_page" : "sort" in values ? "directory_sort" : "directory_filter");
     const current = readGuildDirectoryQuery(new URLSearchParams(window.location.search));
     const next = guildDirectoryQuery({ ...current, page: 1, ...values });
     window.history[push ? "pushState" : "replaceState"](null, "", `/forever/guilds${next}`);
@@ -84,8 +90,9 @@ function GuildDirectory() {
           <span className={styles.number}>{t("guilds.itemLevelShort")}</span><span>{t("guilds.classes60")}</span><span>{t("guilds.raidsShort")}</span><span className={styles.number}>{t("guilds.founded")}</span>
         </div>
         <ul className={styles.guildList}>
-          {guilds.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map(guild => <li key={guild._id}>
-            <Link id={guildAnchor(guild)} className={styles.guildRow} href={`${foreverGuildPath(guild)}${directoryQuery}`}>
+          {guilds.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map((guild, index) => <li key={guild._id}>
+            <Link onNavigate={() => journey?.directorySelection((currentPage - 1) * guildPageSize + index + 1, state.sort, filtered)}
+              id={guildAnchor(guild)} className={styles.guildRow} href={`${foreverGuildPath(guild)}${directoryQuery}`}>
               <span className={styles.guildIdentity}>
                 <GuildBadge crest={guild.crest} faction={guild.faction} size={36} />
                 <span><strong>{guild.name}</strong><small><FactionIcon name={guild.faction} />{guild.lastFetchedAt ? guild.ruleset || t("statistics.unknown") : t("guilds.awaitingRosterShort")}</small></span>

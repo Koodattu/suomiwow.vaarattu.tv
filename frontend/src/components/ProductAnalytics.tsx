@@ -98,6 +98,7 @@ export function AnalyticsChoice() {
         )}
       </div>
       <p>{t("optionalData")}</p>
+      <p>{t("profilePrivacy")}</p>
       <p>{t("optionalRetention")}</p>
     </section>
   );
@@ -118,13 +119,14 @@ export function usePageOutcome(state: Observation) {
   const { surface, status } = state;
   const query = state.surface === "search" ? state.query : "";
   const count = state.surface === "search" ? state.count : 0;
+  const profileKey = state.surface === "search" ? undefined : state.profileKey;
   const engaged = state.surface !== "search" && state.engaged;
 
   // Fast-changing screens (notably the 3D world) can redraw many times per second.
   useEffect(() => {
     journey?.observe(path, surface === "search"
       ? { surface, status, query, count }
-      : { surface, status, engaged });
-  }, [journey, path, surface, status, query, count, engaged]);
+      : { surface, status, engaged, profileKey });
+  }, [journey, path, surface, status, query, count, engaged, profileKey]);
   return journey?.select;
 }

@@ -215,7 +215,7 @@ export default function GuildProfilePage({ params }: PageProps) {
   const loading = isLoadingGuildSummary || isLoadingRaids;
   const error = guildSummaryError || raidsError;
   const journey = useJourney();
-  usePageOutcome({ surface: "guild", status: loading ? "loading" : error || !guildSummary ? "failed" : "ready" });
+  usePageOutcome({ surface: "guild", profileKey: guildSummary?._id, status: loading ? "loading" : error || !guildSummary ? "failed" : "ready" });
 
   // Modal-related state (kept as local state - imperative on-demand fetching)
   const [selectedGuildDetail, setSelectedGuildDetail] = useState<Guild | null>(null);
@@ -348,6 +348,11 @@ export default function GuildProfilePage({ params }: PageProps) {
     },
     [pathname, router],
   );
+
+  function openRaid(raidId: number) {
+    journey?.discover("guild_raid");
+    void handleRaidClick(raidId);
+  }
 
   // Handle raid click - open modal immediately with loading state, then fetch data
   const handleRaidClick = useCallback(
@@ -818,7 +823,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`flex items-center gap-2 shrink-0 text-xs p-2 border-l border-gray-600 rounded-r-lg ${
                                   hasProgress ? "cursor-pointer active:bg-gray-700/50" : "cursor-not-allowed"
                                 }`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                               >
                                 <div className="text-center">
                                   <div className="text-orange-500 font-semibold">
@@ -1000,7 +1005,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`px-2 md:px-4 py-2 md:py-3 text-center text-xs md:text-base transition-colors border-l-2 border-gray-700 ${
                                   hoveredRaidProgressRow === raid.id ? "bg-gray-700/45" : ""
                                 } ${hasProgress ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                                 onMouseEnter={() => hasProgress && setHoveredRaidProgressRow(raid.id)}
                                 onMouseLeave={() => setHoveredRaidProgressRow(null)}
                               >
@@ -1013,7 +1018,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`px-2 md:px-4 py-2 md:py-3 text-center text-xs md:text-base transition-colors ${
                                   hoveredRaidProgressRow === raid.id ? "bg-gray-700/45" : ""
                                 } ${hasProgress ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                                 onMouseEnter={() => hasProgress && setHoveredRaidProgressRow(raid.id)}
                                 onMouseLeave={() => setHoveredRaidProgressRow(null)}
                               >
@@ -1026,7 +1031,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`px-2 md:px-4 py-2 md:py-3 text-center text-[10px] md:text-sm text-gray-300 transition-colors ${
                                   hoveredRaidProgressRow === raid.id ? "bg-gray-700/45" : ""
                                 } ${hasProgress ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                                 onMouseEnter={() => hasProgress && setHoveredRaidProgressRow(raid.id)}
                                 onMouseLeave={() => setHoveredRaidProgressRow(null)}
                               >
@@ -1036,7 +1041,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`px-2 md:px-4 py-2 md:py-3 text-center text-[10px] md:text-sm text-gray-300 transition-colors ${
                                   hoveredRaidProgressRow === raid.id ? "bg-gray-700/45" : ""
                                 } ${hasProgress ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                                 onMouseEnter={() => hasProgress && setHoveredRaidProgressRow(raid.id)}
                                 onMouseLeave={() => setHoveredRaidProgressRow(null)}
                               >
@@ -1046,7 +1051,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`px-2 md:px-4 py-2 md:py-3 text-center text-[10px] md:text-sm tabular-nums ${pullTextColor} transition-colors ${
                                   hoveredRaidProgressRow === raid.id ? "bg-gray-700/45" : ""
                                 } ${hasProgress ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                                 onMouseEnter={() => hasProgress && setHoveredRaidProgressRow(raid.id)}
                                 onMouseLeave={() => setHoveredRaidProgressRow(null)}
                               >
@@ -1056,7 +1061,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`px-2 md:px-4 py-2 md:py-3 text-center text-[10px] md:text-sm tabular-nums ${pullTextColor} transition-colors ${
                                   hoveredRaidProgressRow === raid.id ? "bg-gray-700/45" : ""
                                 } ${hasProgress ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                                 onMouseEnter={() => hasProgress && setHoveredRaidProgressRow(raid.id)}
                                 onMouseLeave={() => setHoveredRaidProgressRow(null)}
                               >
@@ -1066,7 +1071,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 className={`px-2 md:px-4 py-2 md:py-3 text-center transition-colors ${
                                   hoveredRaidProgressRow === raid.id ? "bg-gray-700/45" : ""
                                 } ${hasProgress ? "cursor-pointer" : "opacity-60 cursor-not-allowed"}`}
-                                onClick={() => hasProgress && handleRaidClick(raid.id)}
+                                onClick={() => hasProgress && openRaid(raid.id)}
                                 onMouseEnter={() => hasProgress && setHoveredRaidProgressRow(raid.id)}
                                 onMouseLeave={() => setHoveredRaidProgressRow(null)}
                               >
@@ -1178,6 +1183,7 @@ export default function GuildProfilePage({ params }: PageProps) {
                                 key={classInfo.id}
                                 type="button"
                                 onClick={() => {
+                                  journey?.discover("roster_filter");
                                   setSelectedCharacterClassId(classInfo.id);
                                   setIsCharacterClassFilterOpen(false);
                                 }}

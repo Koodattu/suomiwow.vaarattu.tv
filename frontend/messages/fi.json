@@ -4754,6 +4754,28 @@
     }
   },
   "siteAnalytics": {
+    "arrival": {
+      "entry": "Aloitussivu ({count, number})",
+      "directory": "Kiltahakemisto ({count, number})",
+      "search": "Haku ({count, number})",
+      "guild": "Kiltaprofiili ({count, number})",
+      "character": "Hahmoprofiili ({count, number})",
+      "standings": "Sijoituslistat ({count, number})",
+      "other": "Muu reitti ({count, number})"
+    },
+    "popularity": "Julkisten profiilien suosio",
+    "profileMethod": "Kustakin ryhmästä näytetään enintään 25 profiilia arvioidun kävijämäärän mukaan. Profiililla on oltava vähintään {count} kävijää. Sama raja koskee edellistä yhtä pitkää jaksoa. Mukaan lasketaan vain onnistuneet lataukset, kun valinnainen analytiikka on käytössä. Sama kävijä voi käyttää useita reittejä. Kävijäraja koskee myös jokaista reittiä.",
+    "insufficient": "Liian vähän tietoa",
+    "profileName": "Profiili",
+    "previousVisitors": "Edellinen jakso",
+    "loads": "Lataukset",
+    "profiles": {
+      "guild": "Pääsivuston killat",
+      "character": "Pääsivuston hahmot",
+      "forever_guild": "Foreverin killat",
+      "forever_character": "Foreverin hahmot"
+    },
+    "profilePrivacy": "Kun asetus on käytössä, SuomiWoW laskee myös käynnit julkisissa kilta- ja hahmoprofiileissa, jotka latautuvat onnistuneesti. Säilytämme 90 päivää profiilin tunnisteen, latausajankohdan, tuloreitin tyypin ja verkko- ja selaintiedoistasi muodostetun koodin, joka on eri jokaiselle profiilille. Emme yhdistä käyntiä tiliisi tai lähetä profiilin tunnistetta Rybbitille. Vain ylläpitäjät näkevät listan, ja sillä näkyvät vain julkiset profiilit, joilla on arviolta vähintään 10 kävijää.",
     "audience": "Sivuston kävijät",
     "pageViews": "Sivunäytöt",
     "visitors": "Arvioidut kävijät",
@@ -4801,7 +4823,7 @@
     "optionalEnable": "Ota Rybbit käyttöön",
     "optionalBlocked": "Selaimesi tietosuoja-asetukset estävät analytiikan.",
     "optionalUnavailable": "Valintaa ei voitu tallentaa tai lukea. Rybbit ei ole käytössä tässä välilehdessä.",
-    "optionalData": "SuomiWoW välittää Koodatun palvelimelle osoitteeseen analytics.koodattu.dev IP-osoitteesi, selaimen tyypin ja version, sivun tyypin, tietoja hauista, sijoituslistojen käytöstä ja kiltalinkkien kohdepalveluista sekä tiedon siitä, onnistuiko korttipakan avaaminen, ennusteen lähettäminen tai tiedoston tuonti. Välitämme myös tietoja latausajoista, vasteajoista ja sivun sisällön siirtymistä sekä sivuston kielen ja tulolähteen luokan. Emme lähetä nimiä, tilitunnuksia, hakusanoja, ennusteita, tiedostojen nimiä tai sisältöä emmekä viittaavan sivun osoitetta. Rybbit arvioi IP-osoitteen ja selaimen lähettämien tietojen perusteella sijainnin (myös kaupungin ja likimääräiset koordinaatit), tunnistaa botteja sekä laite- ja selaintyyppejä ja yhdistää käyntejä päivittäin vaihtuvalla tunnisteella. IP-osoitteen tallennus on pois päältä.",
+    "optionalData": "SuomiWoW välittää Koodatun palvelimelle osoitteeseen analytics.koodattu.dev IP-osoitteesi, selaimen tyypin ja version, sivun tyypin, tietoja hauista, suodatuksesta, lajittelusta, sijoituslistojen käytöstä ja kiltalinkkien kohdepalveluista sekä tiedon siitä, onnistuiko korttipakan avaaminen, ennusteen lähettäminen tai tiedoston tuonti. Välitämme myös tietoja latausajoista, vasteajoista ja sivun sisällön siirtymistä sekä sivuston kielen ja tulolähteen luokan. Emme lähetä nimiä, tilitunnuksia, hakusanoja, ennusteita, tiedostojen nimiä tai sisältöä emmekä viittaavan sivun osoitetta. Rybbit arvioi IP-osoitteen ja selaimen lähettämien tietojen perusteella sijainnin (myös kaupungin ja likimääräiset koordinaatit), tunnistaa botteja sekä laite- ja selaintyyppejä ja yhdistää käyntejä päivittäin vaihtuvalla tunnisteella. IP-osoitteen tallennus on pois päältä.",
     "optionalRetention": "Tapahtumat, myös bottien tapahtumat, poistuvat 90 päivän ja bottihavainnot 30 päivän jälkeen. Paikallisissa varmuuskopioissa tiedot voivat säilyä vielä 30 päivää. Säilytämme sivuston kuukausittaiset kokonaismäärät pysyvästi ja jätämme pienet ryhmät pois.",
     "privacyUpdated": "Päivitetty viimeksi: 19.12.2026",
     "method": "Miten määrät lasketaan"

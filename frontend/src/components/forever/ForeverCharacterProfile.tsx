@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageOutcome } from "@/components/ProductAnalytics";
+
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -195,6 +197,8 @@ export default function ForeverCharacterProfile({ segment }: { segment: string }
   const loading = query.isPending || query.isPlaceholderData;
   const character = query.data ?? (loading ? { _id: id, region: "eu", slug: id } : undefined);
   const loaded = query.isPlaceholderData ? undefined : query.data;
+  usePageOutcome({ surface: "forever_character", profileKey: loaded?._id,
+    status: loading || (loaded?.region === "eu" && id !== loaded.slug) ? "loading" : loaded ? "ready" : "failed" });
   useEffect(() => {
     if (loaded?.region !== "eu" || id === loaded.slug) return;
     // The canonical address opens from what was just loaded instead of fetching it again.

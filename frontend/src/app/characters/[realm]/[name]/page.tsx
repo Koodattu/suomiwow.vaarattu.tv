@@ -1,6 +1,6 @@
 "use client";
 
-import { usePageOutcome } from "@/components/ProductAnalytics";
+import { useJourney, usePageOutcome } from "@/components/ProductAnalytics";
 
 import { type KeyboardEvent, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
@@ -817,6 +817,7 @@ export default function CharacterProfilePage({ params }: PageProps) {
   const resolvedParams = use(params);
   const router = useRouter();
   const tRaidAchievements = useTranslations("raidAchievements");
+  const journey = useJourney();
   const tCharacterProfile = useTranslations("characterProfile");
   const tDeaths = useTranslations("deathAnalysis");
   const realm = decodeURIComponent(resolvedParams.realm);
@@ -828,7 +829,9 @@ export default function CharacterProfilePage({ params }: PageProps) {
     const parsed = Number(classParam);
     return Number.isFinite(parsed) ? parsed : undefined;
   }, [classParam]);
-  const [lookup, setLookup] = useState<CharacterProfileLookupResponse | null>(null);
+  const lookupKey = JSON.stringify([realm, name, selectedClassId]);
+  const [loaded, setLoaded] = useState<{ key: string; value: CharacterProfileLookupResponse } | null>(null);
+  const lookup = loaded?.key === lookupKey ? loaded.value : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedTimelineReports, setSelectedTimelineReports] = useState<SelectedTimelineReports | null>(null);
@@ -859,11 +862,11 @@ export default function CharacterProfilePage({ params }: PageProps) {
           router.replace(selectedClassId ? `${response.canonicalPath}?class=${encodeURIComponent(selectedClassId)}` : response.canonicalPath);
           return;
         }
-        if (!cancelled) setLookup(response);
+        if (!cancelled) setLoaded({ key: lookupKey, value: response });
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load character profile");
-          setLookup(null);
+          setLoaded(null);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -875,7 +878,7 @@ export default function CharacterProfilePage({ params }: PageProps) {
     return () => {
       cancelled = true;
     };
-  }, [realm, name, router, selectedClassId]);
+  }, [realm, name, router, selectedClassId, lookupKey]);
 
   const rankedRaidIds = useMemo(
     () => Array.from(new Set([...(profile?.rankings ?? []).map((row) => row.zoneId), ...(profile?.mechanics ?? []).map((row) => row.zoneId)])),
@@ -918,6 +921,7 @@ export default function CharacterProfilePage({ params }: PageProps) {
   async function handleOpenTimelineReports(raid: RaidInfo, row: CharacterRaidTimelineRow, rows: CharacterRaidTimelineRow[] = [row]) {
     const requestId = timelineReportsRequestId.current + 1;
     timelineReportsRequestId.current = requestId;
+    journey?.discover("character_reports");
     setSelectedTimelineReports({ raid, rows, row });
     setTimelineReports(null);
     setTimelineReportsError(null);
@@ -1057,6 +1061,7 @@ export default function CharacterProfilePage({ params }: PageProps) {
 
   usePageOutcome({
     surface: "character",
+    profileKey: profile?.character.wclCanonicalCharacterId ? `${profile.character.wclCanonicalCharacterId}:${profile.character.classID}` : undefined,
     status: loading || isLoadingRaids || choices || (!lookup && !error) ? "loading"
       : error || raidsError || !profile ? "failed" : "ready",
   });
@@ -1317,7 +1322,7 @@ export default function CharacterProfilePage({ params }: PageProps) {
                     key={tab.id}
                     type="button"
                     aria-pressed={activePerformanceTab === tab.id}
-                    onClick={() => setActivePerformanceTab(tab.id)}
+                    onClick={() => { journey?.discover("character_tab"); setActivePerformanceTab(tab.id); }}
                     className={`min-h-10 rounded px-3 py-2 text-sm font-semibold transition-[background-color,color,transform] active:scale-[0.96] ${
                       activePerformanceTab === tab.id ? "bg-blue-600 text-white" : "text-gray-400 hover:text-white"
                     }`}

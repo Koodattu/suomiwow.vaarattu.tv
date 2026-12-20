@@ -1,5 +1,7 @@
 "use client";
 
+import { useJourney } from "@/components/ProductAnalytics";
+
 import Link from "next/link";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -18,6 +20,7 @@ import styles from "./search.module.css";
  */
 export default function ForeverSearch({ initial = "" }: { initial?: string }) {
   const t = useTranslations("forever"), router = useRouter(), client = useQueryClient(), id = useId();
+  const journey = useJourney();
   const [input, setInput] = useState(initial), [term, setTerm] = useState(initial.trim());
   const [open, setOpen] = useState(false), [active, setActive] = useState(-1);
   const trimmed = input.trim();
@@ -39,6 +42,7 @@ export default function ForeverSearch({ initial = "" }: { initial?: string }) {
   const go = (href: string) => {
     setOpen(false); setActive(-1);
     if (!href.startsWith("/forever/search")) setInput("");
+    journey?.foreverSelect(href, "suggestion");
     router.push(href);
   };
   // The answer for exactly what was typed decides, even when Enter comes before the suggestions update.

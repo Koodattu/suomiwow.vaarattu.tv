@@ -10,12 +10,13 @@ const pages = new Set([
   "/forever/analytics", "/forever/namegame", "/forever/search", "/forever/characters", "/forever/guilds",
 ]);
 
+const foreverProfiles = { character: "/forever/characters/:character", guild: "/forever/guilds/:guild" };
 const profiles = { character: "/characters/:realm/:name", guild: "/guilds/:realm/:name" };
 const templates: [RegExp, string][] = [
   [/^\/characters\/[^/]+\/[^/]+$/, profiles.character],
   [/^\/guilds\/[^/]+\/[^/]+$/, profiles.guild],
-  [/^\/forever\/characters\/[^/]+$/, "/forever/characters/:character"],
-  [/^\/forever\/guilds\/[^/]+$/, "/forever/guilds/:guild"],
+  [/^\/forever\/characters\/[^/]+$/, foreverProfiles.character],
+  [/^\/forever\/guilds\/[^/]+$/, foreverProfiles.guild],
   [/^\/reporter\/[^/]+$/, "/reporter/:slug"],
 ];
 
@@ -59,6 +60,8 @@ export function saveChoice(value: "yes" | "no") {
 const surfaces = {
   progress: "/", guild_directory: "/guilds", ...profiles, pickems: "/pickems",
   ccg_leaderboard: "/ccg/leaderboard", collectibles: "/collectibles",
+  forever_directory: "/forever/guilds", forever_guild: foreverProfiles.guild,
+  forever_character: foreverProfiles.character, forever_raids: "/forever/raids",
 };
 type Surface = keyof typeof surfaces;
 type Kind = keyof typeof profiles;
@@ -72,11 +75,32 @@ const task = Object.keys(taskPaths) as Task[];
 const channels = new Map<string, string>([
   ["https://www.google.com", "google"], ["https://www.google.fi", "google"],
   ["https://www.bing.com", "bing"], ["https://duckduckgo.com", "duckduckgo"],
+  ["https://discord.gg", "discord"], ["https://canary.discord.com", "discord"],
+  ["https://www.reddit.com", "reddit"], ["https://old.reddit.com", "reddit"],
+  ["https://l.facebook.com", "facebook"], ["https://www.facebook.com", "facebook"],
+  ["https://www.youtube.com", "youtube"], ["https://t.co", "x"],
   ["https://discord.com", "discord"], ["https://www.twitch.tv", "twitch"],
   ["https://raider.io", "raiderio"], ["https://raiderio.com", "raiderio"],
   ["https://www.warcraftlogs.com", "warcraftlogs"],
 ] as const);
+const actions = {
+  directory_filter: ["/guilds", "/forever/guilds"], directory_page: ["/forever/guilds"],
+  directory_sort: ["/forever/guilds"], roster_filter: [foreverProfiles.guild, profiles.guild],
+  roster_page: [foreverProfiles.guild], roster_sort: [foreverProfiles.guild],
+  raid_standings: ["/forever/raids"], guild_raid: [profiles.guild, foreverProfiles.guild],
+  character_reports: [profiles.character], character_tab: [profiles.character],
+  character_board: ["/forever/characters"],
+};
+type Action = keyof typeof actions;
+const guildOrder = ["sizeDesc", "sizeAsc", "activeDesc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;
 const schema = {
+  discovery_action: { action: Object.keys(actions) as Action[] },
+  directory_selection: { position: ["1_10", "11_20", "21_50", "51_plus"], sort: guildOrder, filtered: [true, false] },
+  forever_search_started: {},
+  forever_search_failed: {},
+  forever_search_results: { result: ["ready", "empty"], ...timing },
+  forever_search_selected: { kind, via: ["suggestion", "results"] },
+  forever_search_loaded: { kind, via: ["suggestion", "results"] },
   landing_source: { source: ["search", "community", "other", "unknown"], channel: [...channels.values(), "other", "unknown"] },
   guild_link_opened: { destination: ["raiderio", "warcraftlogs"] },
   ranking_mode_viewed: { mode: ranking },
@@ -152,13 +176,22 @@ export function validateEvent(input: unknown) {
   if (name === "landing_source" && !Object.hasOwn(fields, "channel")) fields.channel = "unknown";
   const safe = eventProperties(name as Name, fields, locale);
   if (!safe) return null;
+  if (name === "discovery_action" && !actions[fields.action as Action].includes(pathname)) return null;
+  if (name === "directory_selection" && pathname !== "/forever/guilds") return null;
+  if (name.startsWith("forever_search_")) {
+    if (name === "forever_search_loaded") {
+      if (pathname !== foreverProfiles[fields.kind as Kind]) return null;
+    } else if (name === "forever_search_selected" && fields.via === "suggestion") {
+      if (!pathname.startsWith("/forever")) return null;
+    } else if (pathname !== "/forever/search") return null;
+  }
   if (name.startsWith("content_") && surfaces[fields.surface as Surface] !== pathname) return null;
   if (name === "search_detail_loaded" || name === "suggestion_detail_loaded") {
     if (profiles[fields.kind as Kind] !== pathname) return null;
   } else if (name.startsWith("search_") && pathname !== "/search") return null;
   if (name.startsWith("ranking_") && pathname !== "/characters") return null;
   if (name.startsWith("task_") && taskPaths[fields.task as Task] !== pathname) return null;
-  if (name === "guild_link_opened" && pathname !== profiles.guild && pathname !== "/guilds") return null;
+  if (name === "guild_link_opened" && pathname !== profiles.guild && pathname !== foreverProfiles.guild && pathname !== "/guilds") return null;
   if (name === "progress_detail_opened" && pathname !== "/") return null;
   if (name === "collectibles_explored" && pathname !== "/collectibles") return null;
   return { pathname, type, event_name: name, properties: safe };
@@ -181,20 +214,20 @@ function source() {
 function transport(mode: Mode) {
   let active: AbortController | null = null;
   const queue: string[] = [];
-  const vitals = new Set<AbortController>();
+  const independent = new Set<AbortController>();
   function stop(leaving = false) {
     if (!leaving) {
-      for (const request of vitals) request.abort();
-      vitals.clear();
+      for (const request of independent) request.abort();
+      independent.clear();
     }
     queue.length = 0;
     active?.abort();
     active = null;
   }
-  async function post(body: string, controller: AbortController, keepalive: boolean) {
+  async function post(body: string, controller: AbortController, keepalive: boolean, url = "/api/product-events") {
     const timer = setTimeout(() => controller.abort(), 3000);
     try {
-      await fetch("/api/product-events", {
+      await fetch(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
         credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
         body, keepalive, signal: controller.signal,
@@ -226,10 +259,20 @@ function transport(mode: Mode) {
     if (!configured(mode) || (mode === "production" && navigator.webdriver) || choice() !== "yes") return;
     // CLS and INP often finalize while leaving. Never put them behind the event queue.
     const controller = new AbortController();
-    vitals.add(controller);
-    void post(JSON.stringify(event), controller, true).finally(() => vitals.delete(controller));
+    independent.add(controller);
+    void post(JSON.stringify(event), controller, true).finally(() => independent.delete(controller));
   }
-  return { send, stop, vital };
+  // This private counter never goes through the Rybbit transport or its queue.
+  function profile(surface: Surface, key: string, via: string) {
+    if (mode !== "production" || !configured(mode) || navigator.webdriver || choice() !== "yes") return;
+    if (!["guild", "character", "forever_guild", "forever_character"].includes(surface)) return;
+    if (surface === "character" ? !/^[1-9]\d{0,14}:[1-9]\d?$/.test(key) : !/^[a-f0-9]{24}$/.test(key)) return;
+    const controller = new AbortController();
+    independent.add(controller);
+    const body = JSON.stringify({ surface, key, via, eventId: crypto.randomUUID() });
+    void post(body, controller, false, "/api/telemetry/profile").finally(() => independent.delete(controller));
+  }
+  return { send, stop, vital, profile };
 }
 
 function eligiblePath(path: string, params: Pick<URLSearchParams, "has">) {
@@ -240,7 +283,7 @@ function eligiblePath(path: string, params: Pick<URLSearchParams, "has">) {
 export type Ranking = (typeof ranking)[number];
 export type Status = "loading" | "failed" | "empty" | "ready";
 export type Observation =
-  | { surface: Surface; status: Status; engaged?: boolean }
+  | { surface: Surface; status: Status; engaged?: boolean; profileKey?: string }
   | { surface: "search"; query: string; status: Status; count: number };
 
 function attempt() {
@@ -257,9 +300,11 @@ type Page = {
   path: string;
   route: string;
   outcome: Attempt;
+  via: string;
   query?: string;
   ranking?: Attempt & { mode: Ranking };
   suggestions?: Attempt;
+  actions?: Set<Action>;
 };
 
 export function createJourney(mode: Mode) {
@@ -268,7 +313,7 @@ export function createJourney(mode: Mode) {
   let documentPath: string | undefined;
   const reported = new Set<string>();
   let landing = true;
-  let selection: { path: string; kind: Kind; expires: number; suggestion: boolean } | undefined;
+  let selection: { path: string; kind: Kind; expires: number; suggestion: boolean; forever: boolean } | undefined;
 
   let expiry: ReturnType<typeof setTimeout> | undefined;
   function forgetSelection() {
@@ -326,7 +371,16 @@ export function createJourney(mode: Mode) {
         page = undefined;
         return;
       }
-      page = { path, route, outcome: attempt() };
+      // Only a broad source crosses into the private counter, never the previous entity.
+      const from = page?.route;
+      const via = selection && performance.now() < selection.expires ? "search"
+        : !from ? (landing ? "entry" : "other")
+        : from === "/guilds" || from === "/forever/guilds" ? "directory"
+        : from === profiles.guild || from === foreverProfiles.guild ? "guild"
+        : from === profiles.character || from === foreverProfiles.character ? "character"
+        : from === "/" || from === "/forever/raids" || from === "/characters" || from === "/forever/characters" ? "standings"
+        : "other";
+      page = { path, route, outcome: attempt(), via };
       sink.send(route);
       if (landing) {
         landing = false;
@@ -340,20 +394,21 @@ export function createJourney(mode: Mode) {
     }
     if (!state || document.visibilityState !== "visible") return;
     if (state.surface === "search") {
-      if (route !== "/search") return;
+      if (route !== "/search" && route !== "/forever/search") return;
+      const minimum = route === "/search" ? 2 : 1;
       if (page.query !== state.query) {
         page.query = state.query;
         page.outcome = attempt();
         forgetSelection();
-        if (state.query.length >= 2) track("search_started", {});
+        if (state.query.length >= minimum) track(route === "/search" ? "search_started" : "forever_search_started", {});
       }
-      if (state.query.length < 2) return;
+      if (state.query.length < minimum) return;
     } else if (surfaces[state.surface] !== route) return;
 
     const outcome = page.outcome;
     if (!outcome.shown && state.status === "failed" && !outcome.failed) {
       outcome.failed = true;
-      if (state.surface === "search") track("search_failed", {});
+      if (state.surface === "search") track(route === "/search" ? "search_failed" : "forever_search_failed", {});
       else track("content_failed", { surface: state.surface });
     }
     if (state.status !== "ready" && state.status !== "empty") return;
@@ -361,11 +416,14 @@ export function createJourney(mode: Mode) {
       outcome.shown = true;
       const time = { latency: latency(outcome.start), recovered: outcome.failed };
       if (state.surface === "search") {
-        track("search_results_shown", { result_bucket: !state.count ? "zero" : state.count <= 5 ? "1_5" : "6_20", ...time });
+        if (route === "/forever/search") track("forever_search_results", { result: state.status, ...time });
+        else track("search_results_shown", { result_bucket: !state.count ? "zero" : state.count <= 5 ? "1_5" : "6_20", ...time });
       } else {
         track("content_shown", { surface: state.surface, result: state.status, ...time });
-        if (selection && selection.kind === state.surface && performance.now() < selection.expires && state.status === "ready") {
-          track(selection.suggestion ? "suggestion_detail_loaded" : "search_detail_loaded", { kind: selection.kind });
+        if (state.status === "ready" && state.profileKey) sink.profile(state.surface, state.profileKey, page.via);
+        if (selection && selection.path === path && performance.now() < selection.expires && state.status === "ready") {
+          if (selection.forever) track("forever_search_loaded", { kind: selection.kind, via: selection.suggestion ? "suggestion" : "results" });
+          else track(selection.suggestion ? "suggestion_detail_loaded" : "search_detail_loaded", { kind: selection.kind });
         }
         forgetSelection();
       }
@@ -378,7 +436,7 @@ export function createJourney(mode: Mode) {
   }
 
   function current() {
-    if (page && page.path === location.pathname && choice() === "yes" && document.visibilityState === "visible") return page;
+    if (page && page.path === location.pathname && eligiblePath(page.path, new URLSearchParams(location.search)) && choice() === "yes" && document.visibilityState === "visible") return page;
   }
 
   function observeRanking(mode: Ranking, status: Status) {
@@ -428,9 +486,36 @@ export function createJourney(mode: Mode) {
     const path = href.split(/[?#]/, 1)[0];
     if (publicRoute(path) !== profiles[kind]) return;
     forgetSelection();
-    selection = { path, kind, suggestion, expires: performance.now() + 60000 };
+    selection = { path, kind, suggestion, forever: false, expires: performance.now() + 60000 };
     expiry = setTimeout(forgetSelection, 60000);
     track(suggestion ? "suggestion_selected" : "search_result_selected", { kind });
+  }
+
+  function foreverSelect(href: string, via: "suggestion" | "results") {
+    const here = current();
+    if (!here?.route.startsWith("/forever") || (via === "results" && here.route !== "/forever/search")) return;
+    const path = href.split(/[?#]/, 1)[0];
+    const kind = publicRoute(path) === foreverProfiles.guild ? "guild" : "character";
+    if (publicRoute(path) !== foreverProfiles[kind]) return;
+    forgetSelection();
+    selection = { path, kind, suggestion: via === "suggestion", forever: true, expires: performance.now() + 60000 };
+    expiry = setTimeout(forgetSelection, 60000);
+    track("forever_search_selected", { kind, via });
+  }
+
+  function discover(action: Action) {
+    const here = current();
+    if (!here || !actions[action].includes(here.route)) return;
+    here.actions ??= new Set();
+    if (here.actions.has(action)) return;
+    here.actions.add(action);
+    track("discovery_action", { action });
+  }
+
+  function directorySelection(rank: number, sort: typeof guildOrder[number], filtered: boolean) {
+    if (current()?.route !== "/forever/guilds" || !Number.isInteger(rank) || rank < 1) return;
+    const position = rank <= 10 ? "1_10" : rank <= 20 ? "11_20" : rank <= 50 ? "21_50" : "51_plus";
+    track("directory_selection", { position, sort, filtered });
   }
 
   function startTask(task: Task) {
@@ -449,7 +534,7 @@ export function createJourney(mode: Mode) {
 
   function guildLink(destination: "raiderio" | "warcraftlogs") {
     const route = current()?.route;
-    if (route === "/guilds" || route === profiles.guild) track("guild_link_opened", { destination });
+    if (route === "/guilds" || route === profiles.guild || route === foreverProfiles.guild) track("guild_link_opened", { destination });
   }
 
   function discardPending() {
@@ -458,5 +543,5 @@ export function createJourney(mode: Mode) {
     sink.stop();
   }
 
-  return { observe, select, clear, leave, discardPending, suggestions, observeRanking, startTask, guildLink, reportVital };
+  return { observe, select, discover, directorySelection, foreverSelect, clear, leave, discardPending, suggestions, observeRanking, startTask, guildLink, reportVital };
 }

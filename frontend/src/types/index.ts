@@ -920,6 +920,16 @@ export interface AnalyticsDaily {
 }
 
 export interface AnalyticsAudience {
+  profiles?: {
+    threshold: number;
+    groups: Array<{
+      surface: "guild" | "character" | "forever_guild" | "forever_character";
+      entries: Array<{
+        label: string; visitors: number; previous: number | null; views: number;
+        paths: Array<{ source: "entry" | "directory" | "search" | "guild" | "character" | "standings" | "other"; visitors: number }>;
+      }>;
+    }>;
+  };
   since: string;
   startedAt: string | null;
   retentionDays: number;

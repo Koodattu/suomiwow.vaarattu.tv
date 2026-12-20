@@ -119,7 +119,7 @@ export default function GuildsPage() {
             type="text"
             placeholder={t("search")}
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { journey?.discover("directory_filter"); setSearchQuery(e.target.value); }}
             className="w-full max-w-md px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors text-sm md:text-base"
           />
         </div>

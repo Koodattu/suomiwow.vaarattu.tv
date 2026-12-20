@@ -1,5 +1,7 @@
 "use client";
 
+import { useJourney, usePageOutcome } from "@/components/ProductAnalytics";
+
 import Image from "next/image";
 import Link from "next/link";
 import { FiArrowLeft } from "react-icons/fi";
@@ -25,6 +27,7 @@ const rosterStats = ["achievements", "honorableKills", "epicsEquipped"] as const
 /** One compact bar: back, crest, name and facts, key numbers, outbound links. While loading, unknown values are placeholders. */
 function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail; backId: string; loading: boolean }) {
   const t = useTranslations("forever"), locale = useLocale();
+  const journey = useJourney();
   const overview = guild.overview;
   const current = overview?.raids ?? [];
   const master = guild.roster.find(member => member.rank === 0);
@@ -62,11 +65,11 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
       <a href={guild.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
         <Image src="/wow_logo.png" alt="" width={28} height={28} />
       </a>
-      {overview?.warcraftLogsId && <a href={`https://forever.warcraftlogs.com/guild/id/${overview.warcraftLogsId}`} target="_blank" rel="noreferrer"
+      {overview?.warcraftLogsId && <a onClick={() => journey?.guildLink("warcraftlogs")} href={`https://forever.warcraftlogs.com/guild/id/${overview.warcraftLogsId}`} target="_blank" rel="noreferrer"
         aria-label={t("profile.openWarcraftLogs")} title={t("profile.openWarcraftLogs")}>
         <Image src="/wcl-logo.png" alt="" width={28} height={28} />
       </a>}
-      {raiderIo && <a href={raiderIo} target="_blank" rel="noreferrer" aria-label={t("profile.openRaiderIo")} title={t("profile.openRaiderIo")}>
+      {raiderIo && <a onClick={() => journey?.guildLink("raiderio")} href={raiderIo} target="_blank" rel="noreferrer" aria-label={t("profile.openRaiderIo")} title={t("profile.openRaiderIo")}>
         <Image src="/raiderio-logo.png" alt="" width={28} height={28} />
       </a>}
     </nav>}
@@ -74,12 +77,13 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
 }
 
 function RaidPanel({ raids }: { raids: Overview["raids"] }) {
+  const journey = useJourney();
   const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
   return <section className={styles.panel} aria-labelledby="forever-guild-raids">
     <h3 id="forever-guild-raids">{t("guilds.raidProgress")}<Link href="/forever/raids">{t("guilds.allRaids")}</Link></h3>
     {raids.length ? <ul className={styles.raidRows}>{raids.map(raid => { const bosses = guildBosses(raid.bosses); return <li key={raid.key}>
       <RaidIcon icon={raid.icon} size={40} />
-      <Link className={styles.raidName} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
+      <Link onNavigate={() => journey?.discover("guild_raid")} className={styles.raidName} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
         <strong>{raid.instance}</strong>
         <small>
           <span>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={raid.clearApproximate} compact /></>
@@ -129,6 +133,7 @@ function GearPanel({ overview, slug }: { overview: Overview; slug: string }) {
 
 function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
   const t = useTranslations("forever"), locale = useLocale(), router = useRouter();
+  const journey = useJourney();
   // Blizzard may send no ranks; then the rank column and sort are left out.
   const ranked = guild.roster.some(member => member.rank !== null);
   const sorts = ranked ? rosterSorts : rosterSorts.filter(value => value !== "rankAsc");
@@ -143,17 +148,17 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
     <h3 id="forever-guild-roster" className={styles.rosterHeading}>{t("guilds.roster")}</h3>
     <div className={world.board}>
       <div className={world.filterBar}>
-        <FilterSearch label={t("guilds.searchRoster")} value={search} onChange={value => { setSearch(value); setPage(1); }} />
-        <label>{t("className")}<select className={world.select} value={className} onChange={event => { setClassName(event.target.value); setPage(1); }}>
+        <FilterSearch label={t("guilds.searchRoster")} value={search} onChange={value => { journey?.discover("roster_filter"); setSearch(value); setPage(1); }} />
+        <label>{t("className")}<select className={world.select} value={className} onChange={event => { journey?.discover("roster_filter"); setClassName(event.target.value); setPage(1); }}>
           <option value="">{t("records.allClasses")}</option>{classes.map(name => <option key={name} value={name}>{name}</option>)}
         </select></label>
-        <label>{t("guilds.sort")}<select className={world.select} value={sort} onChange={event => { setSort(event.target.value as RosterSort); setPage(1); }}>
+        <label>{t("guilds.sort")}<select className={world.select} value={sort} onChange={event => { journey?.discover("roster_sort"); setSort(event.target.value as RosterSort); setPage(1); }}>
           {sorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
         </select></label>
         {(search || className) && <button className={world.clearButton} onClick={reset}>{t("clearFilters")}</button>}
         <div className={world.barEnd}>
           <span role="status">{t("guilds.rosterCount", { count: roster.length, total: guild.rosterCount })}</span>
-          <ForeverPager page={currentPage} pages={pageCount} onPage={setPage} label={t("guilds.pages")} />
+          <ForeverPager page={currentPage} pages={pageCount} onPage={value => { journey?.discover("roster_page"); setPage(value); }} label={t("guilds.pages")} />
         </div>
       </div>
       {roster.length ? <div className={styles.scroll} tabIndex={0} role="region" aria-label={t("guilds.rosterScroll")}>
@@ -187,7 +192,7 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
           </tr>; })}</tbody>
         </table>
       </div> : <p className={world.empty}>{t(search || className ? "guilds.noMembers" : guild.lastFetchedAt ? "guilds.emptyRoster" : "guilds.awaitingRoster")}</p>}
-      {pageCount > 1 && <div className={world.boardFoot}><span /><ForeverPager page={currentPage} pages={pageCount} onPage={setPage} label={t("guilds.pages")} /></div>}
+      {pageCount > 1 && <div className={world.boardFoot}><span /><ForeverPager page={currentPage} pages={pageCount} onPage={value => { journey?.discover("roster_page"); setPage(value); }} label={t("guilds.pages")} /></div>}
     </div>
   </section>;
 }
@@ -212,6 +217,8 @@ export default function ForeverGuildDetail({ segment }: { segment: string }) {
   const guild = query.data ?? (loading ? { _id: id, name: "", region: "eu", slug: id, rosterCount: 0, lastFetchedAt: null, faction: null, ruleset: null,
     level60: 0, crest: null, armoryUrl: "", foundedAt: null, active7d: 0, new60: 0, roster: [] } : undefined);
   const loaded = query.isPlaceholderData ? undefined : query.data;
+  usePageOutcome({ surface: "forever_guild", profileKey: loaded?._id,
+    status: loading || (loaded?.region === "eu" && id !== loaded.slug) ? "loading" : loaded ? "ready" : "failed" });
   const untracked = untrackedReason(query.error);
   // Old links used the guild's ID; EU guilds now live at their name.
   useEffect(() => {

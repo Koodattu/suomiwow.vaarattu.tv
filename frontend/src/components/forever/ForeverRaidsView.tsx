@@ -1,5 +1,7 @@
 "use client";
 
+import { useJourney, usePageOutcome } from "@/components/ProductAnalytics";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -20,6 +22,7 @@ const OVERALL_KILLS = 15;
 /** `current` is null on the overall tab. */
 function RaidTabs({ data, current }: { data: ForeverRaids; current: string | null }) {
   const t = useTranslations("forever.raids"), now = useNow({ updateInterval: 60_000 });
+  const journey = useJourney();
   const [first] = data.overall;
   return <nav className={styles.raidTabs} aria-label={t("pick")}>
     <Link href="/forever/raids" scroll={false} aria-current={current === null ? "page" : undefined}>
@@ -31,7 +34,7 @@ function RaidTabs({ data, current }: { data: ForeverRaids; current: string | nul
     </Link>
     {data.raids.map(raid => {
       const leader = raid.guilds[0];
-      return <Link key={raid.key} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`} scroll={false}
+      return <Link key={raid.key} onNavigate={() => journey?.discover("raid_standings")} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`} scroll={false}
         aria-current={raid.key === current ? "page" : undefined} data-raid={raid.key}>
         <RaidIcon icon={raid.icon} size={44} />
         <span className={styles.raidTabText}>
@@ -140,6 +143,7 @@ function RaidsBoard() {
   const t = useTranslations("forever"), params = useSearchParams();
   const query = useQuery(foreverRaidsOptions());
   const data = query.data;
+  usePageOutcome({ surface: "forever_raids", status: query.error ? "failed" : !data ? "loading" : data.raids.length ? "ready" : "empty" });
   if (query.error) return <div className={styles.errorRow}><ForeverErrorMessage error={query.error} />
     <button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button></div>;
   if (!data) return <p className={styles.quiet} role="status">{t("loading")}</p>;

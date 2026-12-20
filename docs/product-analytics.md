@@ -1,10 +1,14 @@
-# SuomiWoW public journeys · v1 · 19 December 2026
+# SuomiWoW public journeys · v1 · 20 December 2026
 
 Juha owns product decisions. Koodattu's analytics operator owns Rybbit sites,
 expiry, exports and saved reports. Review weekly after the first complete
 Monday–Sunday cycle and at season changes. Revisit coverage for new routes.
 
 [Production dashboard](https://analytics.koodattu.dev/1/dashboards/2) ·
+[Main site journeys](https://analytics.koodattu.dev/1/dashboards/9) ·
+[Forever journeys](https://analytics.koodattu.dev/1/dashboards/11) ·
+[Discovery and Forever search](https://analytics.koodattu.dev/1/dashboards/13) ·
+[Admin profile rankings](https://suomiwow.vaarattu.tv/admin/analytics) ·
 [Journeys](https://analytics.koodattu.dev/1/journeys) ·
 [Funnels](https://analytics.koodattu.dev/1/funnels) ·
 [Goals](https://analytics.koodattu.dev/1/goals) ·
@@ -16,8 +20,48 @@ closed-session method below for cohort comparisons. Saved funnels are Search
 to profile, Raid progression details, Guild discovery, Collectibles discovery
 and Header search to profile. The matching header goal measures sessions
 with a loaded suggestion destination among all sessions. The funnel uses only
-sessions with a suggestion start. The operator maintains 18 cards, five
-funnels and four goals on production and QA.
+sessions with a suggestion start. The eight additional funnels follow main leaderboard
+to guild, rankings to character and guild to character, plus Forever directory
+or standings to guild, guild or rankings to character and results to profile.
+Each site has 36 cards, 13 funnels and four goals.
+
+Use Main site journeys and Forever journeys for profile reach, loads,
+failures, pages, previous and next views and exploration. Order all measured
+pages in the visit before selecting the section so crossings remain visible.
+Entry and last mean first and last observed within the date range and filters.
+Time ties can be ambiguous. A last view alone cannot establish abandonment.
+Discovery and Forever search compares visits with usable content and counts
+search attempts, selections and matching loads. Fixed totals can populate
+before breakdowns reach ten visitors and ten visits. Only compare new signals
+from the rollout onwards. Historical pageviews cannot recover profile names.
+
+## Private profile rankings
+
+The public site sends one separate, credential-free POST to
+/api/telemetry/profile on the first successful visible profile load with
+optional analytics enabled in production. The same opt-out, DNT and GPC
+apply. Missing keys, unresolved choices, errors, automated clients and
+unpublished profiles do not qualify. Only a public profile key, surface,
+broad arrival category and random retry ID go to SuomiWoW. The server
+resolves retail characters by canonical Warcraft Logs ID and class. Unmatched
+characters are omitted. No profile key enters the Rybbit queue.
+
+The separate profile_views collection holds a target reference, type, time,
+arrival category, profile-specific visitor code and deduplication hash for
+90 days (asynchronous MongoDB TTL). No account, session or raw search is stored
+there. A keyed estimate from network and browser information can merge shared
+devices or split changing connections. Unlike Rybbit's daily code it is
+stable per target. It is not a verified count of people. Submissions are
+rate limited and validated, but can be fabricated.
+
+The existing admin-only audience endpoint resolves current public names
+after grouping. Each group lists up to 25 by estimated visitors then loads.
+Each profile, arrival category and previous period independently needs ten
+estimated visitors. Sources overlap. Entry means first eligible view, and
+search requires a matched selection. Use 7, 14 or 30 days for a comparison
+with the preceding interval. Longer UI ranges cap at 90 days without a
+comparison. Check coverage before comparing partial periods. Names reflect
+current visibility. Never join these records to visitor timelines.
 
 ## Decisions and reports
 
@@ -82,7 +126,7 @@ locale and query changes add no views.
 | /pickems, /pickems-rules | Contests and rules, including pickem deep links. Measure list availability and manual submission responses. Leave drafts, personal entries, locked rounds and guest imports private. |
 | /ccg, /ccg/open, /ccg/collection, /ccg/character-checker, /ccg/leaderboard, /ccg/leaderboard/records | Guest-accessible pack, collection, lookup and public rankings. Measure main board availability and pack requests. No pack contents, recovery IDs, filters, balances, showcase or claim events. |
 | /collectibles | Local world. Measure startup and movement beyond overview. No inventory, station names, rewards or game state. |
-| /forever, /forever/leveling, /forever/records, /forever/raids, /forever/analytics, /forever/namegame, /forever/search, /forever/characters, /forever/characters/:character, /forever/guilds, /forever/guilds/:guild | Separate hub, rankings, game, results and profiles. Views only. Some map to /other in first-party reports. |
+| /forever, /forever/leveling, /forever/records, /forever/raids, /forever/analytics, /forever/namegame, /forever/search, /forever/characters, /forever/characters/:character, /forever/guilds, /forever/guilds/:guild | Separate hub, rankings, game, results and profiles. Separate first-party routes. Observe directory, raid and profile outcomes, search and selected actions below. |
 | /fun, /fun/:game (registered slugs), /fun/boss-mechanics/entombed-sentinels, /tools, /tools/rclc | Find public games and tools. Observe local RCLC parse success or failure only. No answers, imported loot or output. |
 
 Drop all other paths. This includes /progress → /, /compare → /analytics/compare,
@@ -101,13 +145,14 @@ gte_3s. Includes cache hits, excludes pre-render and time before eligibility.
 Recovered means a failure was visible first. Surfaces in route order are
 / progress, /guilds guild_directory, guild and character profiles guild and
 character, /pickems pickems, /ccg/leaderboard ccg_leaderboard and
-/collectibles collectibles.
+/collectibles collectibles. Forever adds forever_directory, forever_raids,
+forever_guild and forever_character on the corresponding templates.
 
 | Fact | Once per | Additional properties |
 | --- | --- | --- |
 | landing_source | Eligible initial document path only, when enabled. Exact approved origins classified locally. Internal referrals omitted. | source = search, community, other or unknown, channel as below |
 | content_failed | First failure before a result | surface |
-| content_shown | First settled display on the seven surfaces | surface, result = ready or empty, latency, recovered boolean |
+| content_shown | First settled display per instrumented surface visit | surface, result = ready or empty, latency, recovered boolean |
 | progress_detail_opened | First open raid modal on home, including loading | none |
 | collectibles_explored | First visible departure from loaded overview | none |
 | A search_started | Active trimmed query of at least two characters, including back and deep links | none |
@@ -131,6 +176,10 @@ separately. Do not mix rollout periods that lack the same producers.
 
 | Event | Producer and unit | Allowed fields |
 | --- | --- | --- |
+| discovery_action | First use of each action per page | action = directory_filter, directory_page, directory_sort, roster_filter, roster_page, roster_sort, raid_standings, guild_raid, character_reports, character_tab or character_board |
+| directory_selection | Same-tab Forever guild selection. Row buckets measure selections only. Exposure and click-through rate are unknown. | position = 1_10, 11_20, 21_50 or 51_plus, sort preset, filtered boolean |
+| forever_search_started, forever_search_failed, forever_search_results | Committed nonempty results query, first failure and first response | results adds result = ready or empty, latency and recovered |
+| forever_search_selected, forever_search_loaded | Same-tab selection and matching ready profile within 60 seconds | kind = guild or character, via = results or suggestion |
 | ranking_mode_viewed | First visible /characters mode and each committed mode switch, including deep links and history | mode = rankings, combined, mechanics, mythic-plus |
 | ranking_results_shown, ranking_failed | First actual response or first error in that mode. Omit placeholder rows from the prior filters. | mode, plus result = ready or empty, latency and recovered on shown |
 | suggestions_started | Navigation dropdown reaches two trimmed characters. Restart after close or dropping below two. No per-keystroke events. | none |
@@ -154,8 +203,8 @@ over sessions viewing a guild list or profile. This is a navigation proxy,
 not confirmation the destination loaded or was available for every guild.
 
 Channel is derived from exact referring origins only. Search includes google,
-bing and duckduckgo. Community includes discord, twitch, raiderio and
-warcraftlogs. Other and unknown retain those respective labels. Older clients
+bing and duckduckgo. Community includes discord, twitch, raiderio,
+warcraftlogs, reddit, facebook, youtube and x. Other and unknown retain those respective labels. Older clients
 without channel use unknown. No approved campaigns are registered. Ignore
 all link parameters and never infer direct traffic from missing sources.
 Use the first landing_source on the entry view only. Show missing separately.
@@ -210,7 +259,7 @@ No default browser write. Disable Rybbit at /privacy. This writes only
 suomiwow:optional-analytics:v1 = no to local storage, aborts in-flight work
 and drops queued events across open tabs. It cannot retract delivered events.
 Re-enabling or clearing the preference restores the default. DNT, GPC,
-storage access errors and a previous refusal override collection. No payload
+storage access errors and a previous refusal override collection. No Rybbit payload
 contains titles, raw URLs, parameters, referrers, personal identifiers, free
 text or error details. No SDK, cookies, user linking, replay or heartbeat.
 The browser sends one same-origin JSON POST to /api/product-events. Nginx

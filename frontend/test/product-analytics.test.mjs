@@ -96,7 +96,7 @@ function browser({ mode = "qa", saved = null, origin = "http://localhost:3000", 
   const document = { documentElement: { lang: "fi" }, title: "Marker", visibilityState: "visible", referrer: "https://discord.com/Marker?Marker" };
   let now = 0;
   runInNewContext(code, {
-    exports: api, require: () => types, location, document, navigator: privacy, URL, URLSearchParams, AbortController,
+    exports: api, require: () => types, crypto, location, document, navigator: privacy, URL, URLSearchParams, AbortController,
     setTimeout: (callback, ms) => setTimeout(callback, ms).unref(), clearTimeout,
     localStorage: { getItem: () => saved, setItem: (_, value) => { saved = value; }, removeItem: () => { saved = null; } },
     window: { dispatchEvent() {} }, Event,
@@ -397,4 +397,74 @@ test("collector errors never retry and withdrawal aborts and drops pending sends
   await settle();
   assert.ok(b.requests[0].options.signal.aborted);
   assert.deepEqual(b.names(), ["/search"]);
+});
+
+test("public profile identifiers reach only the separate eligible production counter", async () => {
+  const b = browser({ mode: "production", origin: "https://suomiwow.vaarattu.tv" });
+  const key = "1234567890abcdefabcdefab";
+  for (const [path, surface, profileKey] of [
+    ["/guilds/r/Marker", "guild", key], ["/characters/r/Marker", "character", "574621:3"],
+    ["/forever/guilds/Marker", "forever_guild", key], ["/forever/characters/Marker", "forever_character", key],
+  ]) {
+    b.visit(path, { surface, profileKey, status: "loading" });
+    b.visit(path, { surface, profileKey, status: "failed" });
+    b.visit(path, { surface, profileKey, status: "ready" });
+    b.visit(path, { surface, profileKey, status: "ready" });
+    await settle();
+  }
+  const counters = b.requests.filter(r => r.url === "/api/telemetry/profile");
+  assert.deepEqual(counters.map(r => JSON.parse(r.options.body).key), [key, "574621:3", key, key]);
+  for (const { options } of counters) {
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    assert.deepEqual(Object.keys(JSON.parse(options.body)).sort(), ["eventId", "key", "surface", "via"]);
+  }
+  const publicRequests = b.requests.filter(r => r.url === "/api/product-events");
+  assert.doesNotMatch(JSON.stringify(publicRequests), /Marker|1234567890abcdef|574621/);
+  assert.equal(publicRequests.length, 12);
+  for (const variant of [{ saved: "no" }, { privacy: { webdriver: true } }, { privacy: { globalPrivacyControl: true } }]) {
+    const off = browser({ mode: "production", origin: "https://suomiwow.vaarattu.tv", ...variant });
+    off.visit("/forever/guilds/Marker", { surface: "forever_guild", profileKey: key, status: "ready" });
+    assert.equal(off.requests.length, 0);
+  }
+  b.visit("/forever/guilds/Marker2", { surface: "forever_guild", profileKey: "private-name", status: "ready" });
+  await settle();
+  assert.equal(b.requests.filter(r => r.url === "/api/telemetry/profile").length, 4);
+});
+
+test("Forever search counts the selected destination only after matching loaded data", async () => {
+  const b = browser();
+  const path = "/forever/guilds/Marker";
+  b.visit("/forever/search", search("Marker", 0, "loading"));
+  b.visit("/forever/search", { surface: "search", query: "Marker", status: "ready", count: 40 });
+  b.journey.foreverSelect(path, "results");
+  b.visit(path, { surface: "forever_guild", status: "loading" });
+  b.visit(path, { surface: "forever_guild", status: "ready" });
+  b.visit(path, { surface: "forever_guild", status: "ready" });
+  b.journey.foreverSelect("/forever/characters/Marker", "suggestion");
+  b.visit("/forever/characters/other", { surface: "forever_character", status: "ready" });
+  await settle();
+  assert.deepEqual(b.names(), ["/forever/search", "forever_search_started", "forever_search_results",
+    "forever_search_selected", "/forever/guilds/:guild", "content_shown", "forever_search_loaded",
+    "forever_search_selected", "/forever/characters/:character", "content_shown"]);
+  assert.doesNotMatch(JSON.stringify(b.events), /Marker/);
+  for (const r of b.requests) assert.ok(b.api.validateEvent(JSON.parse(r.options.body)));
+});
+
+test("directory interaction is bounded, route-checked and never records filter text", async () => {
+  const b = browser();
+  b.visit("/forever/guilds");
+  b.journey.discover("roster_page");
+  b.journey.discover("directory_filter");
+  b.journey.discover("directory_filter");
+  b.journey.directorySelection(14, "activeDesc", true);
+  b.journey.directorySelection(1, "Marker", false);
+  await settle();
+  assert.deepEqual(b.names(), ["/forever/guilds", "discovery_action", "directory_selection"]);
+  assert.deepEqual(b.events[2].properties, { schema_version: 1, locale: "fi", position: "11_20", sort: "activeDesc", filtered: true });
+  for (const r of b.requests.slice(1)) {
+    const body = JSON.parse(r.options.body);
+    assert.ok(b.api.validateEvent(body));
+    assert.equal(b.api.validateEvent({ ...body, pathname: "/characters" }), null);
+  }
 });
