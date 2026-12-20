@@ -156,6 +156,10 @@ export function getPageMetadata(
     const copy = (isEnglish ? en : fi).forever.namegame;
     return withEmbedMetadata(pathname, { title: `Forever · ${copy.title}`, description: copy.description });
   }
+  if (pathname === "/forever/discovery") {
+    const copy = (isEnglish ? en : fi).forever.discovery;
+    return withEmbedMetadata(pathname, { title: `Forever · ${copy.title}`, description: copy.description });
+  }
   if (pathname === "/forever/guilds" || pathname.startsWith("/forever/guilds/")) {
     const copy = (isEnglish ? en : fi).forever.guilds;
     return withEmbedMetadata(pathname, { title: `Forever · ${copy.title}`, description: copy.description });

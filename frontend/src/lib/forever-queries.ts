@@ -3,6 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { foreverApi, foreverRecordBoards, type ForeverAnalyticsSelection, type ForeverCharacter, type ForeverGuildBossKill, type ForeverPublicGuildRef, type ForeverRaids,
   type ForeverRecordBoard, type ForeverRecordsPage, type ForeverSpec } from "./forever-api";
 import type { ForeverGuildDirectory, PublicForeverGuildDetail } from "./forever-guilds";
+import type { ForeverDiscovery } from "./forever-discovery";
 import { foreverLevelingRefetchInterval } from "./forever-leveling-query";
 
 export type ForeverHubData = {
@@ -36,6 +37,15 @@ export function foreverRaidsOptions() {
     queryKey: ["forever", "raids"],
     queryFn: ({ signal }) => foreverApi<ForeverRaids>("forever/raids", "GET", undefined, signal),
     staleTime: 30_000, refetchInterval: 60_000,
+  });
+}
+
+/** New data would start the map over, so a visit keeps what it first got. */
+export function foreverDiscoveryOptions() {
+  return queryOptions({
+    queryKey: ["forever", "discovery"],
+    queryFn: ({ signal }) => foreverApi<ForeverDiscovery>("forever/discovery", "GET", undefined, signal),
+    staleTime: Infinity,
   });
 }
 

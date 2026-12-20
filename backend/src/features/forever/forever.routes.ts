@@ -6,6 +6,7 @@ import * as service from "./forever.service";
 import { foreverAnalytics, foreverAnalyticsTimeline } from "./forever-analytics";
 import { namegameLeaderboard, namegameOverview } from "./forever-namegame";
 import { queueGuildLanguageAssessments } from "./forever-guild-language.worker";
+import { foreverDiscoveryCache } from "./forever-discovery";
 import { foreverGuildDirectory, publicGuildDetail } from "./forever-guilds";
 import { foreverHub, searchForeverHub } from "./forever-hub";
 import { guestNetwork } from "./forever-policy";
@@ -38,6 +39,7 @@ foreverRouter.get("/hub/search", route(async req => searchForeverHub(req.query.q
 foreverRouter.get("/leveling", route(async (req) => service.leaderboard(req.query)));
 foreverRouter.get("/analytics", route(async (req) => foreverAnalytics(req.query)));
 foreverRouter.get("/analytics/timeline", route(async () => foreverAnalyticsTimeline()));
+foreverRouter.get("/discovery", route(async () => foreverDiscoveryCache.get()));
 foreverRouter.get("/namegame", route(async (req) => namegameLeaderboard(req.query)));
 foreverRouter.get("/namegame/overview", route(async () => namegameOverview()));
 foreverRouter.get("/guilds", route(async () => foreverGuildDirectory()));

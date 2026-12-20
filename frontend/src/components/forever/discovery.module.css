@@ -1,0 +1,49 @@
+/* The map fills the window under the top bar; search and details sit beside it. */
+.root { position: relative; background: radial-gradient(ellipse at 40% 45%, #0a5a8040, transparent 60%), linear-gradient(130deg, #0b1e2e 0%, #0a1620 48%, #0b1319 100%); color: #eee9dc; }
+.page { --forever-accent: #6cc8ef; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 320px; height: calc(100dvh - 61px); min-height: 480px; }
+.page :is(a, button, input):focus-visible { outline: 2px solid #efd58d; outline-offset: 2px; }
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.counts { position: absolute; top: 12px; left: 12px; display: flex; gap: 28px; margin: 0; padding: 8px 12px; border-radius: 8px; background: #0a1620d9; pointer-events: none; }
+.counts dt { color: #9db2c3; font-size: 12px; }
+.counts dd { margin: 2px 0 0; color: #edd6a1; font: 26px/1.2 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; }
+.zoom { position: absolute; right: 16px; bottom: 16px; display: grid; gap: 6px; }
+.zoom button, .play, .close { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 6px; background: #13293a;
+  box-shadow: inset 0 0 0 1px #6cc8ef38; color: #cfe3ef; cursor: pointer; transition: background-color .15s, color .15s; }
+:is(.zoom button, .play, .close):hover { background: #1b3953; color: #f6e6c0; }
+.timeline { display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-top: 1px solid #ffffff0b; background: #ffffff05; }
+.timeline input { flex: 1; min-width: 0; height: 24px; margin: 0; accent-color: #6cc8ef; cursor: pointer; }
+.timeline output { min-width: 76px; color: #efd58d; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.play { flex-shrink: 0; }
+
+.panel { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; padding: 16px; border-left: 1px solid #ffffff0b; background: #ffffff05; font-size: 13px; scrollbar-color: #80704b #0c1b27; }
+.search > label { display: grid; gap: 6px; color: #9db2c3; font-size: 12px; }
+.section { margin-top: 18px; }
+.section h2 { margin: 0 0 8px; color: #ebd6a8; font: 20px/1.3 Georgia, serif; overflow-wrap: anywhere; }
+.section h3 { margin: 18px 0 6px; color: #9db2c3; font-size: 12px; font-weight: 600; }
+.section p { margin: 0 0 4px; color: #bac9d5; line-height: 1.5; }
+.section p + a { margin-top: 8px; }
+.heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.heading h2 { min-width: 0; padding-top: 4px; }
+.close { flex-shrink: 0; width: 36px; height: 36px; }
+.list, .route, .legend { margin: 0; padding: 0; list-style: none; }
+.place { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; box-sizing: border-box; width: calc(100% + 16px); min-height: 36px; margin-inline: -8px; padding: 8px;
+  border: 0; border-radius: 4px; background: none; color: #8fcbe6; text-align: left; cursor: pointer; }
+.place:hover { background: #6cc8ef1f; }
+.place > span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.place small { flex-shrink: 0; max-width: 50%; color: #9db2c3; font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+.route li + li { margin-left: 4px; padding-left: 16px; border-left: 2px solid #d7b87566; }
+.through { display: block; padding-top: 6px; color: #bac9d5; font-size: 12px; overflow-wrap: anywhere; }
+.legend { display: grid; gap: 8px; margin-top: 18px; color: #bac9d5; }
+.legend li { display: flex; align-items: center; gap: 10px; }
+.legend i { flex-shrink: 0; width: 16px; height: 16px; border: 2px solid #6cc8ef; border-radius: 50%; }
+.legend i[data-kind="manual"] { border-color: #d7b875; }
+.legend i[data-kind="unknown"] { border: 2px dashed #8496a5; }
+.legend i[data-kind="likely"] { height: 0; border: 0; border-top: 2px dashed #d7b875; border-radius: 0; }
+.waiting { padding: 48px 24px; color: #98acbc; text-align: center; }
+
+@media (max-width: 800px) {
+  .page { grid-template: 62dvh auto auto / minmax(0, 1fr); height: auto; }
+  .panel { grid-column: 1; grid-row: 3; overflow: visible; border-left: 0; }
+  .timeline { padding-inline: 14px; }
+}

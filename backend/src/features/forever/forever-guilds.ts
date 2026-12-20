@@ -9,7 +9,7 @@ import { foreverGuildRecords, foreverRecordsCache } from "./forever-records";
 import { foreverGuildRaids, foreverRaids } from "./forever-raids";
 import type { ForeverGuildCrest } from "./forever-armory";
 
-const publicGuildFilter = { status: "approved", hidden: { $ne: true } } as const;
+export const publicGuildFilter = { status: "approved", hidden: { $ne: true } } as const;
 const guildFields = "name region slug lastFetchedAt roster crest foundedAt faction ruleset";
 type Guild = {
   _id: Types.ObjectId; name: string; region: "eu" | "us"; slug: string; lastFetchedAt?: Date | null;
