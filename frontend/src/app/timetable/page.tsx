@@ -583,7 +583,7 @@ function Timetable() {
   const view = params.get("view") === "calendar" ? "calendar" : "timetable";
 
   return (
-    <div className="w-full px-3 md:px-4 py-2 max-w-full md:max-w-[85vw] mx-auto">
+    <div className="w-full px-3 md:px-4 py-2">
       <div className="mb-4 flex gap-5 border-b border-gray-800" role="group" aria-label={t("view")}>
         {VIEWS.map((value) => (
           <button

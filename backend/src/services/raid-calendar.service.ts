@@ -1,5 +1,5 @@
 import Fight from "../models/Fight";
-import Guild from "../models/Guild";
+import Guild, { type IGuild } from "../models/Guild";
 import Raid from "../models/Raid";
 import { DIFFICULTIES, TRACKED_RAIDS } from "../config/guilds";
 import { groupSortedPulls, pullStartTime, PULL_IDENTITY_PROJECTION, type PullIdentity } from "../utils/fight-deduplication";
@@ -14,6 +14,7 @@ export interface RaidNightBoss {
   difficulty: number;
   pulls: number;
   kills: number;
+  firstKill?: true; // The guild's first Mythic kill of the boss
 }
 
 export interface RaidNight {
@@ -24,6 +25,8 @@ export interface RaidNight {
   reportCode: string; // The report that recorded the most of the night
   bosses: RaidNightBoss[]; // In the order they were first pulled
 }
+
+const raidDate = (time: number) => getHelsinkiDateKey(new Date(time - RAID_DAY_START_MS));
 
 /** The whole weeks, Monday to Sunday, that a month's calendar page shows. */
 export function calendarRange(month: string): { first: string; last: string } {
@@ -43,7 +46,7 @@ export async function collectRaidNights(recordings: AsyncIterable<PullIdentity>,
     const [pull] = group;
     const start = pullStartTime(pull);
     if (!Number.isFinite(start)) continue;
-    const date = getHelsinkiDateKey(new Date(start - RAID_DAY_START_MS));
+    const date = raidDate(start);
     if (date < range.first || date > range.last) continue;
 
     const guildId = String(pull.guildId);
@@ -66,6 +69,24 @@ export async function collectRaidNights(recordings: AsyncIterable<PullIdentity>,
   }));
 }
 
+/** Marks the nights of each guild's first Mythic kills, as dated by its progress statistics. */
+export function markFirstKills(nights: RaidNight[], guilds: Pick<IGuild, "_id" | "progress" | "lairProgress">[]): void {
+  const firstKillDates = new Map<string, string>();
+  for (const { _id, progress = [], lairProgress = [] } of guilds) {
+    for (const raid of [...progress, ...lairProgress]) {
+      if (raid.difficulty !== "mythic") continue;
+      for (const { bossId, firstKillTime } of raid.bosses) {
+        if (firstKillTime) firstKillDates.set(`${_id}:${bossId}`, raidDate(firstKillTime.getTime()));
+      }
+    }
+  }
+  for (const night of nights) {
+    for (const boss of night.bosses) {
+      if (boss.kills > 0 && boss.difficulty === DIFFICULTIES.MYTHIC && firstKillDates.get(`${night.guildId}:${boss.id}`) === night.date) boss.firstKill = true;
+    }
+  }
+}
+
 export async function getRaidCalendar(month: string) {
   const range = calendarRange(month);
   const raidFights = { zoneId: { $in: TRACKED_RAIDS }, difficulty: { $in: [DIFFICULTIES.NORMAL, DIFFICULTIES.HEROIC, DIFFICULTIES.MYTHIC] }, encounterID: { $gt: 0 } };
@@ -79,7 +100,10 @@ export async function getRaidCalendar(month: string) {
     .lean<PullIdentity[]>()
     .cursor();
 
-  const guilds = await Guild.find().select("name realm parent_guild excludedRaidIds").lean();
+  const killFields = ["difficulty", "bosses.bossId", "bosses.firstKillTime"];
+  const guilds = await Guild.find()
+    .select(["name", "realm", "parent_guild", "crest", "excludedRaidIds", ...killFields.map((field) => `progress.${field}`), ...killFields.map((field) => `lairProgress.${field}`)])
+    .lean();
   const excludedRaids = new Map(guilds.map((guild) => [String(guild._id), new Set(guild.excludedRaidIds ?? [])]));
   async function* includedRecordings(): AsyncGenerator<PullIdentity> {
     for await (const fight of recordings as AsyncIterable<PullIdentity>) {
@@ -93,6 +117,7 @@ export async function getRaidCalendar(month: string) {
     Fight.findOne(raidFights).sort({ timestamp: 1 }).select("timestamp").lean(),
   ]);
 
+  markFirstKills(nights, guilds);
   const guildIds = new Set(nights.map((night) => night.guildId));
   const bossIds = new Set(nights.flatMap((night) => night.bosses.map((boss) => boss.id)));
   const raids = await Raid.find({ "bosses.id": { $in: [...bossIds] } }).select("bosses.id bosses.name bosses.iconUrl").lean();
@@ -102,7 +127,7 @@ export async function getRaidCalendar(month: string) {
     firstMonth: firstFight ? getHelsinkiDateKey(firstFight.timestamp).slice(0, 7) : month,
     guilds: guilds
       .filter((guild) => guildIds.has(String(guild._id)))
-      .map(({ _id, name, realm, parent_guild }) => ({ _id: String(_id), name, realm, parent_guild })),
+      .map(({ _id, name, realm, parent_guild, crest }) => ({ _id: String(_id), name, realm, parent_guild, crest })),
     bosses: raids.flatMap((raid) => raid.bosses.filter((boss) => bossIds.has(boss.id)).map(({ id, name, iconUrl }) => ({ id, name, iconUrl }))),
     nights,
   };

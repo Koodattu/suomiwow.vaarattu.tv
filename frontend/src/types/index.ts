@@ -637,6 +637,15 @@ export interface RaidCalendarGuild {
   name: string;
   realm: string;
   parent_guild?: string;
+  crest?: GuildCrest;
+}
+
+export interface RaidCalendarNightBoss {
+  id: number;
+  difficulty: number;
+  pulls: number;
+  kills: number;
+  firstKill?: boolean; // The guild's first Mythic kill of the boss
 }
 
 export interface RaidCalendarNight {
@@ -645,7 +654,7 @@ export interface RaidCalendarNight {
   start: number;
   end: number;
   reportCode: string;
-  bosses: { id: number; difficulty: number; pulls: number; kills: number }[];
+  bosses: RaidCalendarNightBoss[];
 }
 
 export interface RaidCalendar {

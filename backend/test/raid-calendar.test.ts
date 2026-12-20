@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarRange, collectRaidNights } from "../src/services/raid-calendar.service";
+import { calendarRange, collectRaidNights, markFirstKills } from "../src/services/raid-calendar.service";
 import type { PullIdentity } from "../src/utils/fight-deduplication";
 
 const december = { first: "2026-11-30", last: "2027-01-03" };
@@ -41,4 +41,22 @@ test("guilds, bosses and difficulties stay separate, and days outside the page a
   ]), december);
   assert.deepEqual(nights.map((night) => [night.guildId, night.bosses.map((boss) => [boss.id, boss.difficulty])]),
     [["tuju", [[3445, 4], [3470, 5]]], ["other", [[3470, 5]]]]);
+});
+
+test("only the night of a guild's first Mythic kill is marked", async () => {
+  const kill = { isKill: true, bossPercentage: 0 };
+  const nights = await collectRaidNights(stream([
+    pull("2026-12-03T18:00:00Z", { ...kill, difficulty: 4 }),
+    pull("2026-12-03T22:30:00Z", kill), // 00:30 in Helsinki: still the evening of the 3rd
+    pull("2026-12-03T22:40:00Z", { ...kill, guildId: "other", reportCode: "B" }),
+    pull("2026-12-06T18:00:00Z", kill),
+    pull("2026-12-06T18:30:00Z", { ...kill, encounterID: 3513 }),
+  ]), december);
+  const progress = (bossId: number, firstKillTime: string, difficulty = "mythic") => [{ difficulty, bosses: [{ bossId, firstKillTime: new Date(firstKillTime) }] }];
+  markFirstKills(nights, [
+    { _id: "tuju", progress: [...progress(3470, "2026-12-03T22:30:00Z"), ...progress(3470, "2026-12-06T18:00:00Z", "heroic")], lairProgress: progress(3513, "2026-12-06T18:30:00Z") },
+    { _id: "other", progress: progress(3470, "2026-10-01T18:00:00Z") },
+  ] as unknown as Parameters<typeof markFirstKills>[1]);
+  const marked = nights.flatMap((night) => night.bosses.filter((boss) => boss.firstKill).map((boss) => [night.guildId, night.date, boss.id, boss.difficulty]));
+  assert.deepEqual(marked, [["tuju", "2026-12-03", 3470, 5], ["tuju", "2026-12-06", 3513, 5]]);
 });

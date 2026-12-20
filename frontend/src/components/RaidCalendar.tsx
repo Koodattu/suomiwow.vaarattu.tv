@@ -5,12 +5,13 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
-import { FaChevronLeft, FaChevronRight } from "react-icons/fa6";
+import { FaArrowUpRightFromSquare, FaChevronDown, FaChevronLeft, FaChevronRight } from "react-icons/fa6";
+import GuildCrest from "@/components/GuildCrest";
 import { followPointer } from "@/lib/follow-pointer";
 import { raidCalendarQuery, useRaidCalendar } from "@/lib/queries";
-import { calendarWeeks, entriesByDate, helsinkiToday, shiftMonth, weekdayWeights, type CalendarEntry } from "@/lib/raid-calendar";
-import { formatRealmName, getGuildColor, getIconUrl } from "@/lib/utils";
-import type { RaidCalendar as RaidCalendarData, RaidCalendarGuild } from "@/types";
+import { bossesByImportance, calendarWeeks, entriesByDate, firstKillCount, helsinkiToday, isSameGuild, parseGuildParam, shiftMonth, weekdayWeights, type CalendarEntry, type GuildKey } from "@/lib/raid-calendar";
+import { formatRealmName, getIconUrl } from "@/lib/utils";
+import type { RaidCalendar as RaidCalendarData, RaidCalendarNight } from "@/types";
 
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 const DIFFICULTIES: Record<number, { label: string; className: string }> = {
@@ -23,8 +24,9 @@ const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Helsinki", hou
 
 type BossInfo = Map<number, RaidCalendarData["bosses"][number]>;
 
-// The guild's timetable color, darkened so a full month stays calm and its names readable.
-const guildTint = (guildId: string) => `color-mix(in srgb, ${getGuildColor(guildId)} 45%, #0b1220)`;
+const timeRange = (night: RaidCalendarNight) => `${TIME.format(night.start)}–${TIME.format(night.end)}`;
+// More icons than this never fit beside a guild's name.
+const MAX_ROW_ICONS = 6;
 const reportUrl = (code: string) => `https://www.warcraftlogs.com/reports/${code}`;
 
 // The month table needs room and a mouse for its tooltips; everything else gets the day picker.
@@ -43,16 +45,54 @@ function BossIcon({ boss, size, alt }: { boss?: RaidCalendarData["bosses"][numbe
   return <Image src={src} alt={alt} width={size} height={size} unoptimized loading="eager" className="shrink-0 rounded object-cover" style={style} />;
 }
 
-/** What a guild did on one evening: shown in the tooltip, and in full under the day picker. */
-function NightReport({ entry: { night, guild }, bosses }: { entry: CalendarEntry; bosses: BossInfo }) {
+/** The night's bosses on one line, the most telling first. Icons that do not fit wrap out of sight; the report lists them all. */
+function BossRow({ night, bosses, size }: { night: RaidCalendarNight; bosses: BossInfo; size: number }) {
+  return (
+    <span className="flex flex-1 flex-wrap justify-end gap-0.5 overflow-hidden" style={{ height: size, minWidth: Math.max(1, Math.min(3, firstKillCount(night))) * (size + 2) - 2 }}>
+      {bossesByImportance(night.bosses).slice(0, MAX_ROW_ICONS).map(({ id, difficulty }) => <BossIcon key={`${id}-${difficulty}`} boss={bosses.get(id)} size={size} alt={bosses.get(id)?.name ?? ""} />)}
+    </span>
+  );
+}
+
+/** One guild's night with the calendar filtered to it: every boss with its pulls, by difficulty. */
+function NightBosses({ night, bosses }: { night: RaidCalendarNight; bosses: BossInfo }) {
+  return (
+    <>
+      <span className="block truncate text-xs tabular-nums text-gray-400 group-hover:text-white">{timeRange(night)}</span>
+      {[5, 4, 3].map((difficulty) => {
+        const pulled = night.bosses.filter((boss) => boss.difficulty === difficulty);
+        return pulled.length > 0 && (
+          <span key={difficulty} className="mt-1.5 flex gap-1.5">
+            <b className={`w-3 shrink-0 text-center text-xs leading-6 ${DIFFICULTIES[difficulty].className}`}>{DIFFICULTIES[difficulty].label}</b>
+            <span className="flex flex-wrap gap-x-1.5 gap-y-1">
+              {pulled.map(({ id, pulls, kills, firstKill }) => (
+                <span key={id} className="grid justify-items-center gap-0.5">
+                  <span className={`rounded ${firstKill ? "ring-2 ring-green-500" : ""}`}><BossIcon boss={bosses.get(id)} size={24} alt={bosses.get(id)?.name ?? ""} /></span>
+                  <span className={`text-[11px] leading-none tabular-nums ${kills ? "font-semibold text-green-400" : "text-gray-300"}`}>{pulls}</span>
+                </span>
+              ))}
+            </span>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** What a guild did on one evening: shown in the tooltip, and in the day picker's opened rows, which already name the guild. */
+function NightReport({ entry: { night, guild }, bosses, named = true }: { entry: CalendarEntry; bosses: BossInfo; named?: boolean }) {
   const t = useTranslations("timetablePage");
   return (
     <>
-      <span className="flex items-baseline justify-between gap-4">
-        <strong className="min-w-0 truncate text-sm text-white">{guild.name}</strong>
-        <span className="shrink-0 tabular-nums text-gray-300">{TIME.format(night.start)}–{TIME.format(night.end)}</span>
+      <span className="flex items-center gap-2">
+        {/* Crests are drawn for 128 px and scaled down, as in the guild tables. */}
+        <span className="h-9 w-9 shrink-0"><GuildCrest crest={guild.crest} size={128} className="origin-top-left scale-[0.28]" /></span>
+        <span className="min-w-0 flex-1">
+          {named && <strong className="block truncate text-sm text-white">{guild.name}</strong>}
+          <span className="block truncate text-gray-400">{[guild.parent_guild, formatRealmName(guild.realm)].filter(Boolean).join(" · ")}</span>
+        </span>
+        <span className="shrink-0 self-start tabular-nums text-gray-300">{timeRange(night)}</span>
       </span>
-      <span className="block truncate text-gray-400">{[guild.parent_guild, formatRealmName(guild.realm)].filter(Boolean).join(" · ")}</span>
       <table className="mt-1.5 w-full">
         <thead className="text-[11px] text-gray-400">
           <tr>
@@ -62,13 +102,16 @@ function NightReport({ entry: { night, guild }, bosses }: { entry: CalendarEntry
           </tr>
         </thead>
         <tbody>
-          {night.bosses.map(({ id, difficulty, pulls, kills }) => (
+          {night.bosses.map(({ id, difficulty, pulls, kills, firstKill }) => (
             <tr key={`${id}-${difficulty}`}>
               <th scope="row" className="py-0.5 text-left font-normal text-gray-100">
                 <span className="flex items-center gap-2">
                   <BossIcon boss={bosses.get(id)} size={22} alt="" />
                   <b className={`w-3 shrink-0 text-center ${DIFFICULTIES[difficulty]?.className ?? ""}`}>{DIFFICULTIES[difficulty]?.label}</b>
-                  <span className="min-w-0">{bosses.get(id)?.name}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                    {bosses.get(id)?.name}
+                    {firstKill && <span className="rounded bg-green-900 px-1.5 text-[11px] font-semibold text-white">{t("firstKill")}</span>}
+                  </span>
                 </span>
               </th>
               <td className="pl-3 text-right tabular-nums text-gray-200">{pulls}</td>
@@ -116,20 +159,15 @@ const MonthTable = memo(function MonthTable({ month, today, weeks, days, bosses,
                   {loading && date <= today && <div className="m-1 h-10 rounded bg-gray-800/60 motion-safe:animate-pulse" />}
                   {days.has(date) && (
                     // Links touch each other, so the tooltip never drops while moving from one guild to the next.
-                    <ul className={`grid ${detailed ? "" : "grid-cols-[repeat(auto-fill,minmax(min(100%,6.75rem),1fr))]"} ${outside ? "opacity-50" : ""}`}>
+                    <ul className={`grid ${detailed ? "" : "grid-cols-[repeat(auto-fill,minmax(min(100%,7.75rem),1fr))]"} ${outside ? "opacity-50" : ""}`}>
                       {days.get(date)!.map(({ night, guild }, index) => (
                         <li key={guild._id} className="min-w-0">
-                          <a href={reportUrl(night.reportCode)} target="_blank" rel="noopener noreferrer" data-date={date} data-index={index} aria-describedby={tooltipId}
+                          <a href={reportUrl(night.reportCode)} target="_blank" rel="noopener noreferrer" data-date={date} data-index={index} data-guild={guild._id} aria-describedby={tooltipId}
                             className={`group block rounded p-px ${FOCUS_RING}`}>
-                            <span className="block truncate rounded px-1.5 py-0.5 text-gray-100 group-hover:text-white group-hover:brightness-150" style={{ backgroundColor: guildTint(guild._id) }}>{guild.name}</span>
-                            {detailed && (
-                              <span className="flex flex-wrap gap-x-1.5 gap-y-1 px-0.5 py-1">
-                                {night.bosses.map(({ id, difficulty, pulls, kills }) => (
-                                  <span key={`${id}-${difficulty}`} className="grid justify-items-center gap-0.5">
-                                    <BossIcon boss={bosses.get(id)} size={24} alt={bosses.get(id)?.name ?? ""} />
-                                    <span className={`text-[11px] leading-none tabular-nums ${kills ? "font-semibold text-green-400" : "text-gray-300"}`}>{pulls}</span>
-                                  </span>
-                                ))}
+                            {detailed ? <NightBosses night={night} bosses={bosses} /> : (
+                              <span className={`flex items-center gap-1.5 rounded px-1 py-px ${firstKillCount(night) ? "bg-green-900 font-semibold text-white group-hover:bg-green-700" : "text-gray-300 group-hover:bg-gray-700 group-hover:text-white"}`}>
+                                <span className="min-w-0 truncate">{guild.name}</span>
+                                <BossRow night={night} bosses={bosses} size={18} />
                               </span>
                             )}
                           </a>
@@ -149,6 +187,7 @@ const MonthTable = memo(function MonthTable({ month, today, weeks, days, bosses,
 
 function MonthWithTooltip(props: MonthProps & { detailed: boolean }) {
   const tooltipId = useId();
+  const tableId = useId();
   const tooltipRef = useRef<HTMLDivElement>(null);
   const position = useRef({ x: 0, y: 0 });
   const [entry, setEntry] = useState<CalendarEntry | null>(null);
@@ -178,11 +217,13 @@ function MonthWithTooltip(props: MonthProps & { detailed: boolean }) {
   };
 
   return (
-    <div onPointerOver={follow} onPointerMove={follow} onPointerLeave={() => setEntry(null)} onFocus={openAtFocus} onBlur={() => setEntry(null)}
+    <div id={tableId} onPointerOver={follow} onPointerMove={follow} onPointerLeave={() => setEntry(null)} onFocus={openAtFocus} onBlur={() => setEntry(null)}
       onKeyDown={(event) => { if (event.key === "Escape") setEntry(null); }}>
+      {/* Dims the other guilds through CSS, so the table itself is not rendered again. */}
+      {entry && !props.detailed && <style>{`[id="${tableId}"] a[data-guild]:not([data-guild="${entry.guild._id}"]) { opacity: 0.35 }`}</style>}
       <MonthTable {...props} tooltipId={tooltipId} />
       {entry && (
-        <div ref={tooltipRef} id={tooltipId} role="tooltip" className="pointer-events-none fixed left-0 top-0 z-50 w-max min-w-56 max-w-80 rounded-md border border-gray-600 bg-gray-950 px-3 py-2 text-xs shadow-xl shadow-black/60">
+        <div ref={tooltipRef} id={tooltipId} role="tooltip" className="pointer-events-none fixed left-0 top-0 z-50 w-max min-w-56 max-w-96 rounded-md border border-gray-600 bg-gray-950 px-3 py-2 text-xs shadow-xl shadow-black/60">
           <NightReport entry={entry} bosses={props.bosses} />
         </div>
       )}
@@ -190,8 +231,8 @@ function MonthWithTooltip(props: MonthProps & { detailed: boolean }) {
   );
 }
 
-/** Small and touch screens: guild counts per day, and the chosen day's raids in full below. */
-function DayPicker({ month, today, weeks, days, bosses, loading }: MonthProps) {
+/** Small and touch screens: guild counts per day, and the chosen day's raids below, each opening to its report. */
+function DayPicker({ month, today, weeks, days, bosses, loading, detailed }: MonthProps & { detailed: boolean }) {
   const t = useTranslations("timetablePage");
   const locale = useLocale();
   const [chosenDate, setChosenDate] = useState<string | null>(null);
@@ -220,12 +261,22 @@ function DayPicker({ month, today, weeks, days, bosses, loading }: MonthProps) {
       {selected && (
         <section className="mt-5">
           <h3 className="mb-2 font-semibold text-white first-letter:uppercase">{longDate.format(new Date(selected))}</h3>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid items-start gap-1 sm:grid-cols-2">
             {days.get(selected)!.map((entry) => (
-              <li key={entry.guild._id} className="min-w-0">
-                <a href={reportUrl(entry.night.reportCode)} target="_blank" rel="noopener noreferrer" className={`block rounded-lg border border-gray-700 bg-gray-900 p-3 text-xs ${FOCUS_RING}`}>
-                  <NightReport entry={entry} bosses={bosses} />
-                </a>
+              <li key={`${selected}-${entry.guild._id}`} className="min-w-0">
+                <details open={detailed} className="group rounded-lg border border-gray-800 bg-gray-900 text-xs open:border-gray-600">
+                  <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-sm [&::-webkit-details-marker]:hidden ${FOCUS_RING} ${firstKillCount(entry.night) ? "bg-green-900 font-semibold text-white" : "text-gray-200"}`}>
+                    <span className="min-w-0 truncate">{entry.guild.name}</span>
+                    <BossRow night={entry.night} bosses={bosses} size={22} />
+                    <FaChevronDown className="h-3 w-3 shrink-0 text-gray-400 group-open:rotate-180" aria-hidden="true" />
+                  </summary>
+                  <div className="p-3">
+                    <NightReport entry={entry} bosses={bosses} named={false} />
+                    <a href={reportUrl(entry.night.reportCode)} target="_blank" rel="noopener noreferrer" className={`mt-2 flex min-h-11 items-center justify-center gap-2 rounded border border-gray-700 bg-gray-800 text-sm text-white ${FOCUS_RING}`}>
+                      Warcraft Logs <FaArrowUpRightFromSquare className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                </details>
               </li>
             ))}
           </ul>
@@ -237,27 +288,35 @@ function DayPicker({ month, today, weeks, days, bosses, loading }: MonthProps) {
 
 const NO_DAYS = new Map<string, CalendarEntry[]>();
 
+const guildLabel = ({ name, realm }: GuildKey) => `${name} - ${formatRealmName(realm)}`;
+const SELECT = `h-10 rounded border border-gray-700 bg-gray-800 px-3 text-sm text-white ${FOCUS_RING}`;
+
 export default function RaidCalendar() {
   const t = useTranslations("timetablePage");
   const locale = useLocale();
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const tableLayout = useTableLayout();
-  const [guild, setGuild] = useState<RaidCalendarGuild | null>(null);
 
   const today = helsinkiToday();
   const currentMonth = today.slice(0, 7);
   const requestedMonth = params.get("month") ?? "";
   const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(requestedMonth) && requestedMonth < currentMonth ? requestedMonth : currentMonth;
+  const guildParam = params.get("guild");
+  const guild = useMemo(() => parseGuildParam(guildParam), [guildParam]);
   const { data, isPending, error, refetch } = useRaidCalendar(month);
 
+  // Every month reports the first one with raids. It is kept while another month loads, so the year list does not collapse.
+  const [firstMonth, setFirstMonth] = useState(month);
+  if (data && data.firstMonth !== firstMonth) setFirstMonth(data.firstMonth);
+
   const weeks = useMemo(() => calendarWeeks(month), [month]);
-  const days = useMemo(() => (data ? entriesByDate(data, guild?._id) : NO_DAYS), [data, guild]);
+  const days = useMemo(() => (data ? entriesByDate(data, guild) : NO_DAYS), [data, guild]);
   const bosses = useMemo<BossInfo>(() => new Map(data?.bosses.map((boss) => [boss.id, boss])), [data]);
   // The chosen guild stays listed in months it did not raid.
   const guilds = useMemo(() => {
-    const raided = data?.guilds ?? [];
-    return [...raided, ...(guild && !raided.some(({ _id }) => _id === guild._id) ? [guild] : [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    const raided: GuildKey[] = data?.guilds ?? [];
+    return [...raided, ...(guild && !raided.some((other) => isSameGuild(other, guild)) ? [guild] : [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   }, [data, guild]);
 
   // Boss icons are fetched ahead, so the first tooltip opens complete.
@@ -268,37 +327,51 @@ export default function RaidCalendar() {
     }
   }, [data]);
 
-  const openMonth = (next: string) => {
+  const setParam = (name: string, value: string | null) => {
     const query = new URLSearchParams(params);
-    if (next === currentMonth) query.delete("month");
-    else query.set("month", next);
+    if (value) query.set(name, value);
+    else query.delete(name);
     window.history.replaceState(null, "", `?${query}`);
+  };
+  const openMonth = (next: string) => {
+    const open = next < firstMonth ? firstMonth : next;
+    setParam("month", open < currentMonth ? open : null);
   };
   const monthButton = (next: string, label: string, disabled: boolean, Icon: typeof FaChevronLeft) => {
     const prefetch = () => { if (!disabled) void queryClient.prefetchQuery(raidCalendarQuery(next)); };
     return (
       <button type="button" aria-label={label} title={label} disabled={disabled} onPointerEnter={prefetch} onFocus={prefetch} onClick={() => openMonth(next)}
-        className={`flex h-10 w-10 items-center justify-center rounded border border-gray-700 bg-gray-800 text-gray-200 hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-gray-800 ${FOCUS_RING}`}>
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded border border-gray-700 bg-gray-800 text-gray-200 hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-gray-800 ${FOCUS_RING}`}>
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
     );
   };
 
-  const monthProps = { month, today, weeks, days, bosses, loading: isPending };
+  const [year, monthNumber] = month.split("-");
+  const firstYear = Number(firstMonth.slice(0, 4)), currentYear = Number(currentMonth.slice(0, 4));
+  const monthName = new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long" });
+  const monthProps = { month, today, weeks, days, bosses, loading: isPending, detailed: guild !== null };
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex items-center gap-1">
-          {monthButton(shiftMonth(month, -1), t("previousMonth"), month <= (data?.firstMonth ?? ""), FaChevronLeft)}
+      <h2 aria-live="polite" className="sr-only">
+        {new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01`))}
+      </h2>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex w-full items-center gap-1 sm:w-auto">
+          {monthButton(shiftMonth(month, -1), t("previousMonth"), month <= firstMonth, FaChevronLeft)}
+          <select aria-label={t("month")} value={monthNumber} onChange={(event) => openMonth(`${year}-${event.target.value}`)} className={`${SELECT} min-w-0 flex-1 font-semibold capitalize sm:w-36 sm:flex-none`}>
+            {Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, "0")).map((value) => (
+              <option key={value} value={value} disabled={`${year}-${value}` > currentMonth || `${year}-${value}` < firstMonth}>{monthName.format(new Date(`2026-${value}-01`))}</option>
+            ))}
+          </select>
+          <select aria-label={t("year")} value={year} onChange={(event) => openMonth(`${event.target.value}-${monthNumber}`)} className={`${SELECT} shrink-0 font-semibold tabular-nums`}>
+            {Array.from({ length: currentYear - firstYear + 1 }, (_, index) => currentYear - index).map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
           {monthButton(shiftMonth(month, 1), t("nextMonth"), month === currentMonth, FaChevronRight)}
         </div>
-        <h2 aria-live="polite" className="text-xl font-bold text-white first-letter:uppercase">
-          {new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01`))}
-        </h2>
-        <select aria-label={t("selectGuild")} value={guild?._id ?? ""} onChange={(event) => setGuild(guilds.find(({ _id }) => _id === event.target.value) ?? null)}
-          className={`h-10 w-full rounded border border-gray-700 bg-gray-800 px-3 text-sm text-white sm:ml-auto sm:w-64 ${FOCUS_RING}`}>
+        <select aria-label={t("selectGuild")} value={guild ? `${guild.realm}/${guild.name}` : ""} onChange={(event) => setParam("guild", event.target.value || null)} className={`${SELECT} w-full sm:ml-auto sm:w-64`}>
           <option value="">{t("allGuilds")}</option>
-          {guilds.map(({ _id, name, realm, parent_guild }) => <option key={_id} value={_id}>{name} - {formatRealmName(realm)}{parent_guild ? ` (${parent_guild})` : ""}</option>)}
+          {guilds.map((option) => <option key={`${option.realm}/${option.name}`} value={`${option.realm}/${option.name}`}>{guildLabel(option)}{option.parent_guild ? ` (${option.parent_guild})` : ""}</option>)}
         </select>
       </div>
       {error ? (
@@ -306,7 +379,7 @@ export default function RaidCalendar() {
           {t("calendarError")}
           <button type="button" onClick={() => void refetch()} className={`rounded border border-gray-600 px-3 py-2 text-white hover:bg-gray-800 ${FOCUS_RING}`}>{t("retry")}</button>
         </div>
-      ) : tableLayout ? <MonthWithTooltip {...monthProps} detailed={guild !== null} /> : <DayPicker {...monthProps} />}
+      ) : tableLayout ? <MonthWithTooltip {...monthProps} /> : <DayPicker {...monthProps} />}
     </div>
   );
 }
