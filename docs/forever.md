@@ -550,8 +550,14 @@ guild-dependent.
 ## Discovery map
 
 `/forever/discovery` shows how tracking grew: the characters added by hand (seed list, admins, suggestions) in the middle,
-a line from each character to the guild it revealed, and around every guild the characters first found through it. The
-timeline plays the history back. No page links to it yet.
+a line from each character to the guild it revealed, and around every guild the characters first found through it. No page
+links to it yet.
+
+Guilds are placed like the growth rings of a tree: distance from the middle is time, with a dated ring for each week (every
+two or four weeks once there would be more than twelve). Horde and Alliance have a side each, since a character never leads
+from one to the other. The timeline plays the history back, slower where more was found, above bars of the characters found
+each day. Selecting a guild or character lights its route from the start and everything found through it, *Follow the route*
+moves along it stop by stop, and `?guild=<slug>` or `?character=<slug>` in the address opens the map there.
 
 A guild found through a profile read stores that character in `foundBy`, and merging a renamed character's records carries
 it over. Guilds found before the field existed lack it, and characters never store the guild that added them, so
@@ -568,8 +574,10 @@ it over. Guilds found before the field existed lack it, and characters never sto
 On 20 December 2026 this traced 198 guilds to a character and 65 as probable, besides 95 added by hand; 68 had an unknown
 origin, some of which led to others. 124 of 28,524 public characters could not be placed (`unplaced`). Only public characters are
 named: a guild found by a paused or hidden one keeps its line without a name. The snapshot (`forever:discovery`) is rebuilt
-about every ten minutes and is roughly 320 KB compressed. The map is drawn on a canvas (`discovery-canvas.ts`); positions come from
-`layoutDiscovery` in `frontend/src/lib/forever-discovery.ts`, which is deterministic.
+about every ten minutes and is roughly 320 KB compressed. Positions come from
+`layoutDiscovery` in `frontend/src/lib/forever-discovery.ts`, which is deterministic. `discovery-renderer.ts` draws the map with
+WebGL 2, `discovery-canvas.ts` writes the names over it and handles the camera and pointer. Without WebGL 2 the search and
+routes still work.
 
 ## Warcraft Logs
 

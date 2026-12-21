@@ -230,7 +230,6 @@
       "description": "How SuomiWoW's Forever tracking grew from its first characters to hundreds of guilds.",
       "map": "Map of how {guilds, plural, one {# guild was} other {# guilds were}} found. Use the search to explore it.",
       "manual": "Added by hand",
-      "found": "Found through a character",
       "unknown": "Origin unknown",
       "likely": "Probable link",
       "leaders": "Led to the most guilds",
@@ -249,7 +248,14 @@
       "probablyThrough": "probably through {name}",
       "ledTo": "Led to",
       "openGuild": "Open guild",
-      "openCharacter": "Open character"
+      "openCharacter": "Open character",
+      "follow": "Follow the route",
+      "newest": "Newest finds",
+      "longest": "Longest route",
+      "behind": "Led to {count, plural, one {# guild} other {# guilds}} in all",
+      "reachedCharacters": "{count, plural, one {# character} other {# characters}}",
+      "addedByHand": "{count, plural, one {# guild added by hand} other {# guilds added by hand}}",
+      "unsupported": "This browser can't draw the map. Use the search to see each route."
     },
     "namegame": {
       "title": "Namegame",

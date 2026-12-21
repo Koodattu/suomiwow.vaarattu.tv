@@ -230,7 +230,6 @@
       "description": "Näin SuomiWoWin Forever-seuranta kasvoi ensimmäisistä hahmoista satoihin kiltoihin.",
       "map": "Kartta siitä, miten {guilds, plural, one {# kilta} other {# kiltaa}} löytyi. Tutki karttaa haun avulla.",
       "manual": "Käsin lisätyt",
-      "found": "Löytynyt hahmon kautta",
       "unknown": "Alkuperä ei tiedossa",
       "likely": "Todennäköinen yhteys",
       "leaders": "Johtivat useimpiin kiltoihin",
@@ -249,7 +248,14 @@
       "probablyThrough": "todennäköisesti hahmon {name} kautta",
       "ledTo": "Johti kiltoihin",
       "openGuild": "Avaa killan sivu",
-      "openCharacter": "Avaa hahmon sivu"
+      "openCharacter": "Avaa hahmon sivu",
+      "follow": "Seuraa reittiä",
+      "newest": "Uusimmat löydöt",
+      "longest": "Pisin reitti",
+      "behind": "Johti kaikkiaan {count, plural, one {# kiltaan} other {# kiltaan}}",
+      "reachedCharacters": "{count, plural, one {# hahmo} other {# hahmoa}}",
+      "addedByHand": "{count, plural, one {# kilta lisättiin käsin} other {# kiltaa lisättiin käsin}}",
+      "unsupported": "Tämä selain ei pysty piirtämään karttaa. Näet reitit haun avulla."
     },
     "namegame": {
       "title": "Nimipeli",
