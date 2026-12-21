@@ -25,10 +25,11 @@ export function BossCount({ bosses }: { bosses: BossKill[] }) {
   return <b className={styles.bossCount} data-complete={bosses.length > 0 && killed === bosses.length || undefined}>{t("bosses", { killed, total: bosses.length })}</b>;
 }
 
-/** Every boss's icon in Blizzard's listing order, grey until killed. Pointing at one names it and says when it died; a logged kill opens its log. */
+/** Every boss's icon in Blizzard's listing order, grey until killed. Pointing at one names it and says when it died; a logged
+ * kill opens its log. The row is one tab stop, with arrow keys between its bosses, so long standings stay quick to tab through. */
 export function BossIcons({ bosses, size = 26 }: { bosses: BossKill[]; size?: number }) {
   const t = useTranslations("forever"), id = useId();
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(null), [stop, setStop] = useState(0);
   const row = useRef<HTMLSpanElement>(null), tip = useRef<HTMLSpanElement>(null);
   // A popover, so that no card or scrolling box around the icons clips it.
   useLayoutEffect(() => {
@@ -49,9 +50,16 @@ export function BossIcons({ bosses, size = 26 }: { bosses: BossKill[]; size?: nu
   }, [open]);
   const killed = bosses.filter(boss => boss.time).map(boss => boss.name).join(", ");
   return <span ref={row} className={styles.bossIcons} role="group" aria-label={killed || t("raids.noKillsShort")} style={{ "--boss-icon": `${size}px` } as CSSProperties}
-    onPointerLeave={() => setOpen(null)}>
+    onPointerLeave={() => setOpen(null)} onKeyDown={event => {
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      const next = event.currentTarget.children[stop + step];
+      if (!step || !(next instanceof HTMLElement)) return;
+      event.preventDefault();
+      next.focus();
+    }}>
     {bosses.map((boss, index) => {
-      const trigger = { onPointerEnter: () => setOpen(index), onFocus: () => setOpen(index), onBlur: () => setOpen(null),
+      const trigger = { onPointerEnter: () => setOpen(index), onFocus: () => { setStop(index); setOpen(index); }, onBlur: () => setOpen(null),
+        tabIndex: index === stop ? 0 : -1,
         "aria-describedby": open === index ? id : undefined };
       // The popover shares the portrait's link, so its log action works without a second tab stop.
       const content = <><RaidIcon boss icon={boss.icon} size={size} grey={!boss.time} />
@@ -64,7 +72,7 @@ export function BossIcons({ bosses, size = 26 }: { bosses: BossKill[]; size?: nu
           </span>
         </span>}</>;
       return boss.log ? <a key={boss.name} href={logUrl(boss.log)} target="_blank" rel="noopener noreferrer" aria-label={`${boss.name}: ${t("raids.viewLog")}`} {...trigger}>{content}</a>
-        : <span key={boss.name} tabIndex={0} role="img" aria-label={boss.name} {...trigger}>{content}</span>;
+        : <span key={boss.name} role="img" aria-label={boss.name} {...trigger}>{content}</span>;
     })}
   </span>;
 }

@@ -45,7 +45,7 @@ export interface PublicForeverGuildDetail extends PublicForeverGuild {
       bosses: { name: string; icon: string | null; kill: (ForeverGuildBossKill & { name: string }) | null }[] }[];
   };
 }
-export const guildSorts = ["sizeDesc", "sizeAsc", "activeDesc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;
+export const guildSorts = ["sizeDesc", "sizeAsc", "activeDesc", "new60Desc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;
 export type GuildSort = typeof guildSorts[number];
 export const rosterSorts = ["rankAsc", "levelDesc", "levelAsc", "itemLevelDesc", "nameAsc", "nameDesc"] as const;
 export type RosterSort = typeof rosterSorts[number];
@@ -86,6 +86,7 @@ export function filterForeverGuilds<T extends SortableGuild>(guilds: T[], filter
       if (sort === "nameDesc") return -byName(a, b);
       if (sort === "level60Desc") return descending(a.level60, b.level60) || byName(a, b);
       if (sort === "activeDesc") return descending(a.active7d, b.active7d) || byName(a, b);
+      if (sort === "new60Desc") return descending(a.new60, b.new60) || byName(a, b);
       if (sort === "foundedAsc") return foundedTime(a) - foundedTime(b) || byName(a, b);
       if (sort === "itemLevelDesc") return descending(a.averageItemLevel, b.averageItemLevel) || byName(a, b);
       if (sort === "progressDesc") return totalProgress(b) - totalProgress(a) || descending(a.averageItemLevel, b.averageItemLevel) || byName(a, b);

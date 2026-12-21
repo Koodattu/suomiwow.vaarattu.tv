@@ -5,10 +5,11 @@
 }
 
 /* Forever's own top bar. Section buttons sit centred, moving aside only when the tools need the room. */
-.page { display: flex; flex-direction: column; min-height: 100dvh; background: #0b1319; }
+/* --bar-height is what the sticky bar covers, for everything else that sticks or scrolls into view under it. */
+.page { --bar-height: 61px; display: flex; flex-direction: column; min-height: 100dvh; background: #0b1319; }
 .content { display: flex; flex-direction: column; flex: 1 0 auto; }
 .content > * { flex: 1 0 auto; }
-.bar { --forever-accent: #6cc8ef; --row-line: #ffffff0b; --surface: #ffffff08; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 16px; min-height: 60px; padding: 6px clamp(10px, 1.4vw, 20px);
+.bar { --forever-accent: #6cc8ef; --row-line: #ffffff0b; --surface: #ffffff08; position: sticky; z-index: 50; top: 0; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 16px; min-height: 60px; padding: 6px clamp(10px, 1.4vw, 20px);
   border-bottom: 1px solid #d7b87538; background: linear-gradient(180deg, #0a1d2c, #0b161f); box-shadow: 0 6px 18px #0006; }
 .bar :is(a, button):focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; border-radius: 6px; }
 .bar :is(input, select, summary):focus-visible { outline: 2px solid #efd58d; outline-offset: 3px; }
@@ -76,14 +77,18 @@
 .menu .logout, .menu .logout svg { color: #e7a397; }
 .menu .logout:hover { background: #e7a3971a; color: #ffd2c9; }
 
-/* As the bar narrows, labels give way in order: account name, wordmark, suggest text, then section labels. The search field narrows with the window.
+/* As the bar narrows, parts give way in order: account name, main site logo, suggest text, section labels, then the wordmark. The search field narrows with the window.
    Hidden labels stay available to screen readers. */
 @media (max-width: 1600px) {
   .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .signIn { padding: 0 11px; }
 }
 @media (max-width: 1500px) {
-  .wordmark { display: none; }
+  /* The arrow still leads back to the main site. */
+  .back img { display: none; }
+  .back { justify-content: center; min-width: 32px; }
+  .back svg { width: 18px; height: 18px; }
+  .brand { gap: 6px; }
   .home { padding-left: 12px; }
 }
 @media (max-width: 1360px) {
@@ -100,20 +105,18 @@
 }
 
 @media (min-width: 761px) and (max-width: 860px) {
-  .back img { display: none; }
+  .wordmark { display: none; }
 }
 
 /* Phones: sections move to a tab bar along the bottom edge, as in the CCG. */
 @media (max-width: 760px) {
-  .page { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .page { --bar-height: 0px; padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
   /* The search gets its own full-width row under the brand and buttons. */
   .bar { position: relative; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 8px 6px; min-height: 54px; padding-bottom: 10px; }
   .tools { display: contents; }
   .searchBox { grid-column: 1 / -1; grid-row: 2; width: auto; }
   .popover { position: static; }
-  .back img { height: 34px; }
   .crest { width: 38px; }
-  .wordmark { display: flex; }
   .wordmark strong { font-size: 26px; }
   .nav { position: fixed; z-index: 60; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
     padding: 4px max(6px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
@@ -130,11 +133,6 @@
 }
 @media (max-width: 360px) {
   .wordmark { display: none; }
-}
-@media (max-width: 400px) {
-  .brand { gap: 10px; }
-  .back img { display: none; }
-  .home { padding-left: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

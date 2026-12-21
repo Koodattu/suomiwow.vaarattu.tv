@@ -1,23 +1,25 @@
 .summary, .pages { display: flex; align-items: center; }
 .boards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .preview { min-width: 0; display: flex; flex-direction: column; padding: 14px 18px; border-radius: 12px; background: var(--surface); }
-.previewHeader { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
-.previewHeader h2, .boardHeading h2 { color: #eee1bc; font: 600 20px/1.3 Georgia, serif; }
-.previewHeader > span { color: var(--forever-muted); font-size: 11px; }
-.preview ol { margin: 0 0 12px; padding: 0; list-style: none; }
+/* The heading opens the whole list. */
+.previewHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin: -4px -10px 4px; padding: 4px 10px; border-radius: 8px; color: #eee1bc; font: 600 20px/1.3 Georgia, serif; transition: background .15s; }
+.previewHeader:hover { background: var(--row-hover); transition-duration: 0s; }
+.previewHeader > span { display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; color: var(--forever-muted); font: 12px Arial, sans-serif; }
+.previewHeader svg { width: 15px; height: 15px; color: var(--forever-accent); }
+.preview ol { margin: 0; padding: 0; list-style: none; }
 .preview .row { grid-template-columns: 2ch minmax(0, 1fr) 3ch; min-height: 42px; padding-block: 6px; }
 .preview .score { font-size: 20px; }
-.viewAll { align-self: flex-end; margin-top: auto; }
 .previewEmpty { padding-block: 24px; color: var(--forever-muted); font-size: 13px; }
 .previewSkeleton { height: 300px; border-radius: 12px; background: var(--surface); }
-.boardHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 16px; }
-.backLink { color: var(--forever-accent); font-size: 12px; text-decoration: none; }
-.backLink:hover { color: #ffe3a0; }
-.backLink:active { color: #fff2cc; }
-.preview .viewAll:active { background: #1c4f78; }
+/* Every list one step away, the open one lit as in the board tabs. */
+.categories { display: flex; gap: 2px; margin-bottom: 14px; padding: 4px; border-radius: 12px; background: var(--surface); overflow-x: auto; scrollbar-width: none; }
+.categories a { display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 8px; color: #9bafc0; font-size: 13px; font-weight: 600; white-space: nowrap; transition: color .15s, background-color .15s; }
+.categories a:first-child { color: var(--forever-accent); }
+.categories a:hover { background: #ffffff0d; color: #f1e5c9; transition-duration: 0s; }
+.categories a[aria-current] { background: #6cc8ef26; color: #ffe4aa; }
 /* The shared filter bar, without the board surface around it. */
 .controls { padding: 0 0 6px; }
-.results { scroll-margin-top: 84px; outline: none; }
+.results { scroll-margin-top: calc(var(--bar-height) + 12px); outline: none; }
 .summary { justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; min-height: 42px; padding-block: 10px; color: var(--forever-muted); font-size: 12px; }
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 28px; margin: 0; padding: 0; list-style: none; }
 .row { display: grid; grid-template-columns: 4ch minmax(0, 1fr) 3ch; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--row-line); }

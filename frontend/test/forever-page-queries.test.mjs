@@ -8,7 +8,10 @@ import ts from "typescript";
 const named = names => Object.fromEntries(names.map(name => [name, (...args) => [name, ...args]]));
 const modules = {
   "./forever-api": { foreverRecordBoards: ["itemLevel", "mounts"], foreverRouteIdentity: segment => decodeURIComponent(segment) },
-  "./forever-leveling-query": { emptyForeverFilters: "no filters", ...named(["foreverLevelingOptions"]) },
+  "./forever-leveling-query": {
+    ...named(["foreverLevelingOptions"]),
+    readForeverLevelingRequest: get => ({ filters: `leveling ${get("race")}`, page: Number(get("page") ?? 1) }),
+  },
   "./forever-namegame-query": {
     ...named(["namegameOptions", "namegameOverviewOptions"]),
     readNamegameRequest: get => ({ expanded: get("view") === "all", filters: "namegame filters", page: 1 }),
@@ -39,8 +42,8 @@ test("each Forever section loads the data its page shows first", () => {
 
 test("characters show a records board only for a known board, and leveling otherwise", () => {
   assert.deepEqual(queries("/forever/characters?board=mounts"), [["foreverRecordsOptions", "records mounts"]]);
-  assert.deepEqual(queries("/forever/characters?board=unknown"), [["foreverLevelingOptions", "no filters", 1]]);
-  assert.deepEqual(queries("/forever/characters"), [["foreverLevelingOptions", "no filters", 1]]);
+  assert.deepEqual(queries("/forever/characters?board=unknown"), [["foreverLevelingOptions", "leveling null", 1]]);
+  assert.deepEqual(queries("/forever/characters?race=Troll&page=3"), [["foreverLevelingOptions", "leveling Troll", 3]]);
 });
 
 test("profiles load by their decoded identity, and search only with a term", () => {

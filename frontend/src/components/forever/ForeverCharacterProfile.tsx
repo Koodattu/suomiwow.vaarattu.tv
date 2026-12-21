@@ -13,7 +13,7 @@ import { FiAward, FiBarChart2, FiCheckCircle, FiChevronDown, FiShield, FiStar, F
 import ForeverHeader from "@/components/forever/ForeverHeader";
 import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl, foreverRouteIdentity, foreverWarcraftLogsCharacterUrl, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
 import { CharacterDetails, useForeverCharacter } from "@/components/forever/ForeverCharacterDetails";
-import { classColor, Faction, ForeverErrorMessage, Portrait, Skeleton, SkeletonLines, StreamerLink } from "@/components/forever/ForeverShared";
+import { classColor, Faction, ForeverErrorMessage, Portrait, Skeleton, SkeletonLines, StreamerLink, useCurrentTabInView } from "@/components/forever/ForeverShared";
 import { ProfileFreshness } from "@/components/forever/ForeverFreshness";
 import { GuildBadge, SpecIcon } from "@/components/forever/ForeverIcons";
 import { ProfileAchievements, ProfileGear, ProfileProfessions, ProfileRaids, ProfileRecords, ProfileTalents, RecordRanks, TalentSplit } from "@/components/forever/ForeverProfile";
@@ -133,7 +133,8 @@ function Rail({ sections }: { sections: Section[] }) {
     document.getElementById(sectionId(key))?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     window.history.replaceState(null, "", `#${sectionId(key)}`);
   };
-  return <nav className={profileStyles.rail} aria-label={t("sections")}><ul>{sections.map(({ key, label, icon: Icon }) => <li key={key}>
+  const strip = useCurrentTabInView<HTMLUListElement>(active);
+  return <nav className={profileStyles.rail} aria-label={t("sections")}><ul ref={strip}>{sections.map(({ key, label, icon: Icon }) => <li key={key}>
     <a href={`#${sectionId(key)}`} aria-current={active === key ? "location" : undefined} onClick={event => { event.preventDefault(); jump(key); }}>
       <Icon aria-hidden="true" /><span>{label}</span>
     </a>

@@ -1,7 +1,7 @@
 /* Forever hub. Links highlight on hover, never underline. */
-.shell { max-width: 1120px; margin: 0 auto; padding: clamp(12px, 3vw, 32px) 0 20px; }
-.shell > section, .shell > nav, .shell > div { margin-top: clamp(22px, 2.6vw, 30px); }
-.heading small, .people small, .metric span { color: #a3b6c6; font-size: 12px; }
+.shell { max-width: 1280px; margin: 0 auto; padding-bottom: 20px; }
+.shell > :is(section, div) { margin-top: clamp(20px, 2.2vw, 26px); }
+.people small { color: #a3b6c6; font-size: 12px; }
 .heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
 .heading h2 { font: 400 clamp(21px, 2.1vw, 25px)/1.2 Georgia, serif; color: #f1e5c9; }
 .more { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; color: var(--forever-accent); font-size: 13px; font-weight: 600; transition: color .15s; }
@@ -27,20 +27,16 @@
 .raidState + * { position: relative; grid-column: 1 / -1; justify-self: start; max-width: 100%; }
 .leader { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #ecd5a1; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 
-/* Destinations */
-.shortcuts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.shortcuts a { display: flex; flex-direction: column; height: 100%; padding: 14px 16px; border-radius: 12px; background: var(--surface); transition: background .15s, transform .15s; }
-.shortcuts a:hover { background: #ffffff12; transform: translateY(-1px); }
-.shortcuts a:hover .cardTitle strong { color: #e6f6fd; }
-.cardTitle { display: flex; align-items: center; gap: 10px; color: var(--forever-gold); }
-.cardIcon { display: inline-grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px; background: #0000003d; }
-.cardTitle > svg { flex-shrink: 0; margin-left: auto; transition: transform .15s; }
-.shortcuts a:hover .cardTitle > svg { transform: translateX(3px); }
-.cardTitle strong { font: 400 18px/1.2 Georgia, serif; color: #ead8ac; overflow-wrap: anywhere; transition: color .15s; }
-.shortcuts p { margin-top: 6px; color: #a3b6c6; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-.metric { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: auto; padding-top: 10px; min-width: 0; }
-.metric strong { font: 400 24px/1.15 Georgia, serif; font-variant-numeric: tabular-nums; color: #f2d498; }
-.metric .metricName { display: -webkit-box; flex-basis: 100%; overflow: hidden; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Forever at a glance: one strip of figures, each a link to its section. */
+.glance { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--surface); }
+.glance li { flex: 1 1 0; min-width: 0; }
+.glance li[data-wide] { flex-grow: 1.7; }
+.glance a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 12px; height: 100%; padding: 12px 14px; border-radius: 8px; transition: background .15s; }
+.glance a:hover { background: var(--row-hover); }
+.glance svg { grid-row: span 2; width: 20px; height: 20px; color: var(--forever-accent); }
+.glance strong { overflow: hidden; color: #f2d498; font: 400 24px/1.15 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.glance li[data-wide] strong { font-size: 18px; line-height: 1.5; }
+.glance small { align-self: start; color: #a3b6c6; font-size: 12px; line-height: 1.35; }
 
 /* People lists */
 .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
@@ -55,23 +51,20 @@
 .people small { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .people b { color: #f2d498; font: 400 20px Georgia, serif; font-variant-numeric: tabular-nums; }
 
-@media (prefers-reduced-motion: reduce) { .shortcuts a, .cardTitle > svg, .more svg, .raids li, .people a { transition: none; transform: none !important; } }
-@media (max-width: 1000px) { .shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .more svg, .raids li, .people a, .glance a { transition: none; transform: none !important; } }
 @media (max-width: 900px) {
+  .glance { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .glance li { grid-column: span 2; }
+  .glance li[data-wide] { grid-column: span 3; }
   .raids { grid-template-columns: 1fr; }
   .columns { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .shortcuts li:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .shortcuts a { padding: 12px; }
-  .cardTitle strong { font-size: 17px; }
-  .shortcuts p { font-size: 12px; }
-  .metric strong { font-size: 22px; }
-  .metric .metricName { font-size: 16px; }
-}
-@media (max-width: 360px) {
-  .shortcuts { grid-template-columns: 1fr; }
+  .glance a { padding: 10px; }
+  .glance li:not([data-wide]) a { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .glance li:not([data-wide]) svg { display: none; }
+  .glance strong { font-size: 22px; }
+  .glance li[data-wide] { grid-column: 1 / -1; }
 }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.more:hover, .more:hover svg, .raids li:hover, .shortcuts a:hover, .shortcuts a:hover .cardTitle strong, .shortcuts a:hover .cardTitle > svg, .people a:hover { transition-duration: 0s; }
+.more:hover, .more:hover svg, .raids li:hover, .glance a:hover, .people a:hover { transition-duration: 0s; }

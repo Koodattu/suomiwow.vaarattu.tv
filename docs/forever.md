@@ -10,10 +10,11 @@ members and bosses killed and place in each current raid (from the record and ra
 members seen online in the last 7 days (Blizzard saves a character only while it is online) and members who
 reached level 60 in them, dated by the level 60 estimate when there is one. Search,
 faction/ruleset filters and sorting by size, activity, level 60s, item level, raid progress, age or name
-run in the browser over the summaries; lists display 50 results per page.
+run in the browser over the summaries; lists display 50 results per page. The column headings sort the list;
+a second press reverses size, age and name. Members who reached level 60 this week are a sort of their own.
 Browsing choices are kept in the URL. Returning from a roster restores the filtered
-page and focuses the guild's row. On phones, rows keep member counts visible without
-horizontal scrolling. Below 1,240px the Guild Master column is left out. Unfetched roster sizes sort after known sizes in either direction.
+page and focuses the guild's row. At 1,000px and below each guild becomes a card and a sort menu replaces the headings.
+Below 1,240px the Guild Master column is left out, and below 1,130px the founding date. Unfetched roster sizes sort after known sizes in either direction.
 
 `GET /api/forever/guilds/:id` applies the same visibility rules, except that a guild Blizzard no longer finds keeps its
 page for old links and its raid kills. It returns the saved
@@ -65,7 +66,8 @@ warming for all three pages, shared reuse, concurrency, failures, moderation and
 ## Namegame
 
 The Forever hub and navigation link to `/forever/namegame`. Its overview shows the top five overall and
-in each humor category, with a **View all** link to an expanded searchable, sortable leaderboard.
+in each humor category; each list's heading opens an expanded searchable, sortable leaderboard, where a strip
+of all the lists switches between them.
 `GET /api/forever/namegame/overview` returns all nine previews and their counts from the same snapshot.
 The overall expanded view uses `?view=all`; category views use `?category=wordplay`, for example.
 The public API at `GET /api/forever/namegame`
@@ -120,8 +122,10 @@ figures, talent split and primary professions with their skill (gold when maxed)
 also shows item level, achievements, quests, mounts, exalted reputations and honorable kills beside its own figure,
 headed by their board icons. On phones each row becomes a card instead of scrolling sideways; the extra record
 figures are left out there. Its name search keeps each character's global rank and
-does not change the podium. `/forever/raids` opens on every current raid together: guilds rank by bosses killed, then by who
-reached that count first. `?raid=` shows one raid, with its standings, first kills and recent guild kills. A killed boss's icon opens
+does not change the podium. Its search, filters and page, like those of the leveling board, are kept in the URL.
+On phones the filters of every board fold behind a **Filters** button. `/forever/raids` opens on every current raid together: guilds rank by bosses killed, then by who
+reached that count first. `?raid=` shows one raid, with its standings, first kills and recent guild kills. Standings show the first 25 guilds until
+the rest are asked for. A row of boss icons is one tab stop, moved along with the arrow keys. A killed boss's icon opens
 its log, there and on guild pages. Verified 10 December 2026.
 
 **Gear, talents, professions, PvP, statistics and achievements** of every character from level 10 come from
@@ -392,8 +396,8 @@ population as the leaderboard, with observed levels 1–60. Pending, paused, rej
 unfetched and US characters are excluded. Independently confirmed characters retain
 the existing exception to guild hiding. No retail collections are involved.
 
-The page includes faction and ruleset pies with a faction × ruleset table, all sixty
-level bins, class and race counts/shares, and a centered race × class heatmap.
+The page includes all sixty level bins, class and race counts/shares, the faction split of each
+ruleset as 100% bars with their counts, and a centered race × class heatmap.
 Skyborne is split by faction in the race bars and matrix. Unknown race/class values
 remain explicit categories; zero heatmap cells are empty and transparent. Nonzero
 cells use a teal-to-orange scale from the smallest to the largest observed count,
@@ -407,8 +411,8 @@ Characters are absent before their first observation. Characters without valid
 history appear only today. Historical views use **current metadata and current
 visibility**, not archived race/class/ruleset or moderation states; only levels and
 observation times are recorded historically. Days across DST have their actual
-23/24/25-hour boundaries. Both sliders sit in a compact strip beneath the level
-distribution. The minimum-level slider (1–60 inclusive) filters population charts
+23/24/25-hour boundaries. Both sliders sit in a compact strip at the top of the
+page. The minimum-level slider (1–60 inclusive) filters population charts
 and totals, while the level histogram keeps the entire selected day's distribution:
 levels below the cutoff are gray, with unchanged heights and full-population tooltip
 percentages. The Leveling activity chart uses each character's level on the sampled
@@ -679,11 +683,12 @@ automatically linked.
 
 The public UI follows the Forever Armory's dark earthy surfaces, gold accents,
 and class-colored names. The hub has the character and guild search with a toggle
-under it that opens the suggestion form for missing entries; a search with no matches also offers it. Its summary uses the existing analytics,
+under it that opens the suggestion form for missing entries; a search with no matches also offers it. Its summary, a strip of figures linking to their pages, uses the existing analytics,
 guild and Namegame snapshots. The five latest level-60 milestones require an earlier
 observation below 60 and are ordered by the first observation at 60. The subpages share a header with
 the brand and title, centered Characters/Guilds/Raids/Analytics/Namegame navigation, and
-the same search box. On phones the search takes its own row above the navigation.
+the same search box. It stays in view while scrolling; on phones it does not, the search takes its own row and the
+navigation sits at the bottom of the screen. Character and guild pages carry the name, read from the address, in their title.
 
 Search uses `GET /api/forever/hub/search?q=&limit=` (limit 1–50, default 6), which returns matching
 characters and guilds plus total counts. Each snapshot's names are normalized and sorted once, so a
@@ -694,7 +699,7 @@ none. The results page offers the suggestion form when nothing matches.
 Sign-in returns to the current page,
 including its filters. The home card links to the Forever hub.
 The EU-only leaderboard spans the content width. Race, class, guild, faction, ruleset,
-level and update time have separate columns; Twitch is the optional last column.
+level and update time have separate columns; a Twitch icon beside the name links to a character's channel.
 Guild, race, class, faction and ruleset filters apply before pagination. Their options
 come from all published EU characters. On mobile the table scrolls horizontally
 with character identity pinned. Dates use Finnish numeric formatting and

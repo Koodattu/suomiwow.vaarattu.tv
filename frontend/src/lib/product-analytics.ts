@@ -92,7 +92,7 @@ const actions = {
   character_board: ["/forever/characters"],
 };
 type Action = keyof typeof actions;
-const guildOrder = ["sizeDesc", "sizeAsc", "activeDesc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;
+const guildOrder = ["sizeDesc", "sizeAsc", "activeDesc", "new60Desc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;
 const schema = {
   discovery_action: { action: Object.keys(actions) as Action[] },
   directory_selection: { position: ["1_10", "11_20", "21_50", "51_plus"], sort: guildOrder, filtered: [true, false] },

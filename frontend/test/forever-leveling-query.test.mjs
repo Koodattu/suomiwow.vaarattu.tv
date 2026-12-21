@@ -12,7 +12,17 @@ runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Modul
     foreverApi: async (...args) => { calls.push(args); args[3]?.throwIfAborted(); return { characters: [] }; },
   },
 });
-const { foreverLevelingOptions, emptyForeverFilters, foreverLevelingRefetchInterval } = exports;
+const { foreverLevelingOptions, emptyForeverFilters, foreverLevelingRefetchInterval, readForeverLevelingRequest } = exports;
+
+test("the address decides the filters, search and page, ignoring what it can't mean", () => {
+  const read = query => { const params = new URLSearchParams(query); return JSON.parse(JSON.stringify(readForeverLevelingRequest(key => params.get(key)))); };
+  const none = { ...emptyForeverFilters };
+  assert.deepEqual(read(""), { filters: none, page: 1 });
+  assert.deepEqual(read("className=Mage&twitch=only&search=N%C3%A4%C3%A4t%C3%A4&page=4&utm_source=x"),
+    { filters: { ...none, className: "Mage", twitch: "only", search: "Näätä" }, page: 4 });
+  for (const page of ["0", "-2", "1.5", "abc", "99999999"]) assert.equal(read(`page=${page}`).page, 1);
+  assert.equal(read(`search=${"a".repeat(150)}`).filters.search.length, 100);
+});
 
 test("revisited snapshots refresh before their source data exceeds one minute", () => {
   const now = Date.parse("2026-11-08T12:00:00Z");

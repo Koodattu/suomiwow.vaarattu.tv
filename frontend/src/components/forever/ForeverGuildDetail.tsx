@@ -5,12 +5,12 @@ import { useJourney, usePageOutcome } from "@/components/ProductAnalytics";
 import Image from "next/image";
 import Link from "next/link";
 import { FiArrowLeft } from "react-icons/fi";
-import { Suspense, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useNow, useTranslations } from "next-intl";
 import { GuildDirectoryBackLink, GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { CharacterIdentity, classColor, Faction, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, ProfessionSkills, Skeleton, SkeletonLines, TalentSplit } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, classColor, Faction, FilterBar, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, ProfessionSkills, Skeleton, SkeletonLines, TalentSplit } from "@/components/forever/ForeverShared";
 import { ClassIcon, GuildBadge, RaidIcon, recordBoardIcons, SpecIcon } from "@/components/forever/ForeverIcons";
 import { BossCount, BossIcons, guildBosses, KillTime, RaidOpens, raidStatus } from "@/components/forever/ForeverRaidParts";
 import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRaiderIoUrl, foreverRouteIdentity } from "@/lib/forever-api";
@@ -143,25 +143,25 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
   const classes = useMemo(() => [...new Set(guild.roster.flatMap(member => member.className ? [member.className] : []))].sort(), [guild]);
   const pageCount = Math.max(1, Math.ceil(roster.length / guildPageSize));
   const currentPage = Math.min(page, pageCount);
+  const top = useRef<HTMLElement>(null);
   const reset = () => { setSearch(""); setClassName(""); setPage(1); };
-  return <section className={styles.rosterSection} aria-labelledby="forever-guild-roster">
+  return <section ref={top} className={styles.rosterSection} aria-labelledby="forever-guild-roster">
     <h3 id="forever-guild-roster" className={styles.rosterHeading}>{t("guilds.roster")}</h3>
     <div className={world.board}>
-      <div className={world.filterBar}>
-        <FilterSearch label={t("guilds.searchRoster")} value={search} onChange={value => { journey?.discover("roster_filter"); setSearch(value); setPage(1); }} />
+      <FilterBar active={className ? 1 : 0} onClear={search || className ? reset : undefined}
+        search={<FilterSearch label={t("guilds.searchRoster")} value={search} onChange={value => { journey?.discover("roster_filter"); setSearch(value); setPage(1); }} />}
+        end={<>
+          <span role="status">{search || className ? t("guilds.rosterCount", { count: roster.length, total: guild.rosterCount }) : t("rosterCount", { count: guild.rosterCount })}</span>
+          <ForeverPager page={currentPage} pages={pageCount} onPage={value => { journey?.discover("roster_page"); setPage(value); }} label={t("guilds.pages")} />
+        </>}>
         <label>{t("className")}<select className={world.select} value={className} onChange={event => { journey?.discover("roster_filter"); setClassName(event.target.value); setPage(1); }}>
-          <option value="">{t("records.allClasses")}</option>{classes.map(name => <option key={name} value={name}>{name}</option>)}
+          <option value="">{t("all")}</option>{classes.map(name => <option key={name} value={name}>{name}</option>)}
         </select></label>
         <label>{t("guilds.sort")}<select className={world.select} value={sort} onChange={event => { journey?.discover("roster_sort"); setSort(event.target.value as RosterSort); setPage(1); }}>
           {sorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
         </select></label>
-        {(search || className) && <button className={world.clearButton} onClick={reset}>{t("clearFilters")}</button>}
-        <div className={world.barEnd}>
-          <span role="status">{t("guilds.rosterCount", { count: roster.length, total: guild.rosterCount })}</span>
-          <ForeverPager page={currentPage} pages={pageCount} onPage={value => { journey?.discover("roster_page"); setPage(value); }} label={t("guilds.pages")} />
-        </div>
-      </div>
-      {roster.length ? <div className={styles.scroll} tabIndex={0} role="region" aria-label={t("guilds.rosterScroll")}>
+      </FilterBar>
+      {roster.length ? <div className={world.tableScroll} tabIndex={0} role="region" aria-label={t("guilds.rosterScroll")}>
         <table className={`${world.table} ${styles.table}`}>
           <thead><tr>
             <th scope="col" className={world.characterCell}>{t("character")}</th>{ranked && <th scope="col">{t("guilds.rank")}</th>}
@@ -192,7 +192,8 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
           </tr>; })}</tbody>
         </table>
       </div> : <p className={world.empty}>{t(search || className ? "guilds.noMembers" : guild.lastFetchedAt ? "guilds.emptyRoster" : "guilds.awaitingRoster")}</p>}
-      {pageCount > 1 && <div className={world.boardFoot}><span /><ForeverPager page={currentPage} pages={pageCount} onPage={value => { journey?.discover("roster_page"); setPage(value); }} label={t("guilds.pages")} /></div>}
+      {pageCount > 1 && <div className={world.boardFoot}><span /><ForeverPager page={currentPage} pages={pageCount} label={t("guilds.pages")}
+        onPage={value => { journey?.discover("roster_page"); setPage(value); top.current?.scrollIntoView({ block: "start" }); }} /></div>}
     </div>
   </section>;
 }

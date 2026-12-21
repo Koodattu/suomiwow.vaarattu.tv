@@ -7,8 +7,9 @@ import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
+import { FiArrowDown, FiArrowUp } from "react-icons/fi";
 import { GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { classColor, FactionIcon, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager } from "@/components/forever/ForeverShared";
+import { classColor, FactionIcon, FilterBar, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, TableSkeleton } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
 import { foreverGuildPath } from "@/lib/forever-api";
 import { emptyGuildFilters, filterForeverGuilds, type ForeverDirectoryGuild, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type GuildSort } from "@/lib/forever-guilds";
@@ -29,6 +30,31 @@ function ClassMix({ classes }: { classes: ForeverDirectoryGuild["classes60"] }) 
   </span>;
 }
 
+/** The columns in order, with the sorts each heading offers: a second click on a sorted one takes the next. */
+const columns: { label: string; sorts: GuildSort[]; className?: string; hint?: string }[] = [
+  { label: "guild", sorts: ["nameAsc", "nameDesc"] },
+  { label: "guilds.guildMaster", sorts: [], className: styles.master },
+  { label: "guilds.members", sorts: ["sizeDesc", "sizeAsc"], className: styles.number },
+  { label: "guilds.activeShort", sorts: ["activeDesc"], className: styles.number, hint: "guilds.activeHint" },
+  { label: "guilds.new60Short", sorts: ["new60Desc"], className: styles.number, hint: "guilds.new60Hint" },
+  { label: "guilds.itemLevelShort", sorts: ["itemLevelDesc"], className: styles.number },
+  { label: "guilds.classes60", sorts: ["level60Desc"] },
+  { label: "guilds.raidsShort", sorts: ["progressDesc"] },
+  { label: "guilds.founded", sorts: ["foundedAsc"], className: styles.number },
+];
+
+function ColumnHeadings({ sort, onSort }: { sort: GuildSort; onSort: (sort: GuildSort) => void }) {
+  const t = useTranslations("forever");
+  return <div className={styles.columnHeadings} role="group" aria-label={t("guilds.sort")}>{columns.map(({ label, sorts, className, hint }) => {
+    if (!sorts.length) return <span key={label} className={className}>{t(label)}</span>;
+    const next = sorts[(sorts.indexOf(sort) + 1) % sorts.length], current = sorts.includes(sort);
+    return <button key={label} type="button" className={className} aria-pressed={current} aria-label={`${t(label)}: ${t(`guilds.sorts.${current ? sort : next}`)}`}
+      title={hint && t(hint)} onClick={() => { if (next !== sort) onSort(next); }}>
+      {t(label)}{current && (sort.endsWith("Asc") ? <FiArrowUp aria-hidden="true" /> : <FiArrowDown aria-hidden="true" />)}
+    </button>;
+  })}</div>;
+}
+
 function GuildDirectory() {
   const t = useTranslations("forever"), locale = useLocale(), params = useSearchParams();
   const state = useMemo(() => readGuildDirectoryQuery(params), [params]);
@@ -38,7 +64,7 @@ function GuildDirectory() {
   const guilds = useMemo(() => filterForeverGuilds(query.data?.guilds ?? [], state, state.sort, locale), [query.data, state, locale]);
   const pageCount = Math.max(1, Math.ceil(guilds.length / guildPageSize));
   const currentPage = Math.min(state.page, pageCount);
-  const filtered = !!(state.search || state.faction || state.ruleset);
+  const active = [state.faction, state.ruleset].filter(Boolean).length, filtered = active > 0 || !!state.search;
   const journey = useJourney();
   usePageOutcome({ surface: "forever_directory", status: query.isPending ? "loading"
     : query.error ? "failed" : guilds.length ? "ready" : "empty" });
@@ -62,33 +88,29 @@ function GuildDirectory() {
     results.current?.focus({ preventScroll: true });
   }
   return <section className={styles.directory} aria-label={t("guilds.title")}>
-    <div className={world.filterBar}>
-      <FilterSearch label={t("guilds.search")} value={state.search} onChange={search => update({ search })} />
+    <FilterBar active={active} onClear={filtered ? () => update(emptyGuildFilters) : undefined}
+      search={<FilterSearch label={t("guilds.search")} value={state.search} onChange={search => update({ search })} />}
+      end={query.data && <>
+        <span role="status">{t(filtered ? "guilds.count" : "guilds.totalCount", { count: guilds.length, total: query.data.guilds.length })}</span>
+        <ForeverPager page={currentPage} pages={pageCount} onPage={changePage} label={t("guilds.pages")} />
+      </>}>
       {(["ruleset", "faction"] as const).map(field => <label key={field}>{t(field)}
         <select className={world.select} value={state[field]} onChange={event => update({ [field]: event.target.value })}>
-          <option value="">{t(field === "ruleset" ? "allRulesets" : "guilds.allFactions")}</option>
+          <option value="">{t("all")}</option>
           {[...new Set([...(query.data?.guilds ?? []).map(guild => guild[field] || "unknown"), ...(state[field] ? [state[field]] : [])])].sort().map(value =>
             <option key={value} value={value}>{value === "unknown" ? t("statistics.unknown") : field === "faction" && ["Horde", "Alliance"].includes(value) ? t(`factions.${value.toLowerCase()}`) : value}</option>)}
         </select>
       </label>)}
-      <label>{t("guilds.sort")}<select className={world.select} value={state.sort} onChange={event => update({ sort: event.target.value as GuildSort })}>
+      {/* The headings sort where there is room for them. */}
+      <label className={styles.sortSelect}>{t("guilds.sort")}<select className={world.select} value={state.sort} onChange={event => update({ sort: event.target.value as GuildSort })}>
         {guildSorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
       </select></label>
-      {filtered && <button className={world.clearButton} onClick={() => update(emptyGuildFilters)}>{t("clearFilters")}</button>}
-      {query.data && <div className={world.barEnd}>
-        <span role="status">{t(filtered ? "guilds.count" : "guilds.totalCount", { count: guilds.length, total: query.data.guilds.length })}</span>
-        <ForeverPager page={currentPage} pages={pageCount} onPage={changePage} label={t("guilds.pages")} />
-      </div>}
-    </div>
+    </FilterBar>
     {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} disabled={query.isFetching} onClick={() => void query.refetch()}>{t(query.isFetching ? "loading" : "progress.tryAgain")}</button></div>}
-    {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
+    {query.isPending && <TableSkeleton />}
     {query.data && <div className={styles.directoryResults} ref={results} tabIndex={-1}>
       {guilds.length ? <>
-        <div className={styles.columnHeadings} aria-hidden="true">
-          <span>{t("guild")}</span><span className={styles.master}>{t("guilds.guildMaster")}</span><span className={styles.number}>{t("guilds.members")}</span>
-          <span className={styles.number}>{t("guilds.activeShort")}</span><span className={styles.number}>{t("guilds.new60Short")}</span>
-          <span className={styles.number}>{t("guilds.itemLevelShort")}</span><span>{t("guilds.classes60")}</span><span>{t("guilds.raidsShort")}</span><span className={styles.number}>{t("guilds.founded")}</span>
-        </div>
+        <ColumnHeadings sort={state.sort} onSort={sort => update({ sort })} />
         <ul className={styles.guildList}>
           {guilds.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map((guild, index) => <li key={guild._id}>
             <Link onNavigate={() => journey?.directorySelection((currentPage - 1) * guildPageSize + index + 1, state.sort, filtered)}

@@ -8,7 +8,7 @@
 .main { min-width: 0; }
 
 /* Section rail */
-.rail { position: sticky; top: 16px; z-index: 20; }
+.rail { position: sticky; top: calc(var(--bar-height) + 16px); z-index: 20; }
 .rail ul { display: grid; gap: 2px; }
 .rail a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border-radius: 6px; color: #9bafc0; font: 600 13px/1.25 Arial, sans-serif;
   transition: color .15s, background .15s; }
@@ -19,7 +19,7 @@
 
 /* Hero: identity bar, then the character among its gear. */
 /* The render's transparent margins run wide; clip sideways only, at the hero edge, far from the figure. */
-.hero { position: relative; overflow-x: clip; border-radius: 12px; scroll-margin-top: 16px;
+.hero { position: relative; overflow-x: clip; border-radius: 12px; scroll-margin-top: calc(var(--bar-height) + 16px);
   background: radial-gradient(ellipse 45% 70% at 50% 58%, color-mix(in srgb, var(--class-color) 24%, transparent), transparent 70%),
     radial-gradient(ellipse 80% 40% at 50% 100%, #00000088, transparent 70%), linear-gradient(180deg, #0e202f, #0a1218 80%); }
 .heroBar { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 24px; padding: 14px 22px 4px; }
@@ -138,7 +138,7 @@ a.slotLink:focus-visible { outline: 2px solid #efd58d; outline-offset: 0; }
 
 /* Bento grid of the remaining sections */
 .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.tile { min-width: 0; padding: 18px 20px 20px; border-radius: 12px; background: var(--tile); scroll-margin-top: 16px; }
+.tile { min-width: 0; padding: 18px 20px 20px; border-radius: 12px; background: var(--tile); scroll-margin-top: calc(var(--bar-height) + 16px); }
 .tile[data-span="third"] { grid-column: span 2; }
 .tile[data-span="twoThirds"] { grid-column: span 4; }
 .tile[data-span="full"] { grid-column: 1 / -1; }
@@ -270,10 +270,10 @@ a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1
 
 @media (max-width: 1250px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .rail { top: 0; margin: 0 -4px; padding: 6px 4px; background: #0b1319ee; backdrop-filter: blur(6px); }
-  .rail ul { display: flex; overflow-x: auto; scrollbar-width: thin; }
+  .rail { top: var(--bar-height); margin: -16px -16px 0; padding: 6px 0; background: #0b1319f2; }
+  .rail ul { display: flex; overflow-x: auto; padding: 0 12px; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 16px calc(100% - 28px), transparent); }
   .rail a { flex-shrink: 0; white-space: nowrap; }
-  .hero, .tile { scroll-margin-top: 64px; }
+  .hero, .tile { scroll-margin-top: calc(var(--bar-height) + 64px); }
   .heroBar { grid-template-columns: auto minmax(0, 1fr) auto; }
   .quickStats { grid-column: 1 / -1; grid-row: 3; }
 }
@@ -284,6 +284,9 @@ a.talentFace:hover img, a.talentFace:hover .talentFallback { box-shadow: 0 0 0 1
   .freshness p { text-align: left; }
   .bento { grid-template-columns: minmax(0, 1fr); }
   .tile[data-span] { grid-column: 1 / -1; }
+}
+@media (max-width: 540px) {
+  .rail { margin-inline: -12px; }
 }
 @media (max-width: 760px) {
   .paperdoll { grid-template-columns: minmax(0, 1fr); padding: 0 12px 16px; }

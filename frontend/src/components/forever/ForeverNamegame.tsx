@@ -6,7 +6,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import ForeverHeader from "@/components/forever/ForeverHeader";
-import { FilterSearch, ForeverErrorMessage } from "@/components/forever/ForeverShared";
+import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
+import { FilterSearch, ForeverErrorMessage, useCurrentTabInView } from "@/components/forever/ForeverShared";
 import { namegameOptions, namegameOverviewOptions, readNamegameRequest } from "@/lib/forever-namegame-query";
 import world from "@/components/forever/forever.module.css";
 import styles from "./namegame.module.css";
@@ -24,13 +25,13 @@ function NamegameOverview() {
         const href = board.category ? `/forever/namegame?category=${board.category}` : "/forever/namegame?view=all";
         const prefetch = () => void client.prefetchQuery(namegameOptions({ category: board.category, search: "", sort: "score-desc" }, 1));
         return <section key={board.category} className={styles.preview} aria-label={title}>
-          <header className={styles.previewHeader}><h2>{title}</h2><span>{t("namegame.count", { count: board.total })}</span></header>
+          <h2><Link className={styles.previewHeader} href={href} onMouseEnter={prefetch} onFocus={prefetch} aria-label={t("namegame.viewCategory", { category: title })}>
+            {title}<span>{t("namegame.count", { count: board.total })}<FiArrowRight aria-hidden="true" /></span></Link></h2>
           {board.names.length ? <ol aria-label={title}>{board.names.map(entry => <li key={entry.rank} className={styles.row}>
             <span className={styles.rank} aria-label={t("namegame.rank", { rank: entry.rank })}>{entry.rank}</span>
             <div className={styles.identity}><strong>{entry.name}</strong></div>
             <b className={styles.score} aria-label={t("namegame.points", { score: entry.score })}>{entry.score}</b>
           </li>)}</ol> : <p className={styles.previewEmpty}>{t("namegame.emptyCategory")}</p>}
-          <Link className={`${world.button} ${world.quietButton} ${styles.viewAll}`} href={href} onMouseEnter={prefetch} onFocus={prefetch} aria-label={t("namegame.viewCategory", { category: title })}>{t("namegame.viewAll")} <span aria-hidden="true">→</span></Link>
         </section>;
       })}
     </div> : <p className={world.empty}>{t("namegame.empty")}</p>)}
@@ -72,9 +73,13 @@ function NamegameBoard() {
     results.current?.focus({ preventScroll: true });
   }
   const reset = () => updateQuery({ search: "", sort: "score-desc", page: "1" });
-  const title = t(category ? `namegame.categories.${category}` : "namegame.overall");
+  const strip = useCurrentTabInView<HTMLElement>(category);
   return <>
-    <div className={styles.boardHeading}><Link href="/forever/namegame" className={styles.backLink}>← {t("namegame.leaderboards")}</Link><h2>{title}</h2></div>
+    <nav ref={strip} className={styles.categories} aria-label={t("namegame.category")}>
+      <Link href="/forever/namegame"><FiArrowLeft aria-hidden="true" />{t("namegame.leaderboards")}</Link>
+      {["", ...(data?.categories ?? (category ? [category] : []))].map(key => <Link key={key} scroll={false} aria-current={key === category ? "page" : undefined}
+        href={key ? `/forever/namegame?category=${key}` : "/forever/namegame?view=all"}>{t(key ? `namegame.categories.${key}` : "namegame.overall")}</Link>)}
+    </nav>
     <div className={`${world.filterBar} ${styles.controls}`}>
       <FilterSearch label={t("namegame.search")} value={search} placeholder={t("namegame.searchPlaceholder")} onChange={value => updateQuery({ search: value, page: "1" })} />
       <label>{t("namegame.sort")}

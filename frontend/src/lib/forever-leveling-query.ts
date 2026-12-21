@@ -4,6 +4,13 @@ import { foreverApi, type ForeverBoard } from "./forever-api";
 export const emptyForeverFilters = { guild: "", race: "", className: "", faction: "", ruleset: "", twitch: "", search: "" };
 export type ForeverFilters = typeof emptyForeverFilters;
 
+/** The leveling filters, search and page that the address asks for. */
+export function readForeverLevelingRequest(get: (key: string) => string | null) {
+  const filters = Object.fromEntries(Object.keys(emptyForeverFilters).map(key => [key, get(key) ?? ""])) as ForeverFilters;
+  const page = get("page") ?? "";
+  return { filters: { ...filters, search: filters.search.slice(0, 100) }, page: /^[1-9]\d{0,6}$/.test(page) ? Number(page) : 1 };
+}
+
 export function foreverLevelingRefetchInterval(data?: Pick<ForeverBoard, "generatedAt">, now = Date.now()) {
   const generatedAt = Date.parse(data?.generatedAt || "");
   // A revisited/prefetched query may already contain an older server snapshot.

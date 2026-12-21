@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
-import { CharacterIdentity, FilterSearch, ForeverErrorMessage, ForeverPager, ForeverUpdated, GuildColumn, openRow, ProfessionSkills, TalentSplit } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, FilterBar, FilterSearch, ForeverErrorMessage, ForeverPager, ForeverUpdated, GuildColumn, openRow, ProfessionSkills, TableSkeleton, TalentSplit } from "@/components/forever/ForeverShared";
 import { recordBoardIcons } from "@/components/forever/ForeverIcons";
 import ForeverPodium from "@/components/forever/ForeverPodium";
+import { useBoardAddress } from "@/components/forever/useBoardAddress";
 import { getRankColor } from "@/lib/utils";
 import { foreverCharacterPath, type ForeverRecordBoard } from "@/lib/forever-api";
 import { foreverRecordsOptions, readForeverRecordsRequest } from "@/lib/forever-queries";
@@ -16,65 +17,41 @@ import styles from "@/components/forever/boards.module.css";
 // The figures shown beside the ranked one, when it is not one of them.
 const statBoards: ForeverRecordBoard[] = ["itemLevel", "achievements", "questsCompleted", "mounts", "exalted", "honorableKills"];
 
-/** The records URL with some parameters changed; empty values and page 1 are left out. */
-export function recordsHref(pathname: string, current: string, values: Record<string, string | number>) {
-  const next = new URLSearchParams(current);
-  for (const [key, value] of Object.entries(values)) { if (value === "" || value === 1 && key === "page") next.delete(key); else next.set(key, String(value)); }
-  const text = next.toString();
-  return text ? `${pathname}?${text}` : pathname;
-}
-
 /** One records board with its podium, filters and rank-preserving search. The board comes from `?board=`. */
 export default function ForeverRecordsBoard() {
   const t = useTranslations("forever"), format = useFormatter();
-  const params = useSearchParams(), router = useRouter(), pathname = usePathname();
+  const params = useSearchParams(), router = useRouter(), top = useRef<HTMLElement>(null);
   const { board, filters, search, request } = readForeverRecordsRequest(key => params.get(key));
-  const [input, setInput] = useState(search), [shownSearch, setShownSearch] = useState(search);
-  // Back and forward navigation can change the search without typing.
-  if (search !== shownSearch) {
-    setShownSearch(search);
-    if (input.trim() !== search) setInput(search);
-  }
+  const { input, setInput, update } = useBoardAddress(search);
   const query = useQuery({ ...foreverRecordsOptions(request), placeholderData: keepPreviousData });
-  const href = (values: Record<string, string | number>) => recordsHref(pathname, params.toString(), values);
-  const update = (values: Record<string, string | number>) => router.replace(href({ page: 1, ...values }), { scroll: false });
-  // The search applies after a short pause in typing and stays in the URL, so a rank can be shared.
-  useEffect(() => {
-    const term = input.trim();
-    if (term === search) return;
-    const timer = setTimeout(() => router.replace(recordsHref(pathname, window.location.search, { page: 1, search: term }), { scroll: false }), 200);
-    return () => clearTimeout(timer);
-  }, [input, search, pathname, router]);
   const data = query.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const goTo = (next: number) => router.replace(href({ page: next }), { scroll: false });
   const figure = (key: ForeverRecordBoard, amount: number) => key === "itemLevel" ? format.number(amount, { maximumFractionDigits: 1 }) : format.number(amount);
   const value = (amount: number) => figure(board, amount);
   const stats = statBoards.filter(key => key !== board);
-  const filtered = Object.values(filters).some(Boolean) || !!search;
+  const active = Object.values(filters).filter(Boolean).length, filtered = active > 0 || !!search;
   return <>
     {data && <ForeverPodium label={t("records.podium")} entries={data.podium.map(row => ({ id: row.id, rank: row.rank, name: row.name, className: row.className,
       href: foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id }), renderUrl: row.renderUrl, avatarUrl: row.avatarUrl,
       detail: row.guild ? `‹${row.guild.name}›` : [row.spec?.name, row.className].filter(Boolean).join(" "), value: value(row.values[board] ?? 0) }))} />}
-    <section className={world.board} aria-label={t(`records.boards.${board}`)}>
-      <div className={world.filterBar}>
-        <FilterSearch label={t("records.search")} value={input} onChange={setInput} />
+    <section ref={top} className={world.board} aria-label={t(`records.boards.${board}`)}>
+      <FilterBar active={active} onClear={filtered ? () => { setInput(""); update({ className: "", guild: "", ruleset: "", faction: "", search: "" }); } : undefined}
+        search={<FilterSearch label={t("records.search")} value={input} onChange={setInput} />}
+        end={data && <>
+          <span role="status">{filtered ? t("records.count", { count: data.total, total: data.ranked }) : t("analytics.characterCount", { count: data.ranked })}</span>
+          <ForeverPager page={data.page} pages={pages} onPage={page => update({ page })} label={t("records.pages")} />
+        </>}>
         <label>{t("className")}<select className={world.select} value={filters.className} onChange={event => update({ className: event.target.value })}>
-          <option value="">{t("records.allClasses")}</option>{data?.filterOptions.className.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+          <option value="">{t("all")}</option>{data?.filterOptions.className.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
         <label>{t("guild")}<select className={world.select} value={filters.guild} onChange={event => update({ guild: event.target.value })}>
-          <option value="">{t("records.allGuilds")}</option>{data?.filterOptions.guild.map(guild => <option key={guild.slug} value={guild.slug}>{guild.name}</option>)}</select></label>
+          <option value="">{t("all")}</option>{data?.filterOptions.guild.map(guild => <option key={guild.slug} value={guild.slug}>{guild.name}</option>)}</select></label>
         <label>{t("ruleset")}<select className={world.select} value={filters.ruleset} onChange={event => update({ ruleset: event.target.value })}>
-          <option value="">{t("allRulesets")}</option>{data?.filterOptions.ruleset.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+          <option value="">{t("all")}</option>{data?.filterOptions.ruleset.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
         <label>{t("faction")}<select className={world.select} value={filters.faction} onChange={event => update({ faction: event.target.value })}>
-          <option value="">{t("records.allFactions")}</option>{data?.filterOptions.faction.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
-        {filtered && <button className={world.clearButton} onClick={() => { setInput(""); update({ className: "", guild: "", ruleset: "", faction: "", search: "" }); }}>{t("clearFilters")}</button>}
-        {data && <div className={world.barEnd}>
-          <span role="status">{t("records.count", { count: data.total, total: data.ranked })}</span>
-          <ForeverPager page={data.page} pages={pages} onPage={goTo} label={t("records.pages")} />
-        </div>}
-      </div>
+          <option value="">{t("all")}</option>{data?.filterOptions.faction.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+      </FilterBar>
       {query.error && <div className={`${styles.errorRow} ${styles.boardError}`}><ForeverErrorMessage error={query.error} /></div>}
-      {query.isPending && <p className={world.empty} role="status">{t("loading")}</p>}
+      {query.isPending && <TableSkeleton />}
       {data && <div aria-busy={query.isPlaceholderData || undefined} className={styles.results}>
         {data.rows.length ? <div className={world.tableScroll} role="region" aria-label={t(`records.boards.${board}`)} tabIndex={0}>
           <table className={`${world.table} ${world.recordsTable}`}>
@@ -104,7 +81,8 @@ export default function ForeverRecordsBoard() {
               </tr>; })}</tbody>
           </table>
         </div> : <p className={world.empty}>{t(filtered ? "records.noMatches" : "records.empty")}</p>}
-        {pages > 1 && <div className={world.boardFoot}><span /><ForeverPager page={data.page} pages={pages} onPage={goTo} label={t("records.pages")} /></div>}
+        {pages > 1 && <div className={world.boardFoot}><span /><ForeverPager page={data.page} pages={pages} label={t("records.pages")}
+          onPage={page => { update({ page }); top.current?.scrollIntoView({ block: "start" }); }} /></div>}
       </div>}
     </section>
   </>;

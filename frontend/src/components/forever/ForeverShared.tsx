@@ -1,10 +1,10 @@
 "use client";
 
-import { Fragment, useId, useState, type CSSProperties, type MouseEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useNow, useTranslations } from "next-intl";
-import { FiChevronLeft, FiChevronRight, FiSearch } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiSearch, FiSliders } from "react-icons/fi";
 import { useAuth } from "@/context/AuthContext";
 import { foreverApi, foreverGuildPath, foreverRace, foreverUpdateAge, formatForeverDate, ForeverApiError, ForeverWorker, isForeverStreamLive, type ForeverBuild, type ForeverCharacter, type ForeverSpec } from "@/lib/forever-api";
 import { SpecIcon } from "./ForeverIcons";
@@ -26,10 +26,51 @@ export function SkeletonLines({ lines = 4 }: { lines?: number }) {
   </span>;
 }
 
+/** Rows of a board whose first page is still loading. */
+export function TableSkeleton() {
+  const t = useTranslations("forever");
+  return <div className={styles.tableSkeleton}><p className="sr-only" role="status">{t("loading")}</p>
+    {Array.from({ length: 8 }, (_, index) => <Skeleton key={index} />)}</div>;
+}
+
 /** Table rows open their page from anywhere on the row; links inside keep their own target, and Ctrl/Cmd opens a new tab. */
 export function openRow(event: MouseEvent, href: string, router: { push: (href: string) => void }) {
   if ((event.target as HTMLElement).closest("a,button,input,select")) return;
   if (event.ctrlKey || event.metaKey) window.open(href, "_blank", "noopener"); else router.push(href);
+}
+
+/** Scrolls a sideways strip of tabs to its current one, when that changes. */
+export function useCurrentTabInView<T extends HTMLElement>(current: string | null) {
+  const strip = useRef<T>(null);
+  useEffect(() => {
+    const box = strip.current, tab = box?.querySelector("[aria-current]");
+    if (!box || !tab) return;
+    const { left, width } = tab.getBoundingClientRect(), outer = box.getBoundingClientRect();
+    box.scrollBy({ left: left + width / 2 - (outer.left + outer.width / 2) });
+  }, [current]);
+  return strip;
+}
+
+/**
+ * The bar above every table: search, filters, and the count and pages (`end`). On phones the filters fold behind a
+ * button that counts the ones in use, so the list itself starts higher up.
+ */
+export function FilterBar({ search, active, onClear, end, children }: {
+  search: ReactNode; active: number; /** Set while there is something to clear. */ onClear?: () => void; end?: ReactNode; children: ReactNode;
+}) {
+  const t = useTranslations("forever"), id = useId();
+  const [open, setOpen] = useState(false);
+  return <div className={styles.filterBar}>
+    {search}
+    <button type="button" className={styles.filterToggle} aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+      <FiSliders aria-hidden="true" />{t("filters")}{active > 0 && <b>{active}</b>}
+    </button>
+    <div id={id} className={styles.filters} data-open={open || undefined}>
+      {children}
+      {onClear && <button type="button" className={styles.clearButton} onClick={onClear}>{t("clearFilters")}</button>}
+    </div>
+    {end && <div className={styles.barEnd}>{end}</div>}
+  </div>;
 }
 
 /** The labelled name search that starts every filter bar. */
@@ -51,14 +92,16 @@ export function ForeverPager({ page, pages, onPage, label, disabled = false }: {
   </nav>;
 }
 
-export function StreamerLink({ character }: { character: ForeverCharacter }) {
+/** `compact` shows only the Twitch mark, and LIVE during a stream. */
+export function StreamerLink({ character, compact = false }: { character: ForeverCharacter; compact?: boolean }) {
   const t = useTranslations("forever"), now = useNow({ updateInterval: 30_000 });
   if (!character.twitchChannel) return null;
   const live = isForeverStreamLive(character, now.getTime());
-  return <a className={`${styles.streamer} ${live ? styles.streamerLive : ""}`} href={`https://www.twitch.tv/${encodeURIComponent(character.twitchChannel)}`} target="_blank" rel="noreferrer"
-    aria-label={t(live ? "watchLive" : "openTwitch", { channel: character.twitchChannel })}>
+  const label = t(live ? "watchLive" : "openTwitch", { channel: character.twitchChannel });
+  return <a className={`${styles.streamer} ${live ? styles.streamerLive : ""}`} title={compact ? label : undefined} href={`https://www.twitch.tv/${encodeURIComponent(character.twitchChannel)}`} target="_blank" rel="noreferrer"
+    aria-label={label}>
     <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M4 2 1 6v15h5v3l4-3h4l8-8V2H4zm16 10-4 4h-4l-3 3v-3H5V4h15v8zm-5-5h2v5h-2V7zm-5 0h2v5h-2V7z" /></svg>
-    {live && <strong>{t("live")}</strong>}<span>{character.twitchChannel}</span><span aria-hidden="true">↗</span>
+    {live && <strong>{t("live")}</strong>}{!compact && <><span>{character.twitchChannel}</span><span aria-hidden="true">↗</span></>}
   </a>;
 }
 
@@ -83,6 +126,7 @@ const classColors: Record<string, string> = {
 };
 // Lift Shaman blue just enough for small text on the dark board; keep the standard blue border.
 export function classColor(name?: string) { return name === "Shaman" ? "#2989E6" : classColors[name || ""] || "#d5cbb5"; }
+export const factionColors = { alliance: "#5794db", horde: "#c75750", unknown: "#b5be89" };
 export function Portrait({ character }: { character: Pick<ForeverCharacter, "avatarUrl" | "className"> }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const knownClass = !!classColors[character.className || ""];

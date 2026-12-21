@@ -142,6 +142,13 @@ function withEmbedMetadata(pathname: string, metadata: PageSeoCopy): PageSeoMeta
   };
 }
 
+/** A Forever profile's name as its address spells it; null for the section itself and for old addresses with an ID. */
+function getForeverProfileName(pathname: string) {
+  const segment = decodePathSegment(pathname.split("/")[3] ?? "");
+  if (!segment || /^[0-9a-f]{24}$/.test(segment)) return null;
+  return segment.split("-").map(word => word.charAt(0).toLocaleUpperCase("fi") + word.slice(1)).join(" ");
+}
+
 export function getPageMetadata(
   pathname: string,
   locale: Locale,
@@ -161,8 +168,8 @@ export function getPageMetadata(
     return withEmbedMetadata(pathname, { title: `Forever · ${copy.title}`, description: copy.description });
   }
   if (pathname === "/forever/guilds" || pathname.startsWith("/forever/guilds/")) {
-    const copy = (isEnglish ? en : fi).forever.guilds;
-    return withEmbedMetadata(pathname, { title: `Forever · ${copy.title}`, description: copy.description });
+    const copy = (isEnglish ? en : fi).forever.guilds, name = getForeverProfileName(pathname);
+    return withEmbedMetadata(pathname, { title: name ? `${name} · Forever` : `Forever · ${copy.title}`, description: copy.description });
   }
   if (pathname === "/forever/characters" || pathname === "/forever/raids" || pathname === "/forever/analytics") {
     const copy = (isEnglish ? en : fi).forever;
@@ -176,8 +183,8 @@ export function getPageMetadata(
     return withEmbedMetadata(pathname, { title: `Forever · ${copy.search.title}`, description: copy.hub.intro });
   }
   if (pathname.startsWith("/forever/characters/")) {
-    const copy = (isEnglish ? en : fi).forever;
-    return withEmbedMetadata(pathname, { title: `Forever · ${copy.profile.title}`, description: copy.hub.intro });
+    const copy = (isEnglish ? en : fi).forever, name = getForeverProfileName(pathname);
+    return withEmbedMetadata(pathname, { title: name ? `${name} · Forever` : `Forever · ${copy.profile.title}`, description: copy.hub.intro });
   }
   if (pathname.startsWith("/forever")) return withEmbedMetadata(pathname, {
     title: isEnglish ? "Forever · Leveling" : "Forever · Tasoseuranta",

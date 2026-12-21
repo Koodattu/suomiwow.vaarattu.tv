@@ -1,17 +1,17 @@
 "use client";
 
-import { type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps } from "recharts";
 import { useTranslations } from "next-intl";
 import { formatForeverDate, type ForeverAnalytics } from "@/lib/forever-api";
 import { levelAxisBreak } from "@/lib/forever-level-axis";
-import { classColor } from "./ForeverShared";
+import ForeverPopulation from "./ForeverPopulation";
+import { classColor, factionColors } from "./ForeverShared";
 import styles from "./analytics.module.css";
 
 const number = new Intl.NumberFormat("fi-FI", { maximumFractionDigits: 1 });
 const percent = (count: number, total: number) => `${number.format(total ? 100 * count / total : 0)} %`;
 const axis = { fill: "#9eb0bf", fontSize: 11 };
-const factionColors = { alliance: "#5794db", horde: "#c75750", unknown: "#b5be89" };
 const date = (timestamp: number) => new Intl.DateTimeFormat("fi-FI", { timeZone: "Europe/Helsinki", day: "numeric", month: "numeric" }).format(timestamp);
 
 /** A bar cut by the axis break: a slanted gap near its top and its true count above it. */
@@ -50,8 +50,8 @@ function PopulationBars({ title, entries, total, colored = false }: {
   </section>;
 }
 
-export default function ForeverAnalyticsCharts({ data, distribution = data.levels, distributionMaximum, minimumLevel = 1, controls }: {
-  data: ForeverAnalytics; distribution?: ForeverAnalytics["levels"]; distributionMaximum: number; minimumLevel?: number; controls?: ReactNode;
+export default function ForeverAnalyticsCharts({ data, distribution = data.levels, distributionMaximum, minimumLevel = 1 }: {
+  data: ForeverAnalytics; distribution?: ForeverAnalytics["levels"]; distributionMaximum: number; minimumLevel?: number;
 }) {
   const t = useTranslations("forever");
   const distributionTotal = distribution.reduce((sum, entry) => sum + entry.count, 0);
@@ -108,11 +108,11 @@ export default function ForeverAnalyticsCharts({ data, distribution = data.level
           </BarChart>
         </ResponsiveContainer>
       </div>
-      {controls}
     </section>
     {data.total === 0 ? <p className={`${styles.full} ${styles.note}`}>{t(distributionTotal ? "analytics.noMatches" : "emptyTitle")}</p> : <>
     <PopulationBars title={t("analytics.classes")} entries={data.classes} total={data.total} colored />
     <PopulationBars title={t("analytics.races")} entries={raceBars} total={data.total} />
+    <ForeverPopulation statistics={data.statistics} total={data.total} />
     <section className={`${styles.panel} ${styles.full}`} aria-labelledby="forever-matrix-title">
       <div className={styles.panelHeading}><h2 id="forever-matrix-title">{t("analytics.raceClass")}</h2>
         <span className={styles.heatLegend}><i aria-hidden="true" />{minimum === maximum ? number.format(maximum) : `${number.format(minimum)}–${number.format(maximum)}`} {t("charactersShort")}</span></div>
@@ -139,9 +139,9 @@ export default function ForeverAnalyticsCharts({ data, distribution = data.level
         </dl>
       </div>
       {activity.length ? <>
-        {controls && <p className={styles.note}>{data.onlineSince
+        <p className={styles.note}>{data.onlineSince
           ? t("analytics.activityRuleOnline", { since: new Intl.DateTimeFormat("fi-FI", { timeZone: "Europe/Helsinki", day: "numeric", month: "numeric", year: "numeric" }).format(Date.parse(data.onlineSince)) })
-          : t("analytics.activityRule")}</p>}
+          : t("analytics.activityRule")}</p>
         <div className={styles.legend}><span><i style={{ background: "#6cc8ef" }} />{t("analytics.active")}</span><span><i style={{ background: "#7b92a4" }} />{t("analytics.observed")}</span></div>
         <div className={styles.chart}>
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
