@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ArmoryError, armoryUrl, characterRenders, fetchForeverCharacter, fetchForeverPageEquipment, parseArmoryInput, parseArmoryUrl, parseCharacterPage, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
-import { parseEquipment } from "../src/features/forever/forever-details";
+import { ArmoryError, armoryUrl, fetchForeverCharacter, fetchForeverPageSections, parseArmoryInput, parseArmoryUrl, parseCharacterPage, parseCharacterSummary, parseRoster, retryAfter } from "../src/features/forever/forever-armory";
+import { parseCharacterMedia, parseEquipment } from "../src/features/forever/forever-details";
 import { armoryQueueHealth, coveredMemberSchedule, detailRecheckDelay, failureDelay, guestNetwork, MINUTE, nextLowLevelRecheckAt, nextRosterFetchAt, refreshDelay, refreshState, ROSTER_INTERVAL, validateProgress } from "../src/features/forever/forever-policy";
 
 const identity = { region: "eu" as const, slug: "test-hero" };
@@ -32,8 +32,7 @@ test("Forever URL parsing canonicalizes Unicode and rejects retail, arbitrary ho
 test("character summaries keep the profile fields, the save time and Blizzard's character ID", () => {
   const result = parseCharacterSummary(summary, identity, savedAt);
   assert.deepEqual(result, { ...identity, name: "Test Hero", level: 12, className: "Paladin", race: "Human", faction: "Alliance", ruleset: "Normal",
-    gender: "female", guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448,
-    avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" });
+    gender: "female", guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448 });
   assert.equal(parseCharacterSummary({ ...summary, guild: undefined }, identity, savedAt).guild, null);
   const now = Date.parse("2026-11-05T12:00:00Z");
   assert.equal(parseCharacterSummary(summary, identity, null, now).sourceUpdatedAt.getTime(), now, "without Last-Modified the read time stands in");
@@ -48,11 +47,6 @@ test("character identity follows Unicode names and rejects a different character
     { ...summary, level: "12" }, { ...summary, ruleset: null }, { ...summary, character_class: {} }]) {
     assert.throws(() => parseCharacterSummary(invalid, identity, savedAt), ArmoryError);
   }
-});
-test("renders derive from the character ID as Blizzard files them", () => {
-  // Both URLs were returned by the profile media endpoint for these IDs.
-  assert.equal(characterRenders("eu", 2118448).renderUrl, "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-main-raw.png");
-  assert.equal(characterRenders("eu", 535990).avatarUrl, "https://render.worldofwarcraft.com/forever-eu/character/182/535990-avatar.jpg");
 });
 test("roster members are named from the static class and race indexes; mismatches are rejected", () => {
   const guild = { region: "eu" as const, slug: "test-guild" };
@@ -191,8 +185,7 @@ const pageCharacter = { name: "Test", surname: "Hero", slug: "test-hero", region
 const armoryPage = (character: Record<string, unknown>) =>
   `<html><script>var other = { "character": null };</script><script>var characterProfileInitialState = ${JSON.stringify({ character, summary: {} })};</script></html>`;
 const pageProfile = { ...identity, name: "Test Hero", level: 60, className: "Paladin", race: "Human", faction: "Alliance", ruleset: "Normal", gender: "female",
-  guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448,
-  avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" };
+  guild: { region: "eu", slug: "test-guild", name: "Test Guild" }, sourceUpdatedAt: savedAt, blizzardId: 2118448 };
 
 test("the public Armory page yields the same character summary, and rejects another, outdated or malformed character", () => {
   const now = savedAt.getTime() + 60_000;
@@ -246,17 +239,21 @@ test("a profile the API cannot find is read from the public Armory page; a page 
   assert.deepEqual(requested, ["eu.api.blizzard.com"], "only a 404 falls back to the page");
 });
 
-test("equipment on the public Armory page reads as the profile API's equipment, and a page that cannot stand in keeps the 404", async (t) => {
+test("equipment and images on the public Armory page read as the profile API's, and a page that cannot stand in keeps the 404", async (t) => {
   // The page keys each equipped item by slot, in the profile API's `equipped_items` entry shape.
   const hood = { item: { id: 100 }, slot: { type: "HEAD", name: "Head" }, name: "Known Hood", quality: { type: "RARE" }, inventory_type: { type: "HEAD" },
     item_subclass: { name: "Cloth" }, armor: { value: 68 }, stats: [{ type: { type: "INTELLECT" }, value: 10, display: { display_string: "+10 Intellect" } }],
     requirements: { level: { value: 54, display_string: "Requires Level 54" } }, durability: { display_string: "Durability 19 / 50" } };
   const staff = { item: { id: 200 }, slot: { type: "MAIN_HAND" }, name: "Known Staff", quality: { type: "EPIC" }, inventory_type: { type: "TWOHWEAPON" } };
-  let page: () => Response = () => new Response(armoryPage({ ...pageCharacter, gear: { weapon: staff, head: hood } }), { status: 200 });
+  let page: () => Response = () => new Response(armoryPage({ ...pageCharacter, gear: { weapon: staff, head: hood },
+    media: { "main-raw": { url: "https://render.worldofwarcraft.com/forever-eu/character/6856/48/2118448-main-raw.png" }, avatar: null } }), { status: 200 });
   t.mock.method(globalThis, "fetch", async () => page());
   const notFound = new ArmoryError("not_found", 404);
 
-  const gear = parseEquipment(await fetchForeverPageEquipment(identity, notFound), identity.slug);
+  const sections = await fetchForeverPageSections(identity, notFound);
+  assert.deepEqual(parseCharacterMedia(sections.media, identity, savedAt), { avatarUrl: null,
+    renderUrl: "https://render.worldofwarcraft.com/forever-eu/character/6856/48/2118448-main-raw.png?v=1793872800" });
+  const gear = parseEquipment(sections.equipment, identity.slug);
   assert.deepEqual(gear.map(item => [item.slot, item.id, item.name, item.quality]), [["head", 100, "Known Hood", "RARE"], ["weapon", 200, "Known Staff", "EPIC"]]);
   assert.deepEqual([gear[0].armor, gear[0].stats, gear[0].requiredLevel, gear[0].durability], ["68 Armor", [{ type: "INTELLECT", text: "+10 Intellect" }], 54, "Durability 19 / 50"]);
 
@@ -264,6 +261,6 @@ test("equipment on the public Armory page reads as the profile API's equipment, 
     () => new Response(armoryPage({ ...pageCharacter, isOutdated: true, gear: { head: hood } }), { status: 200 }),
     () => new Response(armoryPage({ ...pageCharacter, surname: "Other", gear: { head: hood } }), { status: 200 })]) {
     page = failing;
-    await assert.rejects(fetchForeverPageEquipment(identity, notFound), (error: unknown) => error === notFound);
+    await assert.rejects(fetchForeverPageSections(identity, notFound), (error: unknown) => error === notFound);
   }
 });

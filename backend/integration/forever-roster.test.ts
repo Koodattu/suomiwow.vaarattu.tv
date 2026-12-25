@@ -20,7 +20,7 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
   const member = (slug: string, level = 20): ForeverMember => ({ region: "eu", slug, name: slug.replace(/-/g, " "),
     level, className: "Mage", race: "Human", faction: "Alliance" });
   const profile = (slug: string, level = 20): ForeverProfile => ({ ...member(slug, level), race: "Human", faction: "Alliance",
-    ruleset: "Normal", avatarUrl: null, sourceUpdatedAt: new Date(Date.now() - MINUTE), guild: guildIdentity });
+    ruleset: "Normal", sourceUpdatedAt: new Date(Date.now() - MINUTE), guild: guildIdentity });
   const info: ForeverGuildData = { name: "Test Guild", faction: "Alliance", ruleset: "PvP", crest: null, foundedAt: new Date(1000) };
   const guild = () => ForeverGuild.create({ ...guildIdentity, status: "approved", nextFetchAt: new Date(0), rosterPollingVersion: 1 });
   const tracked = (slug: string, extra: Record<string, unknown> = {}) => ForeverCharacter.create({ ...profile(slug),
@@ -72,7 +72,7 @@ test("roster-driven polling (isolated replica-set database)", { skip: !uri }, as
       assert.equal(b?.blizzardId, 535990);
       const stored = (await ForeverGuild.findOne(guildIdentity).lean())!.roster;
       assert.deepEqual(stored.slice(0, 2).map(entry => entry.rank), [0, undefined], "guild ranks are stored with the roster");
-      assert.equal(b?.avatarUrl, "https://render.worldofwarcraft.com/forever-eu/character/182/535990-avatar.jpg", "portraits derive from the roster's character ID");
+      assert.equal(b?.avatarUrl, "portrait", "a roster names no images, so the last known portrait stays");
       assert.equal(b?.sourceUpdatedAt?.getTime(), second.sourceUpdatedAt?.getTime(), "roster must not invent source timestamps");
       assert.equal(b?.history[1]?.source, "roster"); assert.equal(b?.history[1]?.sourceUpdatedAt, undefined);
       const newMember = await find("new-member");

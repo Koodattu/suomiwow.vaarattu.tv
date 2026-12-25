@@ -7,8 +7,7 @@ export interface ForeverIdentity { region: ForeverRegion; slug: string }
 export type ForeverGender = "male" | "female";
 export interface ForeverProfile extends ForeverIdentity {
   name: string; level: number; className: string; race: string; faction: string;
-  /** Blizzard's character ID; the portrait and render URLs derive from it. */
-  blizzardId?: number; avatarUrl?: string | null; ruleset: string;
+  blizzardId?: number; ruleset: string;
   /** Picks the character's 3D model; absent when Blizzard did not say. */
   gender?: ForeverGender;
   /** When Blizzard last saved the character (the response's Last-Modified). */
@@ -88,12 +87,6 @@ const gender = (value: any) => {
   return known ? { gender: known } : {};
 };
 
-/** Blizzard files renders under the character ID modulo 256; the profile media endpoint returns these same URLs. */
-export function characterRenders(region: ForeverRegion, id: number) {
-  const base = `https://render.worldofwarcraft.com/forever-${region}/character/${id % 256}/${id}`;
-  return { avatarUrl: `${base}-avatar.jpg`, renderUrl: `${base}-main-raw.png` };
-}
-
 /** Parses `/profile/wow/character/{slug}`. `lastModified` is the character's save time. */
 export function parseCharacterSummary(value: unknown, expected: ForeverIdentity, lastModified: Date | null, now = Date.now()): ForeverProfile {
   const character = record(value);
@@ -108,7 +101,7 @@ export function parseCharacterSummary(value: unknown, expected: ForeverIdentity,
     className: label(character.character_class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
     ruleset: label(character.ruleset?.name), guild, ...gender(character.gender),
     sourceUpdatedAt: lastModified && lastModified.getTime() <= now + 300_000 ? lastModified : new Date(now),
-    ...(id ? { blizzardId: id, avatarUrl: characterRenders(expected.region, id).avatarUrl } : {}) };
+    ...(id ? { blizzardId: id } : {}) };
 }
 
 export interface PlayableNames { classes: ReadonlyMap<number, string>; races: ReadonlyMap<number, string> }
@@ -246,14 +239,18 @@ export async function fetchForeverCharacter(identity: ForeverIdentity, since?: D
   return response.notModified ? null : parseCharacterSummary(response.body, identity, response.lastModified);
 }
 
+/** `/equipment` and `/character-media` documents. */
+export interface ForeverPageSections { equipment: unknown; media: unknown }
 /**
- * Equipment from the public Armory page, for a character whose profile sections answer 404 (see fetchForeverCharacter).
- * The page embeds each equipped item in the profile API's own shape, so this returns an `/equipment` document.
+ * Equipment and images from the public Armory page, for a character whose profile sections answer 404 (see
+ * fetchForeverCharacter). The page embeds each equipped item in the profile API's own shape and the same image URLs,
+ * so this returns both as the API's documents.
  */
-export function fetchForeverPageEquipment(identity: ForeverIdentity, notFound: ArmoryError): Promise<unknown> {
+export function fetchForeverPageSections(identity: ForeverIdentity, notFound: ArmoryError): Promise<ForeverPageSections> {
   return fromArmoryPage(identity, notFound, html => {
-    const gear = record(pageCharacter(html, identity).character.gear);
-    return { character: { slug: identity.slug }, equipped_items: Object.values(gear) };
+    const page = pageCharacter(html, identity).character, character = { slug: identity.slug };
+    return { equipment: { character, equipped_items: Object.values(record(page.gear)) },
+      media: { character, assets: Object.entries(page.media ?? {}).map(([key, image]) => ({ key, value: (image as { url?: unknown } | null)?.url })) } };
   });
 }
 
@@ -307,10 +304,10 @@ export function parseCharacterPage(html: string, expected: ForeverIdentity, now 
   return { ...expected, name, level: level(character.level),
     className: label(character.class?.name), race: label(character.race?.name), faction: label(character.faction?.name),
     ruleset: label(character.ruleset?.name), guild, ...gender(character.gender), sourceUpdatedAt: new Date(savedAt),
-    ...(id ? { blizzardId: id, avatarUrl: characterRenders(expected.region, id).avatarUrl } : {}) };
+    ...(id ? { blizzardId: id } : {}) };
 }
 
-export type ForeverProfileSection = "equipment" | "specializations" | "professions" | "pvp-summary" | "appearance" | "achievements" | "achievements/statistics";
+export type ForeverProfileSection = "equipment" | "specializations" | "professions" | "pvp-summary" | "appearance" | "character-media" | "achievements" | "achievements/statistics";
 export function fetchForeverSection(identity: ForeverIdentity, section: ForeverProfileSection): Promise<unknown> {
   return json(identity.region, characterPath(identity, section));
 }

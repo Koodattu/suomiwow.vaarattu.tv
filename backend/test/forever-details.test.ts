@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { averageItemLevel, creditedGuild, detailMediaKeys, gearTooltip, groupKills, mergeBossKills, mergeRaidCriteria, parseAchievements, parseAppearance,
+import { averageItemLevel, creditedGuild, detailMediaKeys, gearTooltip, groupKills, mergeBossKills, mergeRaidCriteria, parseAchievements, parseAppearance, parseCharacterMedia,
   parseEquipment, parseProfessions, parsePvpSummary, parseSpecializations, parseStatistics, type KillEntry, type StoredBoss } from "../src/features/forever/forever-details";
 import { FOREVER_RAIDS, raidClearAchievement, raidCriterion, raidFor } from "../src/features/forever/forever-raid-catalog";
 
@@ -67,6 +67,34 @@ test("tooltips follow the game's order and take Blizzard's missing effects from 
   assert.deepEqual(merged.effects, [spirit, hit, "Chance on hit: Wounds the target.", use],
     "each line Blizzard lacks is added, even beside its own Equip line; lines it has are kept once; Wowhead's proc notes are dropped");
   assert.deepEqual(merged.stats, ["+17 Strength", "+10 Stamina", "+2 Mana Regeneration per 5 sec"], "mana regeneration is no Equip line, so it stays");
+});
+
+test("an effect both sources know is shown once, with Blizzard's amounts for the wearer", () => {
+  const [gauntlets] = parseEquipment(equipment, slug);
+  const effects = (own: string[], wowhead: string[]) => gearTooltip({ ...gauntlets, stats: [], spells: own }, wowhead).effects;
+  // Abysswalker Greathammer on a paladin whose talents add 6% Holy damage, 25 December 2026.
+  const holy = (damage: string) => `Chance on hit: Deal ${damage} Holy damage to the target. Deals 3 times as much damage to Undead and Demons.`;
+  assert.deepEqual(effects([holy("160 to 197")], ["Equip: +36 Attack Power against Undead.", holy("151 to 185")]),
+    ["Equip: +36 Attack Power against Undead.", holy("160 to 197")]);
+  assert.deepEqual(effects(["Equip: Harmful spell casts have a chance to deal 100 Arcane or Shadow damage."],
+    ["Equip: Improves your chance to get a critical strike by 1.0%.", "Equip: Harmful spell casts have a chance to deal 91 Arcane or Shadow damage. (10ms cooldown)"]),
+  ["Equip: Harmful spell casts have a chance to deal 100 Arcane or Shadow damage.", "Equip: Improves your chance to get a critical strike by 1.0%."]);
+  assert.deepEqual(effects(["Use: Increase Rage by 30. (1 Hr Cooldown)"], ["Use: Increase Rage by 30. (1 Hour Cooldown)"]), ["Use: Increase Rage by 30. (1 Hr Cooldown)"],
+    "Blizzard's wording wins, with the game's own cooldown");
+});
+
+test("character images keep Blizzard's own address and change with every read", () => {
+  const identity = { region: "eu" as const, slug }, readAt = new Date("2026-12-25T17:00:00Z");
+  const media = (avatar: string, render?: string) => ({ character, assets: [{ key: "avatar", value: avatar }, ...render ? [{ key: "main-raw", value: render }] : []] });
+  const base = "https://render.worldofwarcraft.com/forever-eu/character";
+  assert.deepEqual(parseCharacterMedia(media(`${base}/6856/28/3181084-avatar.jpg`, `${base}/6856/28/3181084-main-raw.png`), identity, readAt),
+    { avatarUrl: `${base}/6856/28/3181084-avatar.jpg?v=1798218000`, renderUrl: `${base}/6856/28/3181084-main-raw.png?v=1798218000` });
+  assert.deepEqual(parseCharacterMedia(media(`${base}/66/6899778-avatar.jpg`), identity, readAt), { avatarUrl: `${base}/66/6899778-avatar.jpg?v=1798218000`, renderUrl: null },
+    "characters not saved since early December keep the older address");
+  for (const url of ["https://example.com/forever-eu/character/28/1-avatar.jpg", "https://render.worldofwarcraft.com/forever-us/character/28/1-avatar.jpg", `${base}/28/1-main-raw.png`]) {
+    assert.equal(parseCharacterMedia(media(url), identity, readAt).avatarUrl, null);
+  }
+  assert.throws(() => parseCharacterMedia({ ...media(`${base}/28/1-avatar.jpg`), character: { ...character, slug: "someone-else" } }, identity, readAt));
 });
 
 test("tooltips of profiles stored as flattened lines keep their parts and the set count", () => {

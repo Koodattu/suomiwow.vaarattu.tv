@@ -32,6 +32,9 @@ export const detailTierLevels = (tier: typeof DETAIL_TIERS[number]) => ({ $gte: 
 export function detailRecheckDelay(level: number): number {
   return (DETAIL_TIERS.find(tier => level >= tier.min) ?? DETAIL_TIERS[DETAIL_TIERS.length - 1]).recheck;
 }
+// Blizzard changes Forever's items in patches and hotfixes, so item levels (Blizzard's) and effect lines (Wowhead's)
+// are read again this often. About 9,000 items make some 3,000 requests a day to each.
+export const ITEM_RECHECK = 3 * 24 * 60 * MINUTE;
 export const lowLevelCharacters = { $or: [{ level: { $gte: 1, $lt: MIN_PROFILE_LEVEL } },
   { level: null, rosterLevel: { $gte: 1, $lt: MIN_PROFILE_LEVEL } }] };
 
@@ -121,7 +124,7 @@ export function validateProgress(previous: { level?: number | null; sourceUpdate
       (previous.sourceUpdatedAt && next.sourceUpdatedAt < previous.sourceUpdatedAt)) throw new ArmoryError("stale_data");
 }
 
-// Visitors, signed in or not, may ask for a refresh that goes ahead of the queues. One costs about eight Blizzard
+// Visitors, signed in or not, may ask for a refresh that goes ahead of the queues. One costs about nine Blizzard
 // requests and one turn of the details worker, so each character has a cooldown, each visitor an hourly limit, and
 // everyone together a limit that leaves the workers most of their turns.
 export const REFRESH_COOLDOWN = 5 * MINUTE;

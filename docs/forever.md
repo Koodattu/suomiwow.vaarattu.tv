@@ -130,8 +130,9 @@ its log, there and on guild pages. Verified 10 December 2026.
 
 **Gear, talents, professions, PvP, statistics and achievements** of every character from level 10 come from
 the official profile API (`profile-forever-eu`): `/equipment`, `/specializations`, `/professions`, `/pvp-summary`,
-`/achievements`, `/achievements/statistics` and `/appearance` (the look, for the 3D character; a failed read keeps
-the last one rather than failing the character, unless it is a rate limit or authorization error). The Blizzard worker (`forever-blizzard.worker.ts`, lease
+`/achievements`, `/achievements/statistics`, `/appearance` (the look, for the 3D character) and `/character-media`
+(the images). A failed read of the last two keeps what was read before rather than failing the character, unless it is
+a rate limit or authorization error. The Blizzard worker (`forever-blizzard.worker.ts`, lease
 `blizzard`) reads a level 60 when the profile worker sees a new save (`statsNextCheckAt` set; null once read),
 so idle 60s cost nothing. Below 60 there is no save signal, so characters are checked on a schedule
 (`DETAIL_TIERS` in `forever-policy.ts`): levels 40 to 59 every 12 hours and levels 10 to 39 weekly, with
@@ -164,10 +165,16 @@ none is left; characters no longer shown, and failed reads, are skipped (`armory
 (`effectsNextCheckAt`) for Wowhead's Forever tooltip (`nether.wowhead.com/forever/tooltip/item/<id>`, the
 unofficial endpoint its tooltip script reads). The Wowhead worker (`forever-wowhead.ts`, lease `wowhead`)
 reads one item every two seconds and keeps only the "Equip:", "Use:" and "Chance on hit:" lines and the item level
-(`wowheadLevel`), once per item. Items read before the level was kept, and without a Blizzard level, are read once more.
+(`wowheadLevel`). Patches and hotfixes change Forever's items, so every item is read again three days after its last read
+(`ITEM_RECHECK`), as is Blizzard's item level: on 25 December 2026, when both were still read only once, 17 of 40 sampled
+Forever items had other effects on Wowhead than ours, and 11 another item level. The rest of a tooltip is as Blizzard
+reported it at the character's last details read, so a character not played since a patch can still show the item's old stats.
 A tooltip naming a different item, or a 404, is retried weekly. Other failures pause the worker for ten minutes.
-Tooltips add each Wowhead effect line Blizzard's lack (without Wowhead's "Proc chance" notes), so the
-character's own enchants, durability and set count still come from Blizzard. Blizzard lists bonuses such as
+Tooltips add the Wowhead effect lines Blizzard's lack (without Wowhead's "Proc chance" and "10ms cooldown" notes).
+Blizzard's amounts include the wearer's talents ("Deal 160 to 197 Holy damage" on a paladin where Wowhead's says "151 to
+185"), so an "Equip:" line is matched by its wording without the numbers; Wowhead's "Use:" and "Chance on hit:" lines are
+used only where Blizzard has none of that kind, as the two always listed equally many (954 item and effect combinations
+on 25 December 2026). The character's own enchants, durability and set count still come from Blizzard. Blizzard lists bonuses such as
 spell power, hit or attack power as stats; once Wowhead's "Equip:" lines are read they replace them, and
 until then those stats show as green lines. Bonus armor and mana or health regeneration stay as stats, as
 Wowhead shows them. A comparison of 85 worn items on 5 December 2026 found nothing else Wowhead has that
@@ -175,10 +182,18 @@ Blizzard lacks, apart from item levels (below). Should Wowhead change or block t
 back to Blizzard's data. Clicking an item opens Wowhead in a new tab and keeps our tooltip shut until the pointer
 comes back to the slot or focus moves to another element. Paperdoll columns form no stacking layers of their own,
 so an open tooltip is never covered by another slot. A tooltip opened by the mouse sits above and right of the
-cursor and follows it, as on Wowhead; keyboard focus and touch keep it beside the slot. Enchantments and each
+cursor and follows it, as on Wowhead, turning below it rather than under the sticky top bar; keyboard focus and touch keep it beside the slot. Enchantments and each
 kind of effect (Equip, Chance on hit, Use) are set apart by a small gap. Talents come from the active talent group (see **Talent trees** below). Sections are
-stored in `forever_character_details`, beside the character, so leaderboard scans stay small. The render and
-portrait URLs derive from Blizzard's character ID (`render.worldofwarcraft.com/forever-eu/character/<id % 256>/<id>-…`).
+stored in `forever_character_details`, beside the character, so leaderboard scans stay small.
+
+**Renders and portraits** are Blizzard's files, at the addresses `/character-media` names. Since early December 2026 a
+newly saved character's are filed under `render.worldofwarcraft.com/forever-eu/character/<number>/<id % 256>/<id>-…`; the
+number cannot be worked out from anything else Blizzard sends. The older address without it still answers, with an image
+that no longer changes. Every details read stores the addresses, and characters not read since (`imagesReadAt` missing)
+are read separately, up to four per worker turn, highest level first. Blizzard replaces the files without changing their
+addresses, so ours end in `?v=<time of the read>`, which Blizzard ignores: after each read browsers and the image cache
+load the image again. The render proxy (`/api/ccg/render`) keeps Forever renders for an hour, against 30 days for the
+collectible cards' renders, and the image optimizer for at least four.
 
 **3D character.** The gear tile draws the character with Wowhead's model viewer (`ForeverModelViewer.tsx`),
 the one on Wowhead's item pages, and shows the render image until the model has loaded, or for good when there
@@ -304,12 +319,13 @@ Guilds rank by bosses killed, then by full clear, then by when they
 reached that count.
 
 **Item level** is not in Forever's profile API. Each new item ID is queued in
-`forever_items` and looked up once in `static-forever-eu`, then `static-classic1x-eu`. A fallback result is
+`forever_items` and looked up in `static-forever-eu`, then `static-classic1x-eu`. A fallback result is
 accepted only when its name matches the item Forever shows, or is its base name when Forever shows a random
 suffix ("Heavy Lamellar Helm" for "Heavy Lamellar Helm of the Tiger"; `sameItemName`). Wowhead tooltips are
-matched the same way. Suffixed items rejected before that was allowed were queued again once. Resolved levels are permanent. Missing items are
+matched the same way. Suffixed items rejected before that was allowed were queued again once. Resolved levels are read again every three days, as patches change them. Missing items are
 retried weekly. Blizzard withholds many new Forever items from its catalogs, though it still serves their
-icons; those take the item level from Wowhead's tooltip (see above) where it has one. The average uses the 17 equipment slots: empty slots count as zero and a two-hander counts twice.
+icons; those take the item level from Wowhead's tooltip (see above) where it has one. So do items only Classic's
+catalog lists, as Forever changed the level of some (Quel'Serrar and other raid items among them). The average uses the 17 equipment slots: empty slots count as zero and a two-hander counts twice.
 Unknown items are left out of the average. Level 60 characters with at most two unknown items are ranked,
 and each row shows its unknown count.
 
@@ -649,9 +665,9 @@ is read only as the character summary fallback described below.
 | Members' level, class and race IDs, faction, character ID | `/data/wow/guild/<slug>/roster` |
 | Guild name, faction, ruleset, crest, founding time | `/data/wow/guild/<slug>` |
 | Character level, class, race, faction, ruleset, guild, character ID; save time as `Last-Modified` | `/profile/wow/character/<slug>` |
-| Gear, talents, professions, PvP, achievements, statistics, look | the seven character sections above |
+| Gear, talents, professions, PvP, achievements, statistics, look, images | the eight character sections above |
 | Class and race names | `playable-class/index`, `playable-race/index` (`static-forever-eu`, read daily) |
-| Item levels | `/data/wow/item/<id>` (`static-forever-eu`, then `static-classic1x-eu`); Wowhead's tooltip where both lack the item |
+| Item levels | `/data/wow/item/<id>` (`static-forever-eu`, then `static-classic1x-eu`); Wowhead's tooltip before Classic's, whose level Forever sometimes changed |
 | Icons | `/data/wow/media/<kind>/<id>` (`static-forever-eu`) |
 | Item effects Blizzard leaves out | Wowhead: `nether.wowhead.com/forever/tooltip/item/<id>` (not Blizzard) |
 | Item and transmog looks for the 3D character | wago.tools game tables, branch `wowf` (not Blizzard) |
@@ -673,8 +689,8 @@ the JSON it embeds as `characterProfileInitialState`: the same fields, the save 
 unchanged, like a 304. The page answers 500 for a character that does not exist, so when it fails, lacks the
 data, names another character or is marked outdated, the API's 404 stands and missing-character retirement
 works as before; a 429 or Retry-After from the page pauses the queue like the API's. The details worker
-does the same for gear: when the profile sections answer 404, it reads the equipment the page embeds, which
-is in the API's own `equipped_items` shape, and saves it as the API's would be, with item and icon lookups
+does the same for gear: when the profile sections answer 404, it reads the equipment and image addresses the page embeds; the equipment
+is in the API's own `equipped_items` shape and is saved as the API's would be, with item and icon lookups
 queued as usual. The page's equipment includes transmogs. Talents, professions, PvP, achievements, statistics and
 the look come only from the profile API, so for these characters they stay as last read.
 

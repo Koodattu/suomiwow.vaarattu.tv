@@ -62,13 +62,15 @@ test("profile details are read by level tier, and alts matched by shared account
       case "professions": return { character, primaries: [] };
       case "pvp-summary": return { character, honorable_kills: 0, pvp_rank: 0 };
       case "appearance": return { character, customizations: [] };
+      case "character-media": return { character, assets: [] };
       case "achievements": return { character, total_points: 0, achievements: achievements[slug] };
       case "achievements/statistics": return { character, categories: [] };
     }
   };
   const requests: string[] = [];
   const runner = new ForeverBlizzardRunner({
-    section: async (identity, section) => { requests.push(`${identity.slug}:${section}`); return payload(identity.slug, section); },
+    // Images are left out: characters whose addresses are old are read apart from the tiers too (forever-details.test.ts).
+    section: async (identity, section) => { if (section !== "character-media") requests.push(`${identity.slug}:${section}`); return payload(identity.slug, section); },
     item: async () => null, media: async () => null,
     // Every section shares the last save time: an unchanged one answers 304.
     achievements: async (identity, since) => {
@@ -87,7 +89,7 @@ test("profile details are read by level tier, and alts matched by shared account
   // Within a tier, the longest due goes first; never-read characters in the order they were added.
   assert.deepEqual(reads, ["paa-hahmo:first", "vieras-hahmo:first", "vanha-alt:first", "pieni-alt:first", "uusi-alt:first"],
     "one character per turn: level 60s first, then 40 to 59, then 10 to 39; below 10 never");
-  assert.equal(requests.length, 5 * 7, "a first read takes all seven sections");
+  assert.equal(requests.length, 5 * 7, "a first read takes all seven other sections");
   const due = async (id: mongoose.Types.ObjectId) => (await ForeverCharacter.findById(id).lean())?.statsNextCheckAt;
   const hours = (date: Date | null | undefined) => date ? Math.round((date.getTime() - Date.now()) / 3_600_000) : date;
   assert.equal(await due(main._id), null, "a level 60 waits for its next save");

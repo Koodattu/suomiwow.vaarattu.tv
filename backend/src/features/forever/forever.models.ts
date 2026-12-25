@@ -18,6 +18,8 @@ const characterSchema = new Schema({
   }, { _id: false }) },
   twitchChannel: String, twitchIsLive: Boolean, twitchCheckedAt: Date, twitchNextCheckAt: Date,
   name: String, level: Number, className: String, race: String, faction: String, ruleset: String, avatarUrl: String, blizzardId: Number,
+  // When Blizzard's current image addresses were last read (forever-blizzard.worker.ts).
+  imagesReadAt: Date,
   gender: { type: String, enum: ["male", "female"] },
   // When a roster member below 60 was queued for the one profile read that brings its gender (see forever-policy.ts).
   genderRequestedAt: Date,

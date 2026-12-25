@@ -1,4 +1,4 @@
-import { ArmoryError } from "./forever-armory";
+import { ArmoryError, type ForeverIdentity } from "./forever-armory";
 import { RAID_ACHIEVEMENTS } from "./forever-raid-catalog";
 
 // Parsers for the official profile API sections of a level 60 character: equipment, talents,
@@ -131,13 +131,20 @@ const EFFECT_KINDS = ["Equip", "Chance on hit", "Use"];
 const effectKind = (line: string) => /^(Equip|Chance on hit|Use):/.exec(line)?.[1];
 const effectRank = (line: string) => { const index = EFFECT_KINDS.indexOf(effectKind(line) ?? ""); return index < 0 ? EFFECT_KINDS.length : index; };
 
-// Wowhead's own notes, which the game does not show.
-const withoutWowheadNotes = (line: string) => line.replace(/\s*\(Proc chance:[^)]*\)$/, "");
-const sameLine = (line: string) => line.toLowerCase().replace(/\s+/g, " ").trim();
-/** Blizzard's effects plus each of Wowhead's that Blizzard lacks (Blizzard omits most "Equip:" effects). */
+// Wowhead's own notes, such as "(Proc chance: 15%, 3s cooldown)" and "(100ms cooldown)", which the game does not show.
+const withoutWowheadNotes = (line: string) => line.replace(/\s*\((?:Proc chance:[^)]*|[\d.]+(?:ms|s|m|h) cooldown)\)$/, "");
+// Blizzard's amounts include the wearer's own talents ("160 to 197" where the item says "151 to 185"), so the same
+// effect is told by its wording alone.
+const wording = (line: string) => line.toLowerCase().replace(/\d[\d.,]*/g, "#").replace(/\s+/g, " ").trim();
+/**
+ * Blizzard's effects plus those of Wowhead's that Blizzard lacks. Blizzard omits most "Equip:" effects but never some of
+ * an item's "Use:" or "Chance on hit:" effects, so Wowhead's of those kinds only stand in where Blizzard has none; the
+ * two word some of them differently.
+ */
 function effectLines(own: readonly string[], wowhead: readonly string[] | null | undefined): string[] {
-  const known = new Set(own.map(sameLine));
-  const added = (wowhead ?? []).map(withoutWowheadNotes).filter(line => !known.has(sameLine(line)));
+  const known = new Set(own.map(wording)), kinds = new Set(own.map(effectKind));
+  const added = (wowhead ?? []).map(withoutWowheadNotes)
+    .filter(line => effectKind(line) === "Equip" ? !known.has(wording(line)) : !kinds.has(effectKind(line)));
   return [...own, ...added].sort((a, b) => effectRank(a) - effectRank(b));
 }
 
@@ -250,6 +257,24 @@ export function parseAppearance(payload: unknown, slug: string): ForeverCustomiz
     const optionId = integer(object(entry.option)?.id), choiceId = integer(object(entry.choice)?.id);
     return optionId && choiceId ? { optionId, choiceId } : null;
   }, 40);
+}
+
+export interface ForeverCharacterImages { avatarUrl: string | null; renderUrl: string | null }
+/**
+ * Parses `/character-media`: the portrait and the full-body render, or null for one that is missing or not a character
+ * image on Blizzard's render host. Blizzard replaces the files without changing their addresses, so each address
+ * carries when it was read: browsers and our image cache then load the image again after every read. Blizzard ignores the query.
+ */
+export function parseCharacterMedia(payload: unknown, identity: ForeverIdentity, readAt: Date): ForeverCharacterImages {
+  const document = object(payload);
+  checkCharacter(document, identity.slug);
+  const assets = new Map(listOf(document!.assets, asset => { const key = text(asset.key), url = text(asset.value, 300); return key && url ? [key, url] as const : null; }));
+  const image = (key: string, extension: string) => {
+    const url = assets.get(key);
+    return url && new RegExp(`^https://render\\.worldofwarcraft\\.com/forever-${identity.region}/character/(?:\\d+/)+\\d+-${key}\\.${extension}$`).test(url)
+      ? `${url}?v=${Math.floor(readAt.getTime() / 1000)}` : null;
+  };
+  return { avatarUrl: image("avatar", "jpg"), renderUrl: image("main-raw", "png") };
 }
 
 /** Parses `/pvp-summary`. */

@@ -53,9 +53,14 @@ export async function initializeForever({ maintenance = true } = {}) {
     { $set: { nextFetchAt: null, failures: 0 }, $unset: { errorCode: 1, refreshRequestedAt: 1, refreshQueuedAt: 1 } }, { timestamps: false });
   // Items stored before Wowhead effects were read join that queue once.
   await ForeverItem.updateMany({ effectsNextCheckAt: { $exists: false } }, { $set: { effectsNextCheckAt: new Date() } });
-  // Items Wowhead read before its item level was kept are read again once, where Blizzard has no level.
-  await ForeverItem.updateMany({ effects: { $type: "array" }, wowheadLevel: { $exists: false }, level: null },
-    { $set: { effectsNextCheckAt: new Date() } });
+  // Items read when a lookup was still final are read again: Forever's own first, as Blizzard rarely changes the rest.
+  // The times are spread out so that new items need not wait behind them.
+  const within = (from: number, hours: number) => ({ $dateAdd: { startDate: "$$NOW", unit: "second",
+    amount: { $floor: { $multiply: [{ $add: [from, { $multiply: [{ $rand: {} }, hours] }] }, 3600] } } } });
+  const classic = /^static-classic1x/;
+  await ForeverItem.updateMany({ effectsNextCheckAt: null, namespace: { $not: classic } }, [{ $set: { effectsNextCheckAt: within(0, 4) } }], { updatePipeline: true });
+  await ForeverItem.updateMany({ effectsNextCheckAt: null }, [{ $set: { effectsNextCheckAt: within(4, 4) } }], { updatePipeline: true });
+  await ForeverItem.updateMany({ nextCheckAt: null, level: { $ne: null } }, [{ $set: { nextCheckAt: within(0, 6) } }], { updatePipeline: true });
   await ForeverWorker.deleteOne({ _id: "level60" });
   await ForeverWorker.updateOne({ _id: "armory", onlineSince: { $exists: false } }, { $set: { onlineSince: new Date() } });
   // Items shown with a random suffix ("… of the Tiger") failed the name check against their base name before it

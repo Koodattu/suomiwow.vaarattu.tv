@@ -9,6 +9,7 @@ import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/f
 import { ForeverAppearance, ForeverCharacterDetail, ForeverItem, ForeverMedia, ForeverTalentTree, ForeverWowheadTalentTree } from "../src/features/forever/forever-details.models";
 import { ForeverRunner, initializeForever } from "../src/features/forever/forever.worker";
 import { ForeverBlizzardRunner } from "../src/features/forever/forever-blizzard.worker";
+import { ITEM_RECHECK } from "../src/features/forever/forever-policy";
 import { buildForeverRaids, foreverRaidsCache } from "../src/features/forever/forever-raids";
 import { foreverRecords, foreverRecordsCache, itemLevels } from "../src/features/forever/forever-records";
 import { publicGuildDetail } from "../src/features/forever/forever-guilds";
@@ -40,8 +41,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
 
   // A new save of a level 60 makes its details due; the first API read is unconditional.
   const profile: ForeverProfile = { region: "eu", slug: "varuste-sankari", name: "Varuste Sankari", level: 60, className: "Mage",
-    race: "Human", faction: "Alliance", ruleset: "Normal", gender: "male", sourceUpdatedAt: new Date(Date.now() - 60_000), guild: null, blizzardId: 2118448,
-    avatarUrl: "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-avatar.jpg" };
+    race: "Human", faction: "Alliance", ruleset: "Normal", gender: "male", sourceUpdatedAt: new Date(Date.now() - 60_000), guild: null, blizzardId: 2118448 };
   const since: (Date | null | undefined)[] = [];
   let summary: ForeverProfile | null = profile;
   const profiles = new ForeverRunner({ character: async (_identity, after) => { since.push(after); return summary; },
@@ -52,12 +52,13 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(saved?.profileLevel, 60); assert.equal(saved?.blizzardId, 2118448); assert.equal(saved?.gender, "male");
   assert.ok(saved?.statsNextCheckAt && saved.statsNextCheckAt <= new Date(), "details are due");
 
-  // The details worker reads seven sections per character, then item levels and icons once each.
+  // The details worker reads eight sections per character, then item levels and icons.
   // Whole seconds, as Blizzard reports them; future times are rejected as invalid.
   const killAt = Math.floor((Date.now() - 10 * 86_400_000) / 1000) * 1000;
   let latestKill = killAt;
   const onyxiaAt = killAt + 3_600_000;
   const finishedAt = Math.floor((dinged - hour / 2) / 1000) * 1000;
+  const images = "https://render.worldofwarcraft.com/forever-eu/character/6856/48/2118448";
   const names: (string | null | undefined)[] = [];
   const sections: string[] = [];
   const item = (slot: string, id: number, name: string, type: string) =>
@@ -77,6 +78,9 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
         // A failed appearance read must not hold back the rest of the profile.
         if (slug === "jasen-yksi") throw new ArmoryError("upstream_error", 500);
         return { character, customizations: own ? [{ option: { name: "Skin Color", id: 9034 }, choice: { id: 62211 } }] : [] };
+      case "character-media":
+        if (slug === "jasen-yksi") throw new ArmoryError("upstream_error", 500);
+        return { character, assets: own ? [{ key: "avatar", value: `${images}-avatar.jpg` }, { key: "main-raw", value: `${images}-main-raw.png` }] : [] };
       case "achievements": return { character, total_points: 0, achievements: [
         { id: 9, achievement: { name: "Artisan Tailor" }, criteria: { is_completed: true }, completed_timestamp: killAt - 86_400_000 },
         ...own ? [{ id: 61996, achievement: { id: 61996, name: "Master Mage" }, criteria: { is_completed: true }, completed_timestamp: finishedAt }] : [],
@@ -113,13 +117,19 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
     }
   };
   await drain();
-  assert.equal(sections.length, 4 * 7, "each level 60 is read once, seven sections each");
+  // Images aside, which are also read apart from the rest while a character's addresses are old.
+  const profileReads = () => sections.filter(section => !section.endsWith(":character-media"));
+  assert.equal(profileReads().length, 4 * 7, "each level 60 is read once, seven sections each");
+  const portrait = (await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean())!;
+  assert.match(portrait.avatarUrl!, /\/6856\/48\/2118448-avatar\.jpg\?v=\d+$/);
+  assert.ok(portrait.imagesReadAt);
   const customizations = async (slug: string) => (await ForeverCharacterDetail.findOne({ slug }).lean())?.armory?.customizations;
   assert.deepEqual(await customizations("varuste-sankari"), [{ optionId: 9034, choiceId: 62211 }]);
   assert.equal(await customizations("jasen-yksi"), undefined, "saved without a look after the appearance read failed");
   assert.deepEqual(names, ["Known Hood", "Known Staff", "Hidden Robe"], "lookups carry the name Forever shows");
   const items = await ForeverItem.find().sort({ _id: 1 }).lean();
-  assert.deepEqual(items.map(item => [item._id, item.level ?? null, item.nextCheckAt instanceof Date]), [[100, 66, false], [200, 63, false], [300, null, true]]);
+  assert.deepEqual(items.map(item => [item._id, item.level ?? null, item.nextCheckAt instanceof Date]), [[100, 66, true], [200, 63, true], [300, null, true]]);
+  assert.ok(Math.abs(items[0].nextCheckAt!.getTime() - Date.now() - ITEM_RECHECK) < 60_000, "a known level is read again, as patches change items");
   assert.ok(items[2].nextCheckAt!.getTime() > Date.now() + 6 * 86_400_000, "unknown items wait a week");
   const media = await ForeverMedia.find().sort({ _id: 1 }).lean();
   assert.deepEqual(media.map(entry => [entry._id, !!entry.icon, entry.nextCheckAt instanceof Date]), [["achievement:61996", true, false], ["achievement:684", true, false],
@@ -137,12 +147,22 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
     await ForeverWorker.updateOne({ _id: "blizzard" }, { $set: { nextRequestAt: new Date(0) } });
     await upgrader.tick();
   }
-  assert.deepEqual(sections.slice(4 * 7), ["varuste-sankari:equipment"], "one request, once");
+  assert.deepEqual(profileReads().slice(4 * 7), ["varuste-sankari:equipment"], "one request, once");
   const upgraded = (await ForeverCharacterDetail.findOne({ slug: "varuste-sankari" }).lean())!.armory!.gear as { name: string; stats?: unknown; lines?: unknown }[];
   assert.deepEqual(upgraded.map(item => [item.name, Array.isArray(item.stats), item.lines]), [["Known Hood", true, undefined],
     ["Hidden Robe", true, undefined], ["Known Staff", true, undefined]], "stored with its tooltip parts");
 
-  // Wowhead effects and levels: each queued item is read once, one per turn, under its own lease.
+  // An address worked out from the character's ID, as before Blizzard moved its images, is replaced without a new save.
+  const oldRender = "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-main-raw.png";
+  await ForeverCharacter.updateOne({ slug: "varuste-sankari" }, { $set: { avatarUrl: oldRender.replace("main-raw.png", "avatar.jpg") }, $unset: { imagesReadAt: 1 } });
+  await ForeverCharacterDetail.updateOne({ slug: "varuste-sankari" }, { $set: { "armory.renderUrl": oldRender } });
+  await ForeverWorker.updateOne({ _id: "blizzard" }, { $set: { nextRequestAt: new Date(0) } });
+  await new ForeverBlizzardRunner(fetchers).tick();
+  assert.match((await ForeverCharacter.findOne({ slug: "varuste-sankari" }).lean())!.avatarUrl!, /\/6856\//);
+  assert.match((await ForeverCharacterDetail.findOne({ slug: "varuste-sankari" }).lean())!.armory!.renderUrl!, /\/6856\//);
+  const read = sections.length;
+
+  // Wowhead effects and levels: each due item is read once, one per turn, under its own lease.
   const staffEquip = "Equip: Increases damage and healing done by magical spells and effects by up to 36.";
   await ForeverItem.create({ _id: 400, name: "Legacy Ring", level: 60 });
   await initializeForever();
@@ -160,22 +180,33 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.deepEqual(wowheadNames.sort(), ["Hidden Robe", "Known Hood", "Known Staff", "Legacy Ring"], "items stored before this feature are queued too");
   const effectRows = await ForeverItem.find().sort({ _id: 1 }).lean();
   assert.deepEqual(effectRows.map(row => [row._id, row.effects ?? null, row.effectsNextCheckAt instanceof Date]),
-    [[100, [], false], [200, [staffEquip], false], [300, null, true], [400, null, true]]);
+    [[100, [], true], [200, [staffEquip], true], [300, null, true], [400, null, true]]);
+  assert.ok(Math.abs(effectRows[1].effectsNextCheckAt!.getTime() - Date.now() - ITEM_RECHECK) < 60_000, "effects are read again, as patches change items");
   assert.ok(effectRows[2].effectsNextCheckAt!.getTime() > Date.now() + 6 * 86_400_000, "items Wowhead lacks wait a week");
   const wowheadWorker = await ForeverWorker.findById("wowhead").lean();
   assert.equal(wowheadWorker?.errorCode, "upstream_error");
   assert.ok(wowheadWorker!.nextRequestAt!.getTime() >= Date.now() + 29 * 60_000, "a rate limit pauses the worker for its Retry-After");
-  // An item Wowhead read before its level was kept, and unknown to Blizzard's catalog, is read once more.
-  await ForeverItem.create({ _id: 500, name: "Forever Band", effects: [], effectsCheckedAt: new Date(), effectsNextCheckAt: null });
-  await ForeverItem.updateOne({ _id: 400 }, { $set: { effectsNextCheckAt: null } });
+  // Items whose lookups were final before rechecks are scheduled again: Forever's own within hours, Classic's after them.
+  await ForeverItem.create([{ _id: 500, name: "Forever Band", effects: [], effectsCheckedAt: new Date(), effectsNextCheckAt: null },
+    { _id: 501, name: "Classic Band", level: 74, namespace: "static-classic1x-eu", effects: [], wowheadLevel: 70, nextCheckAt: null, effectsNextCheckAt: null }]);
+  const scheduledAt = Date.now();
   await initializeForever();
+  const [own, classic] = await ForeverItem.find({ _id: { $in: [500, 501] } }).sort({ _id: 1 }).lean();
+  const hoursAway = (at: Date | null | undefined) => (at!.getTime() - scheduledAt) / hour;
+  assert.ok(hoursAway(own.effectsNextCheckAt) > -.01 && hoursAway(own.effectsNextCheckAt) < 4.01);
+  assert.ok(hoursAway(classic.effectsNextCheckAt) > 3.99 && hoursAway(classic.effectsNextCheckAt) < 8.01);
+  assert.ok(hoursAway(classic.nextCheckAt) > -.01 && hoursAway(classic.nextCheckAt) < 6.01);
+  assert.equal(own.nextCheckAt, undefined, "a level Blizzard never had keeps its own schedule");
+  await initializeForever();
+  assert.equal((await ForeverItem.findById(500).lean())!.effectsNextCheckAt!.getTime(), own.effectsNextCheckAt!.getTime(), "a restart keeps the schedule");
+  await ForeverItem.updateOne({ _id: 500 }, { $set: { effectsNextCheckAt: new Date(0) } });
   await tickWowhead();
   assert.equal(wowheadNames[wowheadNames.length - 1], "Forever Band");
-  assert.deepEqual([...await itemLevels([100, 500])], [[100, 66], [500, 52]], "Blizzard's level wins; Wowhead's fills in where it has none");
-  await initializeForever();
-  await ForeverWorker.updateOne({ _id: "wowhead" }, { $set: { nextRequestAt: new Date(0) } });
-  await wowhead.tick();
-  assert.equal(wowheadNames.length, 5, "nothing is read twice, levels included");
+  assert.deepEqual([...await itemLevels([100, 500, 501])].sort((a, b) => a[0] - b[0]), [[100, 66], [500, 52], [501, 70]],
+    "the Forever catalog's level wins, then Wowhead's, then Classic's");
+  await tickWowhead();
+  assert.equal(wowheadNames.length, 5, "nothing is read again before it is due");
+  await ForeverItem.deleteOne({ _id: 501 });
   // Items with a random suffix that the earlier exact name check rejected are queued again for both lookups, once.
   const later = new Date(Date.now() + 7 * 86_400_000);
   await ForeverItem.create({ _id: 600, name: "Heavy Lamellar Helm of the Tiger", misses: 1, nextCheckAt: later, effectsMisses: 1, effectsNextCheckAt: later });
@@ -198,7 +229,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(unchanged?.statsNextCheckAt, null);
   assert.ok(unchanged!.nextFetchAt!.getTime() > Date.now() + hour, "level 60s are checked every two hours");
   await drain();
-  assert.equal(sections.length, 4 * 7 + 1, "nothing more is read");
+  assert.equal(sections.length, read, "nothing more is read");
 
   const raids = await buildForeverRaids();
   const deeps = raids.raids.find(raid => raid.key === "barrow-deeps")!;
@@ -270,7 +301,7 @@ test("level 60 profile details, statistics, item levels, icons, raids and record
   assert.equal(detail.profile?.specs[0].talents[0].icon, "https://render.worldofwarcraft.com/forever-eu/icons/56/spell-12846.jpg");
   assert.deepEqual(detail.profile?.professions, [{ name: "Tailoring", skill: 300, max: 300, primary: true, icon: null }], "an icon Blizzard lacks stays empty");
   assert.deepEqual([detail.profile?.honorableKills, detail.profile?.pvpRank, detail.profile?.records?.questsCompleted], [12, 2, 900]);
-  assert.equal(detail.profile?.renderUrl, "https://render.worldofwarcraft.com/forever-eu/character/48/2118448-main-raw.png");
+  assert.match(detail.profile!.renderUrl!, /\/forever-eu\/character\/6856\/48\/2118448-main-raw\.png\?v=\d+$/);
 
   const guildPage = await publicGuildDetail("kilta");
   assert.equal(guildPage.overview.level60, 3);
@@ -309,13 +340,18 @@ test("gear of a character the profile API cannot find is read from the public Ar
   const pages: string[] = [];
   const runner = new ForeverBlizzardRunner({
     achievements: async () => { throw new ArmoryError("not_found", 404); },
-    section: async () => { throw new Error("no section follows a missing achievements document"); },
+    section: async (_identity, section) => {
+      assert.equal(section, "character-media", "no other section follows a missing achievements document");
+      throw new ArmoryError("not_found", 404);
+    },
     item: async () => null, media: async () => null,
-    pageEquipment: async (identity, notFound) => {
+    pageSections: async (identity, notFound) => {
       pages.push(identity.slug);
       if (identity.slug !== "sivu-sankari") throw notFound;
-      return { character: { slug: identity.slug }, equipped_items: [{ item: { id: 100 }, slot: { type: "HEAD" }, name: "Known Hood",
-        quality: { type: "RARE" }, inventory_type: { type: "HEAD" }, item_subclass: { name: "Cloth" } }] };
+      const character = { slug: identity.slug };
+      return { equipment: { character, equipped_items: [{ item: { id: 100 }, slot: { type: "HEAD" }, name: "Known Hood",
+        quality: { type: "RARE" }, inventory_type: { type: "HEAD" }, item_subclass: { name: "Cloth" } }] },
+      media: { character, assets: [{ key: "main-raw", value: "https://render.worldofwarcraft.com/forever-eu/character/6856/49/8836401-main-raw.png" }] } };
     },
   });
   for (let index = 0; index < 2; index++) {
@@ -328,7 +364,7 @@ test("gear of a character the profile API cannot find is read from the public Ar
   assert.deepEqual((detail.gear as { name: string }[]).map(item => item.name), ["Known Hood"]);
   assert.deepEqual((detail.specs as { name: string }[]).map(spec => spec.name), ["Affliction"], "talents stay as last read");
   assert.ok(detail.fetchedAt.getTime() > earlier.getTime());
-  assert.equal(detail.renderUrl, "https://render.worldofwarcraft.com/forever-eu/character/49/8836401-main-raw.png");
+  assert.match(detail.renderUrl!, /\/6856\/49\/8836401-main-raw\.png\?v=\d+$/);
   assert.ok(await ForeverItem.exists({ _id: 100 }), "new items are queued for their item level");
   const [read, retried] = await Promise.all([shown._id, missing._id].map(id => ForeverCharacter.findById(id).lean()));
   assert.deepEqual([read?.statsNextCheckAt, read?.statsFailures], [null, 0], "read until the next save");

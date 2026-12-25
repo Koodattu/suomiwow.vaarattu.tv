@@ -37,10 +37,12 @@ export interface ForeverRecordRow {
 
 export async function itemLevels(ids: readonly number[]): Promise<Map<number, number>> {
   if (!ids.length) return new Map();
-  // Blizzard's catalog level first; Forever's own items, absent there, take Wowhead's.
+  // The level in Blizzard's Forever catalog first, then Wowhead's. The Classic catalog comes last: Forever changed the
+  // level of some items that only Classic's catalog lists.
   const rows = await ForeverItem.find({ _id: { $in: [...new Set(ids)] }, $or: [{ level: { $ne: null } }, { wowheadLevel: { $ne: null } }] })
-    .select("level wowheadLevel").lean();
-  return new Map(rows.map(row => [row._id as number, (row.level ?? row.wowheadLevel) as number]));
+    .select("level namespace wowheadLevel").lean();
+  return new Map(rows.map(row => [row._id as number,
+    (row.namespace?.startsWith("static-classic1x") ? row.wowheadLevel ?? row.level : row.level ?? row.wowheadLevel) as number]));
 }
 
 /** Icon URLs by `forever_media` key; icons not yet resolved are absent. */

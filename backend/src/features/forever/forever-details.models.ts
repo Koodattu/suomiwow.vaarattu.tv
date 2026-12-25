@@ -39,13 +39,12 @@ const detailSchema = new Schema({
 }, { timestamps: true, collection: "forever_character_details" });
 detailSchema.index({ region: 1, slug: 1 });
 
-// One row per item ID. Item data never changes, so a resolved level is permanent;
+// One row per item ID. Levels and effects are read again every ITEM_RECHECK (forever-policy.ts), as patches change items;
 // IDs missing from every catalog are retried weekly as Blizzard publishes new items.
-// `effects` are the item's effect lines from Wowhead (see forever-wowhead.ts), read once on the same terms.
 const itemSchema = new Schema({
   _id: { type: Number, required: true }, level: Number, name: String, namespace: String,
   checkedAt: Date, nextCheckAt: Date, misses: { type: Number, default: 0 },
-  // From Wowhead (forever-wowhead.ts): effect lines, and the item level used where `level` is unknown.
+  // From Wowhead (forever-wowhead.ts): effect lines, and the item level used where Forever's own catalog has none.
   effects: { type: [String], default: undefined }, wowheadLevel: Number, effectsCheckedAt: Date, effectsNextCheckAt: Date, effectsMisses: Number,
 }, { collection: "forever_items" });
 itemSchema.index({ nextCheckAt: 1, _id: 1 }, { partialFilterExpression: { nextCheckAt: { $type: "date" } } });

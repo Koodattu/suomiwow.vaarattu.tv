@@ -1,29 +1,32 @@
 import { randomUUID } from "node:crypto";
 import logger from "../../utils/logger";
-import { ArmoryError, characterRenders, FOREVER_MEDIA_KINDS, fetchForeverAchievements, fetchForeverItem, fetchForeverMedia, fetchForeverPageEquipment,
-  fetchForeverSection, type ForeverIdentity, type ForeverItemData, type ForeverMediaKind, type ForeverProfileSection } from "./forever-armory";
-import { detailMediaKeys, mergeBossKills, mergeRaidCriteria, parseAchievements, parseAppearance, parseEquipment, parseProfessions, parsePvpSummary,
-  parseSpecializations, parseStatistics, type ForeverCustomization, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
+import { ArmoryError, FOREVER_MEDIA_KINDS, fetchForeverAchievements, fetchForeverItem, fetchForeverMedia, fetchForeverPageSections,
+  fetchForeverSection, type ForeverIdentity, type ForeverItemData, type ForeverMediaKind, type ForeverPageSections, type ForeverProfileSection } from "./forever-armory";
+import { detailMediaKeys, mergeBossKills, mergeRaidCriteria, parseAchievements, parseAppearance, parseCharacterMedia, parseEquipment, parseProfessions,
+  parsePvpSummary, parseSpecializations, parseStatistics, type ForeverCustomization, type RaidCriterionSeen, type StoredBoss } from "./forever-details";
 import { ForeverCharacterDetail, ForeverItem, ForeverMedia } from "./forever-details.models";
 import { accountTokens, saveAccountTokens } from "./forever-accounts";
 import { level60Classes, level60Estimate, level60Window } from "./forever-level60";
 import { ForeverCharacter, ForeverWorker } from "./forever.models";
-import { DETAIL_TIERS, detailRecheckDelay, detailTierLevels } from "./forever-policy";
+import { DETAIL_TIERS, detailRecheckDelay, detailTierLevels, ITEM_RECHECK, MIN_PROFILE_LEVEL } from "./forever-policy";
 import { visibleForeverCharacters } from "./forever-visibility";
 
 // Profile details from the official profile API, for every character from level 10 (see DETAIL_TIERS). The
 // profile worker marks a level 60 due whenever Blizzard reports a new save, so an idle 60 costs nothing here;
 // below 60, an unchanged profile answers 304 to the first request. Each four-second turn reads one character,
-// then resolves up to two new item levels and four new icons; item levels and icons are permanent once found.
+// then resolves up to two item levels and four new icons; icons are permanent once found, and item levels are read
+// again every ITEM_RECHECK.
 // Characters go first so a backlog of new items never delays raid kill tracking. A turn with no character due
-// re-reads the equipment of one profile whose gear predates the tooltip parts (see upgradeGear).
+// re-reads the equipment of one profile whose gear predates the tooltip parts (see upgradeGear). Turns also bring up to
+// date the image addresses of characters last read before the media section was (see readOldImages).
 const INTERVAL = 4_000;
 const HOUR = 3600_000;
 const LOOKUP_RETRY = 7 * 24 * HOUR;
 const ITEMS_PER_TURN = 2;
 const MEDIA_PER_TURN = 4;
-// Read after the achievements document, which comes first and tells whether anything changed. The appearance section
-// follows them (see readCustomizations).
+const IMAGES_PER_TURN = 4;
+// Read after the achievements document, which comes first and tells whether anything changed. The appearance and media
+// sections follow them (see optional).
 const SECTIONS: readonly ForeverProfileSection[] = ["equipment", "specializations", "professions", "pvp-summary", "achievements/statistics"];
 const pausesWorker = (failure: ArmoryError) => !!failure.retryAfterMs || [429, 401, 403].includes(failure.status);
 
@@ -33,7 +36,7 @@ type Fetchers = {
   media: (kind: ForeverMediaKind, id: number) => Promise<string | null>;
   achievements: (identity: ForeverIdentity, since: Date | null) => Promise<{ body: unknown; modifiedAt: Date | null } | null>;
   /** Optional so tests of other behavior read no Armory pages. */
-  pageEquipment?: (identity: ForeverIdentity, notFound: ArmoryError) => Promise<unknown>;
+  pageSections?: (identity: ForeverIdentity, notFound: ArmoryError) => Promise<ForeverPageSections>;
 };
 
 type DueCharacter = NonNullable<Awaited<ReturnType<ForeverBlizzardRunner["dueCharacter"]>>>;
@@ -43,8 +46,10 @@ export class ForeverBlizzardRunner {
   private active?: Promise<void>;
   /** Set once no gear in the old format is left; every read since writes the new one. */
   private gearUpgraded = false;
+  /** Characters whose image addresses are out of date, highest level last. */
+  private oldImages?: { _id: unknown; region: string; slug: string }[];
   constructor(private readonly fetch: Fetchers = { section: fetchForeverSection, item: fetchForeverItem, media: fetchForeverMedia,
-    achievements: fetchForeverAchievements, pageEquipment: fetchForeverPageEquipment }) {}
+    achievements: fetchForeverAchievements, pageSections: fetchForeverPageSections }) {}
 
   start() {
     if (this.timer || !process.env.BLIZZARD_CLIENT_ID || !process.env.BLIZZARD_CLIENT_SECRET) return;
@@ -87,6 +92,7 @@ export class ForeverBlizzardRunner {
         if (!media) break;
         failure = await this.resolveMedia(media._id, media.misses ?? 0);
       }
+      if (!failure) failure = await this.readOldImages();
       if (failure && pausesWorker(failure)) {
         nextRequestAt = new Date(Date.now() + Math.max(failure.retryAfterMs, 2 * 60_000));
       }
@@ -102,7 +108,7 @@ export class ForeverBlizzardRunner {
       const data = await this.fetch.item(id, name);
       const checkedAt = new Date();
       await ForeverItem.updateOne({ _id: id }, data
-        ? { $set: { level: data.level, namespace: data.namespace, checkedAt, nextCheckAt: null, misses: 0 } }
+        ? { $set: { level: data.level, namespace: data.namespace, checkedAt, nextCheckAt: new Date(checkedAt.getTime() + ITEM_RECHECK), misses: 0 } }
         : { $set: { checkedAt, nextCheckAt: new Date(checkedAt.getTime() + LOOKUP_RETRY) }, $inc: { misses: 1 } });
       return undefined;
     } catch (error) {
@@ -138,7 +144,7 @@ export class ForeverBlizzardRunner {
   /** The next character to read: refreshes visitors asked for, once their profile is read, then due level 60s, then each lower tier in turn. */
   private async dueCharacter(now: Date) {
     const visible = await visibleForeverCharacters();
-    const fields = "region slug level guild blizzardId statsFailures className history lastLevelAt profileLevel sourceUpdatedAt estimatedLevel60At level60NextCheckAt detailsRequestedAt";
+    const fields = "region slug level guild statsFailures className history lastLevelAt profileLevel sourceUpdatedAt estimatedLevel60At level60NextCheckAt detailsRequestedAt";
     const requested = await ForeverCharacter.findOne({ ...visible, region: "eu", status: "tracked", detailsRequestedAt: { $type: "date" }, refreshRequestedAt: null })
       .sort({ detailsRequestedAt: 1, _id: 1 }).select(fields).lean();
     if (requested) return requested;
@@ -182,25 +188,52 @@ export class ForeverBlizzardRunner {
     }
   }
 
-  /** Gear from the public Armory page, saved as the profile API's would be; the other sections are kept. */
-  private async savePageGear(character: DueCharacter, identity: ForeverIdentity, equipment: unknown) {
-    const gear = parseEquipment(equipment, character.slug);
+  /**
+   * Since early December 2026 Blizzard files new images under an address only its media section names; until then we
+   * worked the address out from the character's ID. Characters not read since then still have those addresses, whose
+   * files no longer change. A failed read is tried again after a restart, unless the character's details are read first.
+   */
+  private async readOldImages(): Promise<ArmoryError | undefined> {
+    this.oldImages ??= await ForeverCharacter.find({ ...await visibleForeverCharacters(), region: "eu", status: "tracked",
+      level: { $gte: MIN_PROFILE_LEVEL }, imagesReadAt: null }).sort({ level: 1 }).select("region slug").lean();
+    for (let index = 0; index < IMAGES_PER_TURN; index++) {
+      const character = this.oldImages.pop();
+      if (!character) break;
+      const identity = { region: character.region, slug: character.slug } as ForeverIdentity, readAt = new Date();
+      try {
+        const { avatarUrl, renderUrl } = parseCharacterMedia(await this.fetch.section(identity, "character-media"), identity, readAt);
+        await ForeverCharacter.updateOne({ _id: character._id }, { $set: { imagesReadAt: readAt, ...(avatarUrl ? { avatarUrl } : {}) } });
+        if (renderUrl) await ForeverCharacterDetail.updateOne({ _id: character._id, armory: { $type: "object" } }, { $set: { "armory.renderUrl": renderUrl } });
+      } catch (error) {
+        const failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
+        if (failure.status !== 404) return failure;
+        await ForeverCharacter.updateOne({ _id: character._id }, { $set: { imagesReadAt: readAt } });
+      }
+    }
+    return undefined;
+  }
+
+  /** Gear and images from the public Armory page, saved as the profile API's would be; the other sections are kept. */
+  private async savePageSections(character: DueCharacter, identity: ForeverIdentity, sections: ForeverPageSections) {
+    const gear = parseEquipment(sections.equipment, character.slug);
     const fetchedAt = new Date();
+    const { avatarUrl, renderUrl } = parseCharacterMedia(sections.media, identity, fetchedAt);
     await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: identity.region, slug: character.slug,
       "armory.fetchedAt": fetchedAt, "armory.sourceUpdatedAt": character.sourceUpdatedAt, "armory.gear": gear,
-      ...(character.blizzardId ? { "armory.renderUrl": characterRenders(identity.region, character.blizzardId).renderUrl } : {}) } }, { upsert: true });
+      ...(renderUrl ? { "armory.renderUrl": renderUrl } : {}) } }, { upsert: true });
+    await ForeverCharacter.updateOne({ _id: character._id }, { $set: { imagesReadAt: fetchedAt, ...(avatarUrl ? { avatarUrl } : {}) } });
     await queueLookups(gear, detailMediaKeys({ gear, specs: [], professions: [], achievements: [] }), fetchedAt);
   }
 
   /**
-   * The character's look, which only the 3D model uses. A failed read keeps the last one instead of holding back raid
-   * tracking; rate limits and authorization errors still pause the worker.
+   * Reads what raid tracking should not wait for: the look, which only the 3D model uses, and the images. A failed read
+   * gives nothing, so the last one is kept; rate limits and authorization errors still pause the worker.
    */
-  private async readCustomizations(identity: ForeverIdentity, previous: ForeverCustomization[] | undefined) {
-    try { return parseAppearance(await this.fetch.section(identity, "appearance"), identity.slug); }
+  private async optional<T>(read: () => Promise<T>): Promise<T | undefined> {
+    try { return await read(); }
     catch (error) {
       if (error instanceof ArmoryError && pausesWorker(error)) throw error;
-      return previous;
+      return undefined;
     }
   }
 
@@ -221,7 +254,9 @@ export class ForeverBlizzardRunner {
       }
       const payloads = new Map<ForeverProfileSection, unknown>([["achievements", first.body]]);
       for (const section of SECTIONS) payloads.set(section, await this.fetch.section(identity, section));
-      const customizations = await this.readCustomizations(identity, previous?.armory?.customizations as ForeverCustomization[] | undefined);
+      const customizations = await this.optional(async () => parseAppearance(await this.fetch.section(identity, "appearance"), identity.slug))
+        ?? previous?.armory?.customizations as ForeverCustomization[] | undefined;
+      const images = await this.optional(async () => parseCharacterMedia(await this.fetch.section(identity, "character-media"), identity, new Date()));
       const gear = parseEquipment(payloads.get("equipment"), character.slug);
       const specs = parseSpecializations(payloads.get("specializations"), character.slug);
       const professions = parseProfessions(payloads.get("professions"), character.slug);
@@ -233,7 +268,7 @@ export class ForeverBlizzardRunner {
       const bosses = mergeBossKills((previous?.blizzard?.bosses ?? []) as StoredBoss[], statistics.bosses, character.guild?.slug ?? null);
       const raidCriteria = mergeRaidCriteria((previous?.blizzard?.raidCriteria ?? []) as RaidCriterionSeen[], achievements.raidCriteria,
         fetchedAt, previous?.blizzard?.fetchedAt ?? null);
-      const renderUrl = character.blizzardId ? characterRenders(identity.region, character.blizzardId).renderUrl : previous?.armory?.renderUrl ?? null;
+      const renderUrl = images?.renderUrl ?? previous?.armory?.renderUrl ?? null;
       await ForeverCharacterDetail.updateOne({ _id: character._id }, { $set: { region: identity.region, slug: character.slug,
         armory: { fetchedAt, sourceUpdatedAt: character.sourceUpdatedAt, gear, specs, professions, ...pvp, renderUrl, ...(customizations ? { customizations } : {}) },
         blizzard: { fetchedAt, modifiedAt: first.modifiedAt, achievementPoints: achievements.points, achievementCount: achievements.achievements.length, records: statistics.records,
@@ -241,16 +276,17 @@ export class ForeverBlizzardRunner {
       } }, { upsert: true });
       await saveAccountTokens(character._id, identity.region, accountTokens(achievementPayload, character.slug), fetchedAt);
       await queueLookups(gear, detailMediaKeys({ gear, specs, professions, achievements: achievements.achievements }), fetchedAt);
-      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0 } });
+      await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0,
+        ...(images ? { imagesReadAt: fetchedAt } : {}), ...(images?.avatarUrl ? { avatarUrl: images.avatarUrl } : {}) } });
       if (capped) await settleLevel60(character, achievementPayload);
       return undefined;
     } catch (error) {
       let failure = error instanceof ArmoryError ? error : new ArmoryError("unavailable");
       // The profile API answers 404 for some characters the public Armory page still shows (see fetchForeverCharacter).
-      // Their gear is read from the page; talents, professions, PvP, achievements and statistics stay as last read.
-      if (failure.status === 404 && this.fetch.pageEquipment) {
+      // Their gear and images are read from the page; talents, professions, PvP, achievements and statistics stay as last read.
+      if (failure.status === 404 && this.fetch.pageSections) {
         try {
-          await this.savePageGear(character, identity, await this.fetch.pageEquipment(identity, failure));
+          await this.savePageSections(character, identity, await this.fetch.pageSections(identity, failure));
           await ForeverCharacter.updateOne({ _id: character._id }, { $set: { statsNextCheckAt: nextCheck(), statsFailures: 0 } });
           return undefined;
         } catch (pageError) {

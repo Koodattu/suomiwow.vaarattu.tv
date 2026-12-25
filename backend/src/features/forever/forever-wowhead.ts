@@ -3,12 +3,13 @@ import logger from "../../utils/logger";
 import { ArmoryError, boundedJson, boundedText, retryAfter, sameItemName } from "./forever-armory";
 import { ForeverItem, ForeverWowheadTalentTree } from "./forever-details.models";
 import { ForeverWorker } from "./forever.models";
+import { ITEM_RECHECK } from "./forever-policy";
 
 // Blizzard's Forever API leaves out most "Equip:" effects: in a sample of 162 worn items on 5 December 2026,
 // 123 lacked at least one effect that Wowhead shows. Wowhead's tooltip service (the one its tooltip script reads,
-// unofficial for other sites) has them. Each item ID is read once, at most one request every two seconds, and only
-// the effect lines and item level are kept; profiles add the effect kinds Blizzard left out, and the level where
-// Blizzard's item catalog has none (Forever's own items).
+// unofficial for other sites) has them. Each item ID is read every ITEM_RECHECK, at most one request every two seconds,
+// and only the effect lines and item level are kept; profiles add the effects Blizzard left out, and the level where
+// Blizzard's Forever item catalog has none.
 const INTERVAL = 2_000;
 const IDLE = 60_000;
 const HOUR = 3600_000;
@@ -179,7 +180,8 @@ export class ForeverWowheadRunner {
         const wowhead = await this.fetchItem(item._id as number, item.name);
         const checkedAt = new Date();
         await ForeverItem.updateOne({ _id: item._id }, wowhead
-          ? { $set: { effects: wowhead.effects, wowheadLevel: wowhead.level, effectsCheckedAt: checkedAt, effectsNextCheckAt: null, effectsMisses: 0 } }
+          ? { $set: { effects: wowhead.effects, wowheadLevel: wowhead.level, effectsCheckedAt: checkedAt,
+            effectsNextCheckAt: new Date(checkedAt.getTime() + ITEM_RECHECK), effectsMisses: 0 } }
           : { $set: { effectsCheckedAt: checkedAt, effectsNextCheckAt: new Date(checkedAt.getTime() + MISSING_RETRY) }, $inc: { effectsMisses: 1 } });
         await ForeverWorker.updateOne({ _id: "wowhead", leaseToken: token }, { $set: { lastSuccessAt: checkedAt }, $unset: { errorCode: 1 } });
       } catch (error) {

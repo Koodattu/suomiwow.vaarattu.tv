@@ -1,5 +1,5 @@
 import { AnyBulkWriteOperation, ClientSession, InferSchemaType } from "mongoose";
-import { characterRenders, ForeverRegion, ForeverRoster } from "./forever-armory";
+import { ForeverRegion, ForeverRoster } from "./forever-armory";
 import { ForeverCharacter } from "./forever.models";
 import { coveredMemberSchedule, lowLevelCharacters, missingCharacters, nextLowLevelRecheckAt, profileFetchEligibility, ROSTER_COVERAGE } from "./forever-policy";
 import { linkRenamedMembers } from "./forever-renames";
@@ -84,7 +84,7 @@ export async function applyApprovedRoster(
       name: member.name, level, className: member.className,
       ...(member.race ? { race: member.race } : {}), ...(member.faction ? { faction: member.faction } : {}),
       ...(guild.ruleset ? { ruleset: guild.ruleset } : {}),
-      ...(member.blizzardId ? { blizzardId: member.blizzardId, avatarUrl: characterRenders(guild.region as ForeverRegion, member.blizzardId).avatarUrl } : {}),
+      ...(member.blizzardId ? { blizzardId: member.blizzardId } : {}),
       guild: { ...identity, name: guild.name }, lastFetchedAt: now,
       rosterObservedAt: now, rosterLevel: member.level, rosterGuildSlug: guild.slug,
       rosterCoverageUntil: new Date(now.getTime() + ROSTER_COVERAGE),
