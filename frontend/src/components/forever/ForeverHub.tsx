@@ -18,8 +18,7 @@ import boards from "@/components/forever/boards.module.css";
 import styles from "@/components/forever/hub.module.css";
 import world from "@/components/forever/forever.module.css";
 
-const HOME_GUILDS = 5;
-const HOME_ROWS = 10;
+const HOME_ROWS = 5;
 const level60s = foreverAnalyticsOptions({ ...INITIAL_ANALYTICS_REQUEST, minimum: 60 });
 
 function More({ href, children }: { href: string; children: string }) {
@@ -49,7 +48,7 @@ type Leader = { guild: ForeverPublicGuildRef; killed: number; at: string; approx
 /** The first guilds of a race: when each cleared it, or how far it is. */
 function Leaders({ rows, total }: { rows: Leader[]; total: number }) {
   const t = useTranslations("forever.raids");
-  return <ol className={styles.leaders}>{rows.slice(0, HOME_GUILDS).map((row, index) => <li key={row.guild.slug}>
+  return <ol className={styles.leaders}>{rows.slice(0, HOME_ROWS).map((row, index) => <li key={row.guild.slug}>
     <ForeverPlace place={index + 1} />
     <GuildName guild={row.guild} size={24} />
     <small>{row.killed === total ? <KillTime at={row.at} approximate={row.approximate} compact /> : t("bosses", { killed: row.killed, total })}</small>
@@ -67,7 +66,7 @@ function Race({ href, icon, title, note, raidKey, children }: { href: string; ic
 function RaidRace({ raids }: { raids: ForeverHubData["raids"] }) {
   const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
   const { data, isError } = useQuery(foreverRaidsOptions());
-  const loading = <SkeletonLines lines={HOME_GUILDS} />, total = data ? currentBosses(data) : 0;
+  const loading = <SkeletonLines lines={HOME_ROWS} />, total = data ? currentBosses(data) : 0;
   return <section aria-label={t("hub.raidRace")}>
     <ul className={styles.raids}>
       {!isError && <Race href="/forever/raids" title={t("raids.overall")} icon={<span className={boards.overallIcon}><GiTrophyCup aria-hidden="true" /></span>}
@@ -122,7 +121,7 @@ function Newest60s({ data }: { data: ForeverHubData | undefined }) {
   const t = useTranslations("forever");
   return <Section bare title={t("hub.milestones")} aside={<More href="/forever/characters?board=leveling">{t("title")}</More>}>
     {!data ? <SkeletonLines lines={HOME_ROWS} /> : !data.milestones.length ? <p className={styles.quiet}>{t("hub.noMilestones")}</p>
-      : <ul className={styles.rows}>{data.milestones.map(character => <li key={character.slug} style={rowColour(classColor(character.className))}><Link href={foreverCharacterPath(character.slug)}>
+      : <ul className={styles.rows}>{data.milestones.slice(0, HOME_ROWS).map(character => <li key={character.slug} style={rowColour(classColor(character.className))}><Link href={foreverCharacterPath(character.slug)}>
         <Portrait character={character} />
         <span className={styles.rowText}><strong style={{ color: classColor(character.className) }}>{character.name}</strong><small>{character.className}</small></span>
         <small><ForeverUpdated value={character.observedAt} /></small>
@@ -137,13 +136,13 @@ function Classes60() {
   const factions = (["horde", "alliance"] as const).map(key => ({ key, count: data?.statistics.factions.find(({ name }) => name?.toLowerCase() === key)?.count ?? 0 }));
   return <Section bare title={t("guilds.classes60")} aside={<More href="/forever/analytics">{t("analytics.title")}</More>}>
     {isError ? <p className={styles.quiet}>{t("errors.unavailable")}</p> : !data ? <SkeletonLines lines={HOME_ROWS} />
-      : <ul className={styles.rows}>{classes.map(({ name, count }) => <li key={name} style={rowColour(classColor(name))}><Link href={`/forever/characters?className=${encodeURIComponent(name)}`}>
+      : <ul className={`${styles.rows} ${styles.classes}`}>{classes.map(({ name, count }) => <li key={name} style={rowColour(classColor(name))}><Link href={`/forever/characters?className=${encodeURIComponent(name)}`}>
         <ClassIcon className={name} size={30} />
         <span className={styles.share}><strong>{name}</strong><i aria-hidden="true"><i style={{ width: `${count / most * 100}%` }} /></i></span>
         <b>{format.number(count)}</b>
       </Link></li>)}
         <li className={styles.factions}>
-          {factions.map(({ key, count }) => <span key={key}><FactionIcon name={key === "horde" ? "Horde" : "Alliance"} />{t(`factions.${key}`)} <b>{format.number(count)}</b></span>)}
+          {factions.map(({ key, count }) => <span key={key}><FactionIcon name={key === "horde" ? "Horde" : "Alliance"} /><b>{format.number(count)}</b></span>)}
           <i aria-hidden="true">{factions.map(({ key, count }) => <i key={key} style={{ flexGrow: count, background: factionColors[key] }} />)}</i>
         </li>
       </ul>}
