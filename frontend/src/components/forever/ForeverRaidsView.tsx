@@ -8,10 +8,10 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useNow, useTranslations } from "next-intl";
 import { FiAward } from "react-icons/fi";
-import ForeverHeader from "@/components/forever/ForeverHeader";
-import { ForeverErrorMessage, Skeleton, SkeletonLines, TableSkeleton } from "@/components/forever/ForeverShared";
+import { ForeverErrorMessage, Section, Skeleton, SkeletonLines, TableSkeleton } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
-import { BossCount, BossCredit, BossIcons, guildBosses, guildPath, KillFeed, KillTime, RaidMeta, RaidOpens, raidStatus } from "@/components/forever/ForeverRaidParts";
+import ForeverPlace from "@/components/forever/ForeverPlace";
+import { BossCount, BossCredit, BossIcons, currentBosses, currentRaids, guildBosses, guildPath, KillFeed, KillTime, RaidOpens, raidStatus } from "@/components/forever/ForeverRaidParts";
 import type { ForeverPublicGuildRef, ForeverRaidProgress, ForeverRaids } from "@/lib/forever-api";
 import { foreverRaidsOptions } from "@/lib/forever-queries";
 import world from "@/components/forever/forever.module.css";
@@ -49,9 +49,6 @@ function RaidTabs({ data, current }: { data: ForeverRaids; current: string | nul
     })}
   </nav>;
 }
-const currentRaids = (data: ForeverRaids) => data.raids.filter(raid => !raid.legacy);
-const currentBosses = (data: ForeverRaids) => currentRaids(data).reduce((sum, raid) => sum + raid.bossCount, 0);
-
 /** A raid's bosses with the kills of one guild. */
 function bossesOf(raid: ForeverRaidProgress, slug: string) {
   const kills = new Map(raid.guilds.find(row => row.guild.slug === slug)?.bosses.map(kill => [kill.name, kill]));
@@ -62,7 +59,7 @@ function bossesOf(raid: ForeverRaidProgress, slug: string) {
 function Standing({ rank, guild, raids, children }: { rank: number; guild: ForeverPublicGuildRef; raids: ForeverRaidProgress[]; children: ReactNode }) {
   const bosses = raids.map(raid => bossesOf(raid, guild.slug));
   return <li>
-    <span className={styles.rank} data-medal={rank <= 3 ? rank : undefined}>{rank}</span>
+    <ForeverPlace place={rank} />
     <Link className={styles.standingGuild} href={guildPath(guild)}>
       <GuildBadge crest={guild.crest} faction={guild.faction} size={36} />
       <strong>{guild.name}</strong>
@@ -100,55 +97,32 @@ function Standings({ raid }: { raid: ForeverRaidProgress }) {
 /** Every guild's bosses in all current raids together, beside the latest kills anywhere. */
 function OverallView({ data }: { data: ForeverRaids }) {
   const t = useTranslations("forever.raids"), raids = currentRaids(data);
-  return <article className={styles.raidView}><div className={styles.raidColumns} data-overall>
-    <section aria-labelledby="forever-raid-standings">
-      <h2 id="forever-raid-standings" className={styles.columnHeading}>{t("standings")}<small>{t("guildCount", { count: data.overall.length })}</small></h2>
+  return <article className={styles.raidColumns} data-overall>
+    <Section title={t("standings")} aside={<small>{t("guildCount", { count: data.overall.length })}</small>}>
       {data.overall.length ? <StandingList overall rows={data.overall}>{(row, index) =>
         <Standing key={row.guild.slug} rank={index + 1} guild={row.guild} raids={raids}>
           {row.killed === currentBosses(data) ? t("cleared") : t("latestProgress")} <KillTime at={row.reachedAt} approximate={row.approximate} />
         </Standing>}</StandingList> : <p className={styles.emptyBoard}>{t("noRecent")}</p>}
-    </section>
-    <RecentKills kills={data.recent.slice(0, OVERALL_KILLS)} />
-  </div></article>;
-}
-
-function RecentKills({ kills }: { kills: ForeverRaids["recent"] }) {
-  const t = useTranslations("forever.raids");
-  return <section aria-labelledby="forever-recent-kills">
-    <h3 id="forever-recent-kills" className={styles.columnHeading}>{t("recent")}</h3>
-    <KillFeed kills={kills} />
-  </section>;
+    </Section>
+    <Section title={t("recent")}><KillFeed kills={data.recent.slice(0, OVERALL_KILLS)} /></Section>
+  </article>;
 }
 
 function RaidView({ raid, kills }: { raid: ForeverRaidProgress; kills: ForeverRaids["recent"] }) {
   const t = useTranslations("forever.raids");
-  return <article className={styles.raidView} aria-labelledby="forever-raid-name" data-raid={raid.key}>
-    <header className={styles.raidHero}>
-      <RaidIcon icon={raid.icon} size={72} />
-      <div className={styles.raidHeroText}>
-        <h2 id="forever-raid-name">{raid.instance}</h2>
-        <RaidMeta raid={raid} />
-      </div>
-      {raid.firstClear && <div className={styles.firstClear}><span>{raid.bosses.length === 1 ? t("firstKill") : t("firstClear")}</span>
-        <BossCredit credit={raid.firstClear} /></div>}
-    </header>
-    <div className={styles.raidColumns}>
-      <section aria-labelledby="forever-raid-standings">
-        <h3 id="forever-raid-standings" className={styles.columnHeading}>{t("standings")}<small>{t("guildCount", { count: raid.guilds.length })}</small></h3>
-        <Standings raid={raid} />
-      </section>
-      <div className={styles.raidSide}>
-        <section aria-labelledby="forever-raid-bosses">
-          <h3 id="forever-raid-bosses" className={styles.columnHeading}>{t("firstKills")}</h3>
-          <ol className={styles.bossList}>{raid.bosses.map((boss, index) => <li key={`${boss.name}-${index}`} data-killed={boss.first ? true : undefined}>
-            <span className={styles.bossNo}>{index + 1}</span>
-            <BossIcons bosses={guildBosses([{ name: boss.name, icon: boss.icon, kill: boss.first && { ...boss.first, rank: 1 } }])} />
-            <span className={styles.bossName}>{boss.name || t("unknownBoss")}</span>
-            <BossCredit credit={boss.first} />
-          </li>)}</ol>
-        </section>
-        <RecentKills kills={kills} />
-      </div>
+  const facts = [raid.size ? t("players", { count: raid.size }) : null, t("bossCount", { count: raid.bossCount }), raid.legacy ? t("legacy") : null];
+  return <article className={styles.raidColumns} data-raid={raid.key} aria-label={raid.instance}>
+    <Section className={styles.raidLit} title={t("standings")} aside={<small>{t("guildCount", { count: raid.guilds.length })}</small>}><Standings raid={raid} /></Section>
+    <div className={styles.raidSide}>
+      <Section className={styles.raidLit} title={t("firstKills")} aside={<small>{facts.filter(Boolean).join(" · ")}</small>}>
+        <ol className={styles.bossList}>{raid.bosses.map((boss, index) => <li key={`${boss.name}-${index}`} data-killed={boss.first ? true : undefined}>
+          <span className={styles.bossNo}>{index + 1}</span>
+          <BossIcons bosses={guildBosses([{ name: boss.name, icon: boss.icon, kill: boss.first && { ...boss.first, rank: 1 } }])} />
+          <span className={styles.bossName}>{boss.name || t("unknownBoss")}</span>
+          <BossCredit credit={boss.first} />
+        </li>)}</ol>
+      </Section>
+      <Section title={t("recent")}><KillFeed kills={kills} /></Section>
     </div>
   </article>;
 }
@@ -162,7 +136,7 @@ function RaidsBoard() {
     <button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button></div>;
   if (!data) return <>
     <div className={styles.raidTabs} aria-hidden="true">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className={styles.tabSkeleton} />)}</div>
-    <div className={styles.raidView}><div className={styles.raidColumns}><section><TableSkeleton /></section><section><SkeletonLines lines={8} /></section></div></div>
+    <div className={styles.raidColumns} data-overall><Section title={t("raids.standings")}><TableSkeleton /></Section><Section title={t("raids.recent")}><SkeletonLines lines={8} /></Section></div>
   </>;
   const raid = data.raids.find(entry => entry.key === params.get("raid"));
   return <>
@@ -174,7 +148,7 @@ function RaidsBoard() {
 export default function ForeverRaidsView() {
   const t = useTranslations("forever");
   return <div className={world.world}><div className={world.shell}>
-    <ForeverHeader title={t("raids.title")} />
+    <h1 className="sr-only">{t("raids.title")}</h1>
     <RaidsBoard />
   </div></div>;
 }

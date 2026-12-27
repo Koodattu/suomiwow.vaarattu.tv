@@ -7,7 +7,7 @@ const NAMES_SCALE = 22;
 const CAMERA_MS = 180, FADE_MS = 260;
 /** Brightness, from 0 to 255, of the characters outside a selection or a class filter. */
 const DIM_STAR = 34;
-const colors = { manual: "#e3c27c", route: "#ffe3a0", text: "#eee9dc", quiet: "#9db2c3", halo: "#0a1620", glow: "#ffffff" };
+const colors = { manual: "#e3c27c", route: "#ffe3a0", text: "#eee9dc", quiet: "#a5bac2", halo: "#03131a", glow: "#ffffff" };
 /** Room kept clear around the picture for ring dates and names. */
 const MARGIN = 14;
 /** Pixels at the top that the counters cover. */

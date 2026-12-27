@@ -13,6 +13,21 @@ import styles from "./forever.module.css";
 export const controlClass = styles.select;
 export const buttonClass = styles.button;
 
+/** A titled part of a page. The content sits on one card under the title; `bare` content brings its own. */
+export function Section({ title, as: Heading = "h2", id, label, className, bare = false, aside, children }: {
+  title: ReactNode; as?: "h2" | "h3"; id?: string; /** Names the section when the title alone does not. */ label?: string;
+  className?: string; bare?: boolean; aside?: ReactNode; children: ReactNode;
+}) {
+  const heading = useId();
+  return <section id={id} className={className ? `${styles.section} ${className}` : styles.section} aria-label={label} aria-labelledby={label ? undefined : heading}>
+    <header className={styles.sectionHeading}><Heading id={heading}>{title}</Heading>{aside}</header>
+    {bare ? children : <div className={styles.card}>{children}</div>}
+  </section>;
+}
+
+/** The colour a row starts in. */
+export const rowColour = (color: string) => ({ "--row-colour": color }) as CSSProperties;
+
 /** Stands in for a value that is still loading. It takes the size of the text around it unless given a width,
  * so any layout can show its real structure while data arrives. */
 export function Skeleton({ width, className }: { width?: string; className?: string }) {
@@ -124,8 +139,9 @@ const classColors: Record<string, string> = {
   Druid: "#FF7C0A", Hunter: "#AAD372", Mage: "#3FC7EB", Paladin: "#F48CBA", Priest: "#FFFFFF",
   Rogue: "#FFF468", Shaman: "#0070DD", Warlock: "#8788EE", Warrior: "#C69B6D",
 };
-// Lift Shaman blue just enough for small text on the dark board; keep the standard blue border.
-export function classColor(name?: string) { return name === "Shaman" ? "#2989E6" : classColors[name || ""] || "#d5cbb5"; }
+// Shaman and Warlock are lifted just enough for small text on the blue surfaces; borders keep the standard colours.
+const classTextColors: Record<string, string> = { ...classColors, Shaman: "#4FA3F3", Warlock: "#9596F3" };
+export function classColor(name?: string) { return classTextColors[name || ""] || "#d5cbb5"; }
 export const factionColors = { alliance: "#5794db", horde: "#c75750", unknown: "#b5be89" };
 export function Portrait({ character }: { character: Pick<ForeverCharacter, "avatarUrl" | "className"> }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);

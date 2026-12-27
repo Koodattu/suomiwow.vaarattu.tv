@@ -6,10 +6,9 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useFormatter, useTranslations } from "next-intl";
 import { foreverCharacterPath, formatForeverDate } from "@/lib/forever-api";
 import { emptyForeverFilters, foreverLevelingOptions, readForeverLevelingRequest } from "@/lib/forever-leveling-query";
-import { getRankColor } from "@/lib/utils";
-import ForeverPodium from "@/components/forever/ForeverPodium";
+import ForeverPlace from "@/components/forever/ForeverPlace";
 import { boardHref, useBoardAddress } from "@/components/forever/useBoardAddress";
-import { CharacterIdentity, FilterBar, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, GuildColumn, openRow, ProfessionSkills, StreamerLink, TableSkeleton, TalentSplit } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, classColor, FilterBar, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, GuildColumn, openRow, ProfessionSkills, rowColour, StreamerLink, TableSkeleton, TalentSplit } from "@/components/forever/ForeverShared";
 import styles from "@/components/forever/forever.module.css";
 
 // Same order as the records filters.
@@ -35,14 +34,7 @@ export default function ForeverLeveling() {
   useEffect(() => {
     if (pastEnd) router.replace(boardHref(pathname, params.toString(), { page: pages }), { scroll: false });
   }, [pastEnd, pages, pathname, params, router]);
-  return <div className={styles.levelingShell}>
-    {data?.podium && <ForeverPodium label={t("records.podium")} entries={data.podium.map(character => {
-      const finishAt = character.level === 60 ? character.estimatedLevel60At ?? character.lastLevelAt : undefined;
-      return { id: character._id, rank: character.rank ?? 0, name: character.name || character.slug, className: character.className ?? null,
-        href: foreverCharacterPath(character), renderUrl: character.renderUrl, avatarUrl: character.avatarUrl ?? null,
-        detail: character.guild?.name ? `‹${character.guild.name}›` : character.className ?? "", value: character.level ?? "—",
-        note: finishAt ? formatForeverDate(finishAt, true) : undefined };
-    })} />}
+  return <div>
     <section ref={top} className={styles.board} aria-label={t("title")} aria-busy={board.isFetching}>
       <FilterBar active={active} onClear={filtered ? () => { setInput(""); update(emptyForeverFilters); } : undefined}
         search={<FilterSearch label={t("records.search")} placeholder={t("searchCharacters")} value={input} onChange={setInput} />}
@@ -80,20 +72,20 @@ export default function ForeverLeveling() {
             const source = finishAt ? t(character.estimatedLevel60At ? "progress.legacyEstimate" : "progress.firstSeen60") : undefined;
             const profile = foreverCharacterPath(character);
             // The whole row opens the profile; the name is the real link for keyboards and new tabs.
-            return <tr key={character._id} className={styles.linkRow} onClick={(event) => openRow(event, profile, router)}>
-            <td className={styles.rankCell} style={character.rank ? getRankColor(character.rank, data.totalRanked) : undefined}>{character.rank ?? "—"}</td>
+            return <tr key={character._id} className={styles.linkRow} style={rowColour(classColor(character.className))} onClick={(event) => openRow(event, profile, router)}>
+            <td className={styles.rankCell}>{character.rank ? <ForeverPlace place={character.rank} /> : "—"}</td>
             <td className={styles.characterCell}><span className={styles.streamed}>
               <CharacterIdentity character={{ ...character, name: character.name || character.slug }} href={profile} /><StreamerLink character={character} compact /></span></td>
-            <td className={styles.guildCell} data-label={t("guild")}><GuildColumn guild={character.guild} faction={character.faction} ruleset={character.ruleset} /></td>
+            <td className={styles.guildCell}><GuildColumn guild={character.guild} faction={character.faction} ruleset={character.ruleset} /></td>
             <td className={`${styles.levelCell} ${styles.primaryCell}`}><span className={styles.level}>{character.level}</span></td>
-            <td className={styles.finishCell} data-label={finishAt ? t("profile.level60Rank") : undefined}>
+            <td className={`${styles.finishCell} ${styles.phoneCell}`}>
               {finishAt && <time dateTime={finishAt} title={source}><span className="sr-only">{source} </span>{formatForeverDate(finishAt, "stacked")}</time>}
             </td>
-            <td className={styles.numberCell} data-label={character.itemLevel != null ? t("profile.itemLevel") : undefined}>
+            <td className={styles.numberCell}>
               {character.itemLevel != null ? <span className={styles.itemLevel}>{format.number(character.itemLevel, { maximumFractionDigits: 1 })}</span> : <span className={styles.quiet}>—</span>}</td>
-            <td data-label={character.talents ? t("profile.talents") : undefined}><TalentSplit talents={character.talents} /></td>
-            <td data-label={character.professions?.length ? t("profile.professions") : undefined}><ProfessionSkills professions={character.professions} /></td>
-            <td data-label={t("lastSeen")}><span className={styles.checked}><ForeverUpdated value={character.sourceUpdatedAt} /></span>{character.errorCode && <span className={styles.retry}>{t("retrying")}</span>}</td>
+            <td><TalentSplit talents={character.talents} /></td>
+            <td><ProfessionSkills professions={character.professions} /></td>
+            <td><span className={styles.checked}><ForeverUpdated value={character.sourceUpdatedAt} /></span>{character.errorCode && <span className={styles.retry}>{t("retrying")}</span>}</td>
           </tr>;
           })}</tbody>
         </table>

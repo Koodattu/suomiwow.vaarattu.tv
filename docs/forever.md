@@ -115,14 +115,12 @@ are logged under, when one is known (the first of `ids` in `forever_log_guilds`)
 Each equipped item opens its page in Wowhead's Forever database (`wowhead.com/forever/item=<id>`), which
 shows Forever's own version of reused vanilla items. Guild pages add level 60
 counts, class mix, average item level and raid progress. `/forever/characters?board=…` ranks characters. The
-leveling board and every records board show the top three under the current filters in a low strip above
-the table; leveling takes their renders, specs and item levels from the records snapshot, so it adds no database query.
+API still returns the top three under the current filters (`podium`), which the tables no longer show apart.
 Leveling, records and roster tables share one row: character with main talent tree, class and race, then guild,
 figures, talent split and primary professions with their skill (gold when maxed), and last seen. Each records board
 also shows item level, achievements, quests, mounts, exalted reputations and honorable kills beside its own figure,
 headed by their board icons. On phones each row becomes a card instead of scrolling sideways; the extra record
-figures are left out there. Its name search keeps each character's global rank and
-does not change the podium. Its search, filters and page, like those of the leveling board, are kept in the URL.
+figures are left out there. Its name search keeps each character's global rank. Its search, filters and page, like those of the leveling board, are kept in the URL.
 On phones the filters of every board fold behind a **Filters** button. `/forever/raids` opens on every current raid together: guilds rank by bosses killed, then by who
 reached that count first. `?raid=` shows one raid, with its standings, first kills and recent guild kills. Standings show the first 25 guilds until
 the rest are asked for. A row of boss icons is one tab stop, moved along with the arrow keys. A killed boss's icon opens
@@ -416,7 +414,7 @@ The page includes all sixty level bins, class and race counts/shares, the factio
 ruleset as 100% bars with their counts, and a centered race × class heatmap.
 Skyborne is split by faction in the race bars and matrix. Unknown race/class values
 remain explicit categories; zero heatmap cells are empty and transparent. Nonzero
-cells use a teal-to-orange scale from the smallest to the largest observed count,
+cells use a dark-to-bright blue scale from the smallest to the largest observed count,
 with white count labels. Bar axes start at zero. The population charts reuse the
 Leveling components and this same API response, without an extra request.
 
@@ -498,8 +496,8 @@ the other Forever tests below.
 Frontend bucket selection and minimum-level filtering:
 `cd frontend; node --test test/forever-analytics.test.mjs`.
 
-The leveling leaderboard is the default tab of `/forever/characters`, beside one tab per records
-board (`?board=itemLevel` and so on). `/forever/leveling` and `/forever/records` redirect there,
+`/forever/characters` opens on the item level board; every other records board and the leveling leaderboard
+(`?board=leveling`) have a tab each. `/forever/leveling` and `/forever/records` redirect there,
 keeping a records link's board and filters. It started as an unlisted community leaderboard,
 with a small `/forever` hub and readable `/forever/characters/firstname-surname`
 links for EU profiles. Existing ID links still load and switch to the name URL. These routes
@@ -697,12 +695,22 @@ the look come only from the profile API, so for these characters they stay as la
 Identity is region plus full-name slug, matching the Armory URL. Renames are not
 automatically linked.
 
-The public UI follows the Forever Armory's dark earthy surfaces, gold accents,
-and class-colored names. The hub has the character and guild search with a toggle
-under it that opens the suggestion form for missing entries; a search with no matches also offers it. Its summary, a strip of figures linking to their pages, uses the existing analytics,
-guild and Namegame snapshots. The five latest level-60 milestones require an earlier
-observation below 60 and are ordered by the first observation at 60. The subpages share a header with
-the brand and title, centered Characters/Guilds/Raids/Analytics/Namegame navigation, and
+The public UI takes its look from the Forever emblem. Its colours, surfaces and fonts are defined once in
+`theme.module.css`: its blue for the page, surfaces, buttons and, lightened, links; its warm white for headings and text;
+and its sand only for the current choice, the figure that ranks and small echoes of the emblem's ring. The ornate
+`Forever Display` face (LifeCraft) sets titles, raid names, a guild's or character's own name and the few largest figures;
+everything else is the site's sans. LifeCraft has no accented letters, so `public/LifeCraft_Accents.ttf` adds them, composed
+from its own shapes. `Section` in `ForeverShared.tsx` is every titled part of a page: the title stands above the card, never
+in it. Pages opened from the navigation have no visible title of their own. `ForeverPlace.tsx` draws places on a leaderboard,
+the first three in the emblem's outline. Character rows fade in from their class colour (`rowColour`), and each raid's
+colour is set by `data-raid` in `forever.module.css`.
+
+The hub opens with one row: what the site is, the search, and the totals as buttons to their sections. The raid race
+follows, over all raids and in each, from the same request as `/forever/raids`. Then come links to every character board,
+three lists of ten (best geared, latest guild kills, latest level-60 milestones) and the classes at 60. Milestones require an earlier
+observation below 60 and are ordered by the first observation at 60. A search with no matches offers the suggestion form
+for missing entries. The subpages share a bar with
+the brand, centered Characters/Guilds/Raids/Analytics/Namegame navigation, and
 the same search box. It stays in view while scrolling; on phones it does not, the search takes its own row and the
 navigation sits at the bottom of the screen. Character and guild pages carry the name, read from the address, in their title.
 

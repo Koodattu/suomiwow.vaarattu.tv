@@ -1,6 +1,6 @@
 import { permanentRedirect } from "next/navigation";
 
-/** Leveling is now the first tab of the Characters page. */
+/** Leveling is now one of the boards on the Characters page. */
 export default function ForeverLevelingPage() {
-  permanentRedirect("/forever/characters");
+  permanentRedirect("/forever/characters?board=leveling");
 }

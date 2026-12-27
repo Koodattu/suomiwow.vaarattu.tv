@@ -1,9 +1,9 @@
 "use client";
 
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { FiMaximize, FiMinus, FiNavigation, FiPause, FiPlay, FiPlus, FiX } from "react-icons/fi";
 import { foreverCharacterPath, foreverGuildPath, formatForeverDate } from "@/lib/forever-api";
 import {
@@ -13,11 +13,9 @@ import {
 import { foreverDiscoveryOptions } from "@/lib/forever-queries";
 import { createDiscoveryCanvas, type DiscoveryCanvas } from "./discovery-canvas";
 import { ease, GLOW_SECONDS, TRAVEL_SECONDS } from "./discovery-renderer";
-import ForeverHeader from "./ForeverHeader";
 import { buttonClass, classColor, FilterSearch, ForeverErrorMessage } from "./ForeverShared";
 import styles from "./discovery.module.css";
 
-const number = new Intl.NumberFormat("fi-FI");
 const RESULTS = 8, HIGHLIGHTS = 5, DAY = 24 * 60;
 /** The whole history plays in this time, after which the last finds get to settle. */
 const PLAY_SECONDS = 42, END = PLAY_SECONDS + GLOW_SECONDS;
@@ -56,7 +54,7 @@ function linkedPlace({ guilds, start }: Discovery): DiscoveryPlace | null {
 }
 
 function DiscoveryMap({ data }: { data: Discovery }) {
-  const t = useTranslations("forever");
+  const t = useTranslations("forever"), format = useFormatter();
   const { guilds, start, classes } = data;
   const layout = useMemo(() => layoutDiscovery(data), [data]);
   const clock = useMemo(() => playClock(data, PLAY_SECONDS), [data]);
@@ -201,10 +199,13 @@ function DiscoveryMap({ data }: { data: Discovery }) {
         <canvas ref={ground} className={styles.ground} aria-hidden="true" />
         <canvas ref={canvas} className={styles.canvas} role="img" aria-label={t("discovery.map", { guilds: guilds.length })} />
       </> : <p className={styles.unsupported}>{t("discovery.unsupported")}</p>}
-      <dl className={styles.counts}>
-        <div><dt>{t("charactersPage")}</dt><dd>{number.format(characters)}</dd></div>
-        <div><dt>{t("guilds.title")}</dt><dd>{number.format(guildCount)}</dd></div>
-      </dl>
+      <div className={styles.overview}>
+        <h1>{t("discovery.title")}</h1>
+        <dl className={styles.counts}>
+          <div><dt>{t("charactersPage")}</dt><dd>{format.number(characters)}</dd></div>
+          <div><dt>{t("guilds.title")}</dt><dd>{format.number(guildCount)}</dd></div>
+        </dl>
+      </div>
       {stop ? <div className={styles.caption} role="status" key={tour.at}>
         {stop.guild !== START && <small>{dateAt(placeMinute(stop))}</small>}
         <strong style={{ color: placeColor(stop) }}>{placeName(stop)}</strong>
@@ -225,7 +226,7 @@ function DiscoveryMap({ data }: { data: Discovery }) {
         {running ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}</button>
       <div className={styles.scrubber}>
         <DailyBars data={data} span={clock.span} day={Math.floor(minute / DAY)} />
-        <input type="range" min={0} max={clock.span} value={Math.round(minute)} aria-label={t("analytics.date")} aria-valuetext={dateAt(minute)}
+        <input type="range" min={0} max={clock.span} value={Math.round(minute)} style={{ "--at": `${minute / clock.span * 100}%` } as CSSProperties} aria-label={t("analytics.date")} aria-valuetext={dateAt(minute)}
           onChange={event => jump(Number(event.target.value))}
           onKeyDown={event => {
             // A single minute would not show, so an arrow key moves a day.
@@ -254,7 +255,7 @@ function DiscoveryMap({ data }: { data: Discovery }) {
         </ul>
         <div className={styles.classes} role="group" aria-label={t("className")}>{classes.map((name, classIndex) => <button key={name} type="button"
           aria-pressed={classFilter === classIndex} onClick={() => setClassFilter(classFilter === classIndex ? null : classIndex)}>
-          <i style={{ background: classColor(name) }} /><span>{name}</span><small>{number.format(highlights.classCounts[classIndex])}</small></button>)}</div>
+          <i style={{ background: classColor(name) }} /><span>{name}</span><small>{format.number(highlights.classCounts[classIndex])}</small></button>)}</div>
         {highlights.newest.length > 0 && <section className={styles.section}>
           <h2>{t("discovery.newest")}</h2>
           <ul className={styles.list}>{highlights.newest.map(guild => <li key={guild}>{placeButton({ guild, member: null }, dateAt(guilds[guild].minute))}</li>)}</ul>
@@ -341,7 +342,6 @@ export default function ForeverDiscovery() {
   const t = useTranslations("forever");
   const { data, error } = useQuery(foreverDiscoveryOptions());
   return <div className={styles.root}>
-    <ForeverHeader title={t("discovery.title")} />
-    {data ? <DiscoveryMap data={data} /> : <div className={styles.waiting}>{error ? <ForeverErrorMessage error={error} /> : <p role="status">{t("loading")}</p>}</div>}
+    {data ? <DiscoveryMap data={data} /> : <><h1 className="sr-only">{t("discovery.title")}</h1><div className={styles.waiting}>{error ? <ForeverErrorMessage error={error} /> : <p role="status">{t("loading")}</p>}</div></>}
   </div>;
 }

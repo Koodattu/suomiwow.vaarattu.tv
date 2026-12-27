@@ -8,11 +8,11 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { FiArrowDown, FiArrowUp } from "react-icons/fi";
-import { GuildHeader, guildPageSize } from "@/components/forever/ForeverGuildShared";
+import { guildPageSize } from "@/components/forever/ForeverGuildShared";
 import { classColor, FactionIcon, FilterBar, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, TableSkeleton } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
 import { foreverGuildPath } from "@/lib/forever-api";
-import { emptyGuildFilters, filterForeverGuilds, type ForeverDirectoryGuild, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type GuildSort } from "@/lib/forever-guilds";
+import { emptyGuildFilters, filterForeverGuilds, type ForeverDirectoryGuild, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type GuildSort } from "@/lib/forever-guilds";
 import { foreverGuildDirectoryOptions } from "@/lib/forever-queries";
 import world from "@/components/forever/forever.module.css";
 import styles from "@/components/forever/guilds.module.css";
@@ -126,7 +126,7 @@ function GuildDirectory() {
               <span className={styles.number} data-label={t("guilds.new60Short")} title={t("guilds.new60Hint")}><strong>{guild.lastFetchedAt ? guild.new60.toLocaleString(locale) : "—"}</strong></span>
               <span className={styles.number} data-label={t("guilds.itemLevelShort")}><strong className={styles.gold}>{guild.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—"}</strong></span>
               <ClassMix classes={guild.classes60} />
-              <span className={styles.raidProgress}>{raids.map((raid, index) => <span key={raid.key} title={raid.instance} data-done={guild.progress[index] > 0 || undefined}>
+              <span className={styles.raidProgress}>{raids.map((raid, index) => <span key={raid.key} title={raid.instance} data-done={guild.progress[index] > 0 || undefined} data-complete={guild.progress[index] === raid.bossCount || undefined}>
                 <RaidIcon icon={raid.icon} size={18} /><span className="sr-only">{raid.instance} </span>{t("raids.bosses", { killed: guild.progress[index] ?? 0, total: raid.bossCount })}
                 {guild.placings[index] && <small>{t("guilds.placing", { place: guild.placings[index] })}</small>}
               </span>)}</span>
@@ -143,8 +143,9 @@ function GuildDirectory() {
 }
 
 export default function ForeverGuildDirectory() {
+  const t = useTranslations("forever");
   return <div className={world.world}><div className={world.shell}>
-    <GuildHeader />
+    <h1 className="sr-only">{t("guilds.title")}</h1>
     <GuildDirectory />
   </div></div>;
 }

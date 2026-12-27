@@ -1,9 +1,9 @@
 // The data each Forever page shows first, which the Forever layout loads when a page is opened from its address.
-import { foreverRecordBoards, foreverRouteIdentity, type ForeverRecordBoard } from "./forever-api";
+import { foreverRouteIdentity, readForeverCharacterBoard } from "./forever-api";
 import { foreverLevelingOptions, readForeverLevelingRequest } from "./forever-leveling-query";
 import { namegameOptions, namegameOverviewOptions, readNamegameRequest } from "./forever-namegame-query";
 import {
-  foreverAnalyticsOptions, foreverCharacterOptions, foreverGuildDirectoryOptions, foreverGuildOptions, foreverHubOptions,
+  foreverAnalyticsOptions, foreverBestGearedOptions, foreverCharacterOptions, foreverGuildDirectoryOptions, foreverGuildOptions, foreverHubOptions,
   foreverRaidsOptions, foreverRecordsOptions, INITIAL_ANALYTICS_REQUEST, readForeverRecordsRequest,
 } from "./forever-queries";
 import { foreverSearchOptions, foreverSearchTerm, RESULTS_LIMIT } from "./forever-search";
@@ -19,10 +19,9 @@ export function foreverPageQueries(url: URL) {
     return [];
   }
   switch (section) {
-    case undefined: return [foreverHubOptions()];
-    // Leveling is the default tab, also for an unknown board, as in ForeverCharacters.
+    case undefined: return [foreverHubOptions(), foreverBestGearedOptions()];
     case "characters": {
-      if (foreverRecordBoards.includes(get("board") as ForeverRecordBoard)) return [foreverRecordsOptions(readForeverRecordsRequest(get).request)];
+      if (readForeverCharacterBoard(get("board")) !== "leveling") return [foreverRecordsOptions(readForeverRecordsRequest(get).request)];
       const { filters, page } = readForeverLevelingRequest(get);
       return [foreverLevelingOptions(filters, page)];
     }

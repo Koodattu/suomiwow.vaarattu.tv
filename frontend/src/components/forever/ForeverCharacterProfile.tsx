@@ -10,39 +10,31 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import type { IconType } from "react-icons";
 import { FiAward, FiBarChart2, FiCheckCircle, FiChevronDown, FiShield, FiStar, FiTool, FiTrendingUp, FiUser, FiUsers } from "react-icons/fi";
-import ForeverHeader from "@/components/forever/ForeverHeader";
 import { foreverCharacterPath, foreverGuildPath, foreverRace, foreverRaiderIoUrl, foreverRouteIdentity, foreverWarcraftLogsCharacterUrl, mainSpec, type ForeverCharacter } from "@/lib/forever-api";
 import { CharacterDetails, useForeverCharacter } from "@/components/forever/ForeverCharacterDetails";
-import { classColor, Faction, ForeverErrorMessage, Portrait, Skeleton, SkeletonLines, StreamerLink, useCurrentTabInView } from "@/components/forever/ForeverShared";
+import { classColor, Faction, ForeverErrorMessage, Portrait, Section, Skeleton, SkeletonLines, StreamerLink, useCurrentTabInView } from "@/components/forever/ForeverShared";
 import { ProfileFreshness } from "@/components/forever/ForeverFreshness";
 import { GuildBadge, SpecIcon } from "@/components/forever/ForeverIcons";
-import { ProfileAchievements, ProfileGear, ProfileProfessions, ProfileRaids, ProfileRecords, ProfileTalents, RecordRanks, TalentSplit } from "@/components/forever/ForeverProfile";
+import { ProfileAchievements, ProfileGear, ProfileProfessions, ProfileRaids, ProfileRecords, ProfileTalents, RecordRanks } from "@/components/forever/ForeverProfile";
 import styles from "@/components/forever/forever.module.css";
 import profileStyles from "@/components/forever/profile.module.css";
 
-type Section = { key: string; label: string; icon: IconType };
+type PageSection = { key: string; label: string; icon: IconType };
 type Span = "third" | "twoThirds" | "full";
-type TileSection = Section & { span: Span; title?: string; aside?: () => ReactNode; content: () => ReactNode };
+type TileSection = PageSection & { span: Span; title?: string; /** The content brings its own cards. */ bare?: boolean; content: () => ReactNode };
 const sectionId = (key: string) => `forever-${key}`;
 // Older links opened a tab; they now scroll to the matching section.
 const LEGACY_TABS: Record<string, string> = { overview: "gear", raids: "raids", talents: "talents", professions: "professions",
   achievements: "achievements", statistics: "statistics", journey: "journey" };
 
-/** Name, identity line, data age, key numbers and outbound links in one slim bar above the paperdoll.
+/** Name, identity line, data age, item level and outbound links in one slim bar above the paperdoll.
  * While loading it shows what is already known and placeholders for the rest. */
 function HeroBar({ character, loading }: { character: ForeverCharacter; loading: boolean }) {
   const t = useTranslations("forever"), format = useFormatter();
   const profile = character.profile;
   const spec = profile ? mainSpec(profile.specs) : null;
   const raiderIo = foreverRaiderIoUrl("characters", character), warcraftLogs = foreverWarcraftLogsCharacterUrl(character);
-  const stats = [
-    { label: t("profile.itemLevel"), value: profile?.itemLevel ? format.number(profile.itemLevel.average, { maximumFractionDigits: 1 }) : null,
-      note: profile?.itemLevel?.unknown ? t("profile.itemLevelPartial", { count: profile.itemLevel.unknown }) : undefined },
-    { label: t("profile.epicsEquipped"), value: profile?.records ? format.number(profile.records.epicsEquipped ?? 0) : null },
-    { label: t("profile.honorableKills"), value: profile?.honorableKills != null ? format.number(profile.honorableKills) : null,
-      note: profile?.pvpRank ? t("profile.pvpRank", { rank: profile.pvpRank }) : undefined },
-    { label: t("profile.achievements"), value: profile?.statsFetchedAt ? format.number(profile.achievementCount) : null },
-  ];
+  const itemLevel = profile?.itemLevel;
   return <header className={profileStyles.heroBar}>
     <Portrait character={character} />
     <div className={profileStyles.nameBlock}>
@@ -53,13 +45,13 @@ function HeroBar({ character, loading }: { character: ForeverCharacter; loading:
         {character.guild?.name && <Link className={profileStyles.guild} href={foreverGuildPath(character.guild)}>
           <GuildBadge crest={character.guildCrest} faction={character.faction} size={20} />‹{character.guild.name}›</Link>}
       </div>}
-      <div className={profileStyles.meta}><Faction name={character.faction} />{character.ruleset && <span>{character.ruleset}</span>}<StreamerLink character={character} />
+      <div className={profileStyles.meta}><Faction name={character.faction} />{character.ruleset && <span>{character.ruleset}</span>}
+        {profile?.pvpRank ? <span>{t("profile.pvpRank", { rank: profile.pvpRank })}</span> : null}<StreamerLink character={character} />
         <AltsMenu key={character._id} alts={character.alts ?? []} /></div>
     </div>
     {!loading && <ProfileFreshness character={character} />}
-    <dl className={profileStyles.quickStats}>{stats.map(stat => <div key={stat.label} title={stat.note}>
-      <dt>{stat.label}</dt><dd>{stat.value ?? (loading ? <Skeleton width="2.5em" /> : "—")}</dd>
-    </div>)}</dl>
+    {(loading || itemLevel) && <p className={profileStyles.itemLevel} title={itemLevel?.unknown ? t("profile.itemLevelPartial", { count: itemLevel.unknown }) : undefined}>
+      <span>{t("profile.itemLevel")}</span><strong>{itemLevel ? format.number(itemLevel.average, { maximumFractionDigits: 1 }) : <Skeleton width="2.5em" />}</strong></p>}
     <nav className={profileStyles.links} aria-label={t("profile.elsewhere")}>
       {character.armoryUrl && <a href={character.armoryUrl} target="_blank" rel="noreferrer" aria-label={t("profile.openArmory")} title={t("profile.openArmory")}>
         <Image src="/wow_logo.png" alt="" width={28} height={28} />
@@ -125,7 +117,7 @@ function useActiveSection(keys: string[]) {
   return active;
 }
 
-function Rail({ sections }: { sections: Section[] }) {
+function Rail({ sections }: { sections: PageSection[] }) {
   const t = useTranslations("forever.profile");
   const active = useActiveSection(sections.map(section => section.key));
   const jump = (key: string) => {
@@ -141,13 +133,6 @@ function Rail({ sections }: { sections: Section[] }) {
   </li>)}</ul></nav>;
 }
 
-/** A bento tile. `label` names a tile whose content brings its own heading; `aside` sits at the end of the heading row. */
-function Tile({ id, title, label, span, aside, children }: { id: string; title?: string; label?: string; span: Span; aside?: ReactNode; children: ReactNode }) {
-  return <section id={sectionId(id)} className={profileStyles.tile} data-span={span} aria-label={label} aria-labelledby={title ? `${sectionId(id)}-title` : undefined}>
-    {title && <header className={profileStyles.tileHead}><h3 id={`${sectionId(id)}-title`}>{title}</h3>{aside}</header>}{children}
-  </section>;
-}
-
 function Profile({ character, loading }: { character: ForeverCharacter; loading: boolean }) {
   const t = useTranslations("forever");
   const profile = character.profile ?? undefined;
@@ -157,14 +142,14 @@ function Profile({ character, loading }: { character: ForeverCharacter; loading:
   // One list drives the rail, the tiles and their loading placeholders, so all three follow layout changes.
   const tiles: TileSection[] = hasProfile ? [
     ...(ranked ? [{ key: "records", label: t("profile.recordRanks"), icon: FiAward, span: "third" as const, content: () => <RecordRanks character={character} /> }] : []),
-    { key: "raids", label: t("profile.raids"), icon: FiShield, span: ranked ? "twoThirds" : "full", content: () => <ProfileRaids profile={profile!} /> },
-    { key: "talents", label: t("profile.talents"), icon: FiStar, span: "twoThirds", aside: () => <TalentSplit profile={profile!} />, content: () => <ProfileTalents profile={profile!} characterClass={character.className} /> },
+    { key: "raids", bare: true, label: t("profile.raids"), icon: FiShield, span: ranked ? "twoThirds" : "full", content: () => <ProfileRaids profile={profile!} /> },
+    { key: "talents", label: t("profile.talents"), icon: FiStar, span: "twoThirds", content: () => <ProfileTalents profile={profile!} characterClass={character.className} /> },
     { key: "professions", label: t("profile.professions"), icon: FiTool, span: "third", content: () => <ProfileProfessions profile={profile!} /> },
     { key: "achievements", label: t("profile.achievements"), icon: FiCheckCircle, span: "twoThirds",
       title: profile ? t("profile.achievementCount", { count: profile.achievementCount }) : undefined, content: () => <ProfileAchievements profile={profile!} /> },
-    { key: "statistics", label: t("profile.statistics"), icon: FiBarChart2, span: "third", content: () => <ProfileRecords profile={profile!} /> },
+    { key: "statistics", label: t("profile.statistics"), icon: FiBarChart2, span: "third", content: () => <ProfileRecords profile={profile!} ranks={character.ranks} /> },
   ] : [];
-  const sections: Section[] = [
+  const sections: PageSection[] = [
     ...(hasProfile ? [{ key: "gear", label: t("profile.gear"), icon: FiUser }] : []),
     ...tiles,
     { key: "journey", label: t("profile.journey"), icon: FiTrendingUp },
@@ -183,8 +168,8 @@ function Profile({ character, loading }: { character: ForeverCharacter; loading:
         {hasProfile ? <ProfileGear profile={profile} /> : <p className={profileStyles.notice}>{t("profile.noProfile")}</p>}
       </section>
       <div className={profileStyles.bento}>
-        {tiles.map(tile => <Tile key={tile.key} id={tile.key} title={tile.title ?? tile.label} span={tile.span} aside={loading ? null : tile.aside?.()}>{loading ? <SkeletonLines /> : tile.content()}</Tile>)}
-        <Tile id="journey" label={t("profile.journey")} span="full">{loading ? <SkeletonLines lines={6} /> : <CharacterDetails key={character._id} character={character} />}</Tile>
+        {tiles.map(tile => <Section key={tile.key} as="h3" id={sectionId(tile.key)} className={`${profileStyles.tile} ${profileStyles[tile.span]}`} title={tile.title ?? tile.label} bare={tile.bare && !loading}>{loading ? <SkeletonLines /> : tile.content()}</Section>)}
+        <Section as="h3" id={sectionId("journey")} className={`${profileStyles.tile} ${profileStyles.full}`} title={t("profile.journey")}>{loading ? <SkeletonLines lines={6} /> : <CharacterDetails key={character._id} character={character} />}</Section>
       </div>
     </div>
   </div>;
@@ -207,7 +192,7 @@ export default function ForeverCharacterProfile({ segment }: { segment: string }
     router.replace(`${foreverCharacterPath(loaded)}${window.location.search}${window.location.hash}`, { scroll: false });
   }, [loaded, id, router, client]);
   return <div className={styles.world}><div className={styles.shell}>
-    <ForeverHeader title={t("profile.title")} />
+    <h1 className="sr-only">{t("profile.title")}</h1>
     <p className="sr-only" role="status">{loading ? t("loading") : ""}</p>
     {query.error && <ForeverErrorMessage error={query.error} />}
     {character && <article className={profileStyles.page} aria-busy={loading} style={{ "--class-color": classColor(character.className) } as CSSProperties}>

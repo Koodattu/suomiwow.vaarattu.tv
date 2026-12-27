@@ -1,13 +1,14 @@
-.icon { flex-shrink: 0; border: 1px solid #00000099; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff14; }
-.raidIcon { position: relative; display: inline-block; flex-shrink: 0; max-width: 100%; aspect-ratio: 1; overflow: hidden; border: 1px solid #8d7545; border-radius: 4px; background: #070e13;
-  box-shadow: 0 0 0 1px #000, 0 4px 12px #0008; }
+.icon { flex-shrink: 0; border-radius: 3px; }
+.raidIcon { position: relative; display: inline-block; flex-shrink: 0; max-width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 6px; background: #070e13;
+  box-shadow: 0 3px 10px #0009; }
 .raidIcon img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .raidIcon[data-boss] { border: 0; border-radius: 3px; box-shadow: none; }
-.raidIcon[data-grey] img { filter: grayscale(1) brightness(.55); }
-.crest { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; }
+.raidIcon[data-grey] img { filter: grayscale(1) brightness(.6); opacity: .4; }
+/* A little light behind the banner, or a black crest would vanish into the dark surface. */
+.crest { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; background: radial-gradient(circle at 50% 46%, #d9c3a04d, transparent 66%); }
 .crest > img { display: block; width: 100%; height: 100%; }
 .crestScale { position: absolute; top: 0; left: 0; transform-origin: top left; }
-.crestEmpty { width: 70%; height: 70%; border: 1px dashed #1d527e; border-radius: 50%; }
+.crestEmpty { width: 70%; height: 70%; border: 1px dashed var(--line); border-radius: 50%; }
 /* Same fitting contract as the collectible cards' render window. */
 .render { top: var(--render-fit-top) !important; right: auto !important; bottom: auto !important; left: 50% !important; width: auto !important;
   height: var(--render-fit-height) !important; max-width: none !important; object-fit: contain; transform: translateX(var(--render-fit-translate-x));

@@ -6,20 +6,21 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FaDiscord } from "react-icons/fa6";
-import { FiArrowLeft, FiBarChart2, FiChevronDown, FiGlobe, FiLogOut, FiPlus, FiSettings, FiShield, FiSmile, FiUser, FiUsers } from "react-icons/fi";
+import { FiArrowLeft, FiChevronDown, FiGlobe, FiLogOut, FiPlus, FiSettings, FiUser } from "react-icons/fi";
 import DiscordAvatar from "@/components/DiscordAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { setLocale } from "@/lib/locale";
 import ForeverSearch from "./ForeverSearch";
+import { sectionIcons } from "./ForeverIcons";
 import { CharacterForm } from "./ForeverShared";
 import styles from "./nav.module.css";
 
 const sections = [
-  { to: "characters", label: "charactersPage", icon: FiUser },
-  { to: "guilds", label: "guilds.title", icon: FiUsers },
-  { to: "raids", label: "raids.title", icon: FiShield },
-  { to: "analytics", label: "analytics.title", icon: FiBarChart2 },
-  { to: "namegame", label: "namegame.title", icon: FiSmile },
+  { to: "characters", label: "charactersPage" },
+  { to: "guilds", label: "guilds.title" },
+  { to: "raids", label: "raids.title" },
+  { to: "analytics", label: "analytics.title" },
+  { to: "namegame", label: "namegame.title" },
 ] as const;
 
 /**
@@ -106,8 +107,8 @@ export default function ForeverNav() {
       </Link>
     </div>
     <nav className={styles.nav} aria-label={t("brand")}>
-      {sections.map(({ to, label, icon: Icon }) => {
-        const href = `/forever/${to}`;
+      {sections.map(({ to, label }) => {
+        const href = `/forever/${to}`, Icon = sectionIcons[to];
         const current = pathname === href || pathname.startsWith(`${href}/`);
         return <Link key={to} href={href} prefetch aria-current={current ? "page" : undefined}>
           <span className={styles.icon} aria-hidden="true"><Icon /></span>
@@ -116,7 +117,8 @@ export default function ForeverNav() {
       })}
     </nav>
     <div className={styles.tools}>
-      <div className={styles.searchBox}><Suspense fallback={<ForeverSearch />}><BarSearch /></Suspense></div>
+      {/* Home has the large one. */}
+      {pathname !== "/forever" && <div className={styles.searchBox}><Suspense fallback={<ForeverSearch />}><BarSearch /></Suspense></div>}
       <BarSuggest />
       <button type="button" className={`${styles.tool} ${styles.language}`} onClick={() => setLocale(locale === "en" ? "fi" : "en")}
         aria-label={t("nav.switchLanguage", { language: nextLanguage })} title={t("nav.switchLanguage", { language: nextLanguage })}>

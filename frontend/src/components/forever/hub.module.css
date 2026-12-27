@@ -1,70 +1,89 @@
-/* Forever hub. Links highlight on hover, never underline. */
-.shell { max-width: 1280px; margin: 0 auto; padding-bottom: 20px; }
-.shell > :is(section, div) { margin-top: clamp(20px, 2.2vw, 26px); }
-.people small { color: #a3b6c6; font-size: 12px; }
-.heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
-.heading h2 { font: 400 clamp(21px, 2.1vw, 25px)/1.2 Georgia, serif; color: #f1e5c9; }
-.more { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; color: var(--forever-accent); font-size: 13px; font-weight: 600; transition: color .15s; }
-.more:hover { color: #e6f6fd; }
-.more svg { transition: transform .15s; }
-.more:hover svg { transform: translateX(2px); }
+/* Forever home. Links highlight on hover, never underline. */
+.hub { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .error { display: flex; align-items: center; gap: 12px; }
-.quiet { margin-top: 6px; color: #a3b6c6; font-size: 13px; line-height: 1.45; }
+.quiet { color: var(--muted); font-size: 14px; line-height: 1.45; }
 
+/* One line: what this is, the search, and the totals as buttons into their sections. */
+.top { display: grid; grid-template-columns: auto minmax(260px, 1fr) auto; align-items: center; gap: 12px 28px; }
+.welcome h1 { margin: 0; color: var(--heading); font: 400 34px/1.05 var(--display); white-space: nowrap; }
+.welcome p { margin: 4px 0 0; color: var(--soft); font-size: 14px; line-height: 1.35; }
+.top form input { height: 52px; font-size: 16px; }
+.figures { display: grid; grid-template-columns: repeat(4, auto); gap: 8px; }
+.figures a { display: grid; grid-template-columns: 22px auto; align-items: center; gap: 1px 12px; min-width: 164px; min-height: 52px; padding: 6px 16px 6px 14px; border-radius: 9px; background: var(--plate-quiet); box-shadow: inset 0 1px #ffffff14, 0 2px 6px #0004; transition: background .15s; }
+.figures a:hover { background: var(--plate-hover); }
+.figures svg { grid-row: span 2; width: 22px; height: 22px; color: var(--teal-bright); }
+.figures strong { color: var(--heading); font-size: 19px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.figures small { color: var(--soft); font-size: 12px; white-space: nowrap; }
+.figures small::first-letter { text-transform: uppercase; }
 
-/* Raid race */
-.raids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.raids li { position: relative; --banner: #2a3a2e; display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; align-content: start; gap: 10px 14px; padding: 12px 16px;
-  border-radius: 12px; background: radial-gradient(ellipse at 0% 0%, var(--banner), transparent 70%), var(--surface); transition: background-color .15s, transform .15s; }
-.raids li[data-raid="barrow-deeps"] { --banner: #1f4a57; }
-.raids li[data-raid="hyjal-summit"] { --banner: #2f5a2c; }
-.raids li:hover { background-color: #ffffff12; transform: translateY(-1px); }
-.raidText::after { content: ""; position: absolute; inset: 0; }
+/* The race over all raids, then each raid's. */
+.raids { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.raids > li { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-content: start; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; box-shadow: var(--lift);
+  background: radial-gradient(ellipse 120% 90% at 0% 0%, var(--banner), transparent 85%), var(--surface); transition: filter .15s; }
+.raids > li:has(.raidText:hover) { filter: brightness(1.12); transition-duration: 0s; }
+.raids > li > :first-child { width: 48px; height: 48px; }
 .raidText { display: grid; gap: 3px; min-width: 0; }
-.raidText strong { color: #f1d49a; font: 400 22px/1.1 "Forever Display", Georgia, serif; overflow-wrap: anywhere; }
-.raidText small { color: #a3b6c6; font-size: 12px; }
-.raidState { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 10px; color: #a3b6c6; }
-.raidState + * { position: relative; grid-column: 1 / -1; justify-self: start; max-width: 100%; }
-.leader { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #ecd5a1; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+/* The raid's name opens the raid from anywhere on its card; guilds stand above it with links of their own. */
+.raidText::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.raidText strong { color: var(--heading); font: 400 25px/1.05 var(--display); overflow-wrap: anywhere; text-shadow: 0 2px 6px #0009; }
+.raidText small { color: var(--soft); font-size: 13px; }
+.raidNote { display: flex; align-items: center; justify-content: space-between; gap: 10px; grid-column: 1 / -1; color: var(--soft); font-size: 14px; }
+.raidNote a { position: relative; z-index: 1; }
+.leaders { grid-column: 1 / -1; display: grid; gap: 2px; }
+.leaders li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 34px; }
+.leaders a { position: relative; z-index: 1; justify-self: start; font-size: 14px; }
+.leaders small { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.boardLinks { margin: 0; }
+/* Quieter than the board tabs they lead to, so the raids above keep the eye. */
+.boardLinks a:not(:hover) { background: var(--plate-quiet); }
 
-/* Forever at a glance: one strip of figures, each a link to its section. */
-.glance { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--surface); }
-.glance li { flex: 1 1 0; min-width: 0; }
-.glance li[data-wide] { flex-grow: 1.7; }
-.glance a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 12px; height: 100%; padding: 12px 14px; border-radius: 8px; transition: background .15s; }
-.glance a:hover { background: var(--row-hover); }
-.glance svg { grid-row: span 2; width: 20px; height: 20px; color: var(--forever-accent); }
-.glance strong { overflow: hidden; color: #f2d498; font: 400 24px/1.15 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.glance li[data-wide] strong { font-size: 18px; line-height: 1.5; }
-.glance small { align-self: start; color: #a3b6c6; font-size: 12px; line-height: 1.35; }
+/* Three lists of ten whose rows line up. Each row starts in its class's or raid's colour. */
+.columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.rows, .kills ol { display: grid; gap: 3px; }
+:is(.rows, .kills ol) > li { border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--row-colour, transparent) 20%, transparent), transparent 36%), #0b334480; }
+.rows a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 12px 4px 8px; border-radius: 8px; transition: background .15s; }
+.rows a:hover { background: var(--row-hover); transition-duration: 0s; }
+.rows a > span:has(> img) { width: 38px; height: 38px; }
+.rowText { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.rowText strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.rows small { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.rows b { color: var(--gold); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kills ol > li { min-height: 52px; padding: 4px 12px 4px 8px; border: 0; }
 
-/* People lists */
-.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
-.columns > section { min-width: 0; }
-/* One soft surface per list; each row highlights whole on hover. */
-.people { display: grid; gap: 2px; padding: 6px; border-radius: 12px; background: var(--surface); }
-.people a { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 8px; transition: background .15s; }
-.people a:hover { background: var(--row-hover); }
-.personText { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.people strong { overflow-wrap: anywhere; }
-.people a:hover strong { filter: brightness(1.2); }
-.people small { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.people b { color: #f2d498; font: 400 20px Georgia, serif; font-variant-numeric: tabular-nums; }
+.classes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+.classes li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 8px 10px; border-radius: 9px; background: #0b334480; }
+.classes li > img { grid-row: span 2; }
+.classes li > span { color: var(--row-colour); font-size: 13px; font-weight: 600; line-height: 1.2; }
+.classes b { color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.classes li > i { grid-column: 1 / -1; height: 5px; margin-top: 7px; overflow: hidden; border-radius: 3px; background: var(--well); }
+.classes i > i { display: block; height: 100%; border-radius: 3px; background: var(--row-colour); }
 
-@media (prefers-reduced-motion: reduce) { .more svg, .raids li, .people a, .glance a { transition: none; transform: none !important; } }
-@media (max-width: 900px) {
-  .glance { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .glance li { grid-column: span 2; }
-  .glance li[data-wide] { grid-column: span 3; }
-  .raids { grid-template-columns: 1fr; }
-  .columns { grid-template-columns: 1fr; }
+@media (max-width: 1400px) {
+  .top { grid-template-columns: auto minmax(260px, 1fr); }
+  .figures { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .figures a { min-width: 0; }
+}
+@media (max-width: 1250px) {
+  .raids { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns > :nth-child(3) { grid-column: 1 / -1; }
+}
+@media (max-width: 1000px) { .classes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 800px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns > :nth-child(3) { grid-column: auto; }
 }
 @media (max-width: 640px) {
-  .glance a { padding: 10px; }
-  .glance li:not([data-wide]) a { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .glance li:not([data-wide]) svg { display: none; }
-  .glance strong { font-size: 22px; }
-  .glance li[data-wide] { grid-column: 1 / -1; }
+  .raids { grid-template-columns: minmax(0, 1fr); }
+  .leaders li:nth-child(n + 4) { display: none; }
+  .hub { gap: 22px; }
+  .top { grid-template-columns: minmax(0, 1fr); }
+  .welcome h1 { font-size: 30px; }
+  .top form input { height: 46px; }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .figures a { padding-inline: 12px; }
+  .figures small { white-space: normal; }
 }
-/* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.more:hover, .more:hover svg, .raids li:hover, .glance a:hover, .people a:hover { transition-duration: 0s; }
+@media (prefers-reduced-motion: reduce) { .figures a, .raids > li, .rows a { transition: none; } }
+/* Hover lands instantly; only leaving fades. */
+.figures a:hover { transition-duration: 0s; }

@@ -15,9 +15,9 @@ import { KillTime, RaidCard } from "./ForeverRaidParts";
 import boards from "./boards.module.css";
 import styles from "./profile.module.css";
 
-// Blizzard's quality colours, with rare and epic lifted slightly for small text on the dark board.
+// Blizzard's quality colours, with rare and epic lifted slightly for small text on the blue surfaces.
 const qualityColors: Record<string, string> = {
-  POOR: "#9d9d9d", COMMON: "#f2f2f2", UNCOMMON: "#1eff00", RARE: "#3d9bff", EPIC: "#b773f5",
+  POOR: "#9d9d9d", COMMON: "#f2f2f2", UNCOMMON: "#1eff00", RARE: "#5aaaff", EPIC: "#c48dfa",
   LEGENDARY: "#ff8000", ARTIFACT: "#e6cc80", HEIRLOOM: "#00ccff",
 };
 export const qualityColor = (quality?: string) => qualityColors[quality ?? ""] ?? "#f2f2f2";
@@ -147,13 +147,6 @@ export function ProfileGear({ profile }: { profile?: ForeverProfile }) {
   </div>;
 }
 
-/** Points per talent tree, such as "31 / 0 / 20"; nothing before any are spent. */
-export function TalentSplit({ profile }: { profile: ForeverProfile }) {
-  const t = useTranslations("forever.profile");
-  if (!profile.specs.some(spec => spec.points)) return null;
-  return <p className={styles.treeSplit} aria-label={t("talentSplit")}>{(profile.talentTree?.tabs ?? profile.specs).map(tree => tree.points).join(" / ")}</p>;
-}
-
 export function ProfileTalents({ profile, characterClass }: { profile: ForeverProfile; characterClass?: string | null }) {
   const t = useTranslations("forever.profile");
   if (!profile.specs.some(spec => spec.points)) return <p className={styles.empty}>{t("noTalents")}</p>;
@@ -189,7 +182,7 @@ function TalentCalculator({ profile, tabs, buildUrl }: { profile: ForeverProfile
     <dialog ref={dialog} className={styles.talentDialog} aria-labelledby={title} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
       <div>
         <header>
-          <h2 id={title}>{t("talents")}</h2><TalentSplit profile={profile} />
+          <h2 id={title}>{t("talents")}</h2>
           {buildUrl && <a className={styles.talentBuildLink} href={buildUrl} target="_blank" rel="noreferrer">{t("openInWowhead")}<FiExternalLink aria-hidden="true" /></a>}
           <button type="button" onClick={() => dialog.current?.close()} aria-label={common("close")}><FiX aria-hidden="true" /></button>
         </header>
@@ -286,13 +279,14 @@ export function ProfileProfessions({ profile }: { profile: ForeverProfile }) {
   </div>;
 }
 
-// A short selection of Blizzard's statistics; epics equipped already leads the page.
+// A short selection of Blizzard's statistics, without what the record ranks already show.
 const recordOrder: ForeverRecordKey[] = ["questsCompleted", "dungeonsEntered", "raidsEntered", "totalKills", "totalDeaths", "battlegroundsWon",
   "duelsWon", "epicsAcquired", "mounts", "exalted", "flightPaths", "fishCaught"];
-export function ProfileRecords({ profile }: { profile: ForeverProfile }) {
+export function ProfileRecords({ profile, ranks = [] }: { profile: ForeverProfile; ranks?: ForeverCharacter["ranks"] }) {
   const t = useTranslations("forever.profile"), format = useFormatter();
   // Blizzard omits statistics still at zero; so do we.
-  const rows = recordOrder.flatMap(key => profile.records?.[key] ? [{ key, value: profile.records[key]! }] : []);
+  const ranked = new Set<string>(ranks.map(entry => entry.board));
+  const rows = recordOrder.flatMap(key => profile.records?.[key] && !ranked.has(key) ? [{ key, value: profile.records[key]! }] : []);
   if (!rows.length) return <p className={styles.empty}>{t("noStats")}</p>;
   return <dl className={styles.records}>{rows.map(({ key, value }) => <div key={key}>
     <dt>{t(`recordLabels.${key}`)}</dt><dd>{format.number(value)}</dd>
@@ -305,7 +299,7 @@ export function RecordRanks({ character }: { character: ForeverCharacter }) {
   const ranks = character.ranks ?? [], level60 = character.level60;
   if (!ranks.length && !level60) return <p className={styles.empty}>{t("profile.noRanks")}</p>;
   return <ul className={styles.ranks}>
-    {level60 && <li><Link href="/forever/characters">
+    {level60 && <li><Link href="/forever/characters?board=leveling">
       <span className={styles.rankBadge} style={getRankColor(level60.rank, level60.total)}>#{format.number(level60.rank)}</span>
       <span className={styles.rankText}><span>{t("profile.level60Rank")}</span><small>{t("profile.rankOf", { total: level60.total })}</small></span>
       {level60.at && <b className={styles.rankDate}><ForeverDate value={level60.at} compact /></b>}

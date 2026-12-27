@@ -7,7 +7,10 @@ import ts from "typescript";
 // Each query option builder is replaced by one that reports its name and arguments.
 const named = names => Object.fromEntries(names.map(name => [name, (...args) => [name, ...args]]));
 const modules = {
-  "./forever-api": { foreverRecordBoards: ["itemLevel", "mounts"], foreverRouteIdentity: segment => decodeURIComponent(segment) },
+  "./forever-api": {
+    foreverRouteIdentity: segment => decodeURIComponent(segment),
+    readForeverCharacterBoard: requested => ["mounts", "leveling"].includes(requested) ? requested : "itemLevel",
+  },
   "./forever-leveling-query": {
     ...named(["foreverLevelingOptions"]),
     readForeverLevelingRequest: get => ({ filters: `leveling ${get("race")}`, page: Number(get("page") ?? 1) }),
@@ -17,7 +20,7 @@ const modules = {
     readNamegameRequest: get => ({ expanded: get("view") === "all", filters: "namegame filters", page: 1 }),
   },
   "./forever-queries": {
-    ...named(["foreverAnalyticsOptions", "foreverCharacterOptions", "foreverGuildDirectoryOptions", "foreverGuildOptions",
+    ...named(["foreverAnalyticsOptions", "foreverBestGearedOptions", "foreverCharacterOptions", "foreverGuildDirectoryOptions", "foreverGuildOptions",
       "foreverHubOptions", "foreverRaidsOptions", "foreverRecordsOptions"]),
     INITIAL_ANALYTICS_REQUEST: "today",
     readForeverRecordsRequest: get => ({ request: `records ${get("board")}` }),
@@ -32,7 +35,7 @@ runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Modul
 const queries = address => JSON.parse(JSON.stringify(exports.foreverPageQueries(new URL(address, "http://localhost"))));
 
 test("each Forever section loads the data its page shows first", () => {
-  assert.deepEqual(queries("/forever"), [["foreverHubOptions"]]);
+  assert.deepEqual(queries("/forever"), [["foreverHubOptions"], ["foreverBestGearedOptions"]]);
   assert.deepEqual(queries("/forever/analytics"), [["foreverAnalyticsOptions", "today"]]);
   assert.deepEqual(queries("/forever/guilds?faction=Horde"), [["foreverGuildDirectoryOptions"]]);
   assert.deepEqual(queries("/forever/raids?raid=hyjal-summit"), [["foreverRaidsOptions"]]);
@@ -40,10 +43,11 @@ test("each Forever section loads the data its page shows first", () => {
   assert.deepEqual(queries("/forever/namegame?view=all"), [["namegameOptions", "namegame filters", 1]]);
 });
 
-test("characters show a records board only for a known board, and leveling otherwise", () => {
+test("characters show leveling only when asked for, and a records board otherwise", () => {
   assert.deepEqual(queries("/forever/characters?board=mounts"), [["foreverRecordsOptions", "records mounts"]]);
-  assert.deepEqual(queries("/forever/characters?board=unknown"), [["foreverLevelingOptions", "leveling null", 1]]);
-  assert.deepEqual(queries("/forever/characters?race=Troll&page=3"), [["foreverLevelingOptions", "leveling Troll", 3]]);
+  assert.deepEqual(queries("/forever/characters?board=unknown"), [["foreverRecordsOptions", "records unknown"]]);
+  assert.deepEqual(queries("/forever/characters"), [["foreverRecordsOptions", "records null"]]);
+  assert.deepEqual(queries("/forever/characters?board=leveling&race=Troll&page=3"), [["foreverLevelingOptions", "leveling Troll", 3]]);
 });
 
 test("profiles load by their decoded identity, and search only with a term", () => {

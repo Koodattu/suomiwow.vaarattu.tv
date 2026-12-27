@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import ForeverHeader from "@/components/forever/ForeverHeader";
 import ForeverAnalyticsCharts from "@/components/forever/ForeverAnalyticsCharts";
-import ForeverAnalyticsControls, { analyticsDate } from "@/components/forever/ForeverAnalyticsControls";
+import ForeverAnalyticsControls, { analyticsDate, useAnalyticsNumbers } from "@/components/forever/ForeverAnalyticsControls";
 import { foreverAnalyticsOptions, INITIAL_ANALYTICS_REQUEST } from "@/lib/forever-queries";
 import { ForeverErrorMessage, ForeverUpdated, SkeletonLines } from "@/components/forever/ForeverShared";
 import world from "@/components/forever/forever.module.css";
@@ -14,9 +13,8 @@ import styles from "@/components/forever/analytics.module.css";
 // Dragging a slider asks the server once it settles; each answer is a single date's figures.
 const SLIDER_SETTLE_MS = 120;
 
-const number = new Intl.NumberFormat("fi-FI", { maximumFractionDigits: 1 });
 export default function ForeverAnalyticsView() {
-  const t = useTranslations("forever");
+  const t = useTranslations("forever"), { number, percent } = useAnalyticsNumbers();
   // A null date follows today across refetches and midnight; past selections stay put.
   const [selectedDate, setSelectedDate] = useState<string | null>(INITIAL_ANALYTICS_REQUEST.date);
   const [minimum, setMinimum] = useState(INITIAL_ANALYTICS_REQUEST.minimum);
@@ -33,14 +31,14 @@ export default function ForeverAnalyticsView() {
   const index = selectedDate ? Math.max(0, days.indexOf(selectedDate)) : last;
   const past = data?.date != null && data.date !== days[last];
   return <div className={world.world}><div className={world.shell}>
-    <ForeverHeader title={t("analytics.title")} />
+    <h1 className="sr-only">{t("analytics.title")}</h1>
     {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} onClick={() => void query.refetch()}>{t("progress.tryAgain")}</button></div>}
-    {query.isPending ? <div className={styles.panel}><p className="sr-only" role="status">{t("loading")}</p><SkeletonLines lines={8} /></div> : data && <>
+    {query.isPending ? <div className={world.card}><p className="sr-only" role="status">{t("loading")}</p><SkeletonLines lines={8} /></div> : data && <>
       {/* First, since they apply to everything below. */}
       {days.length > 0 && <ForeverAnalyticsControls days={days} index={index} minimum={minimum} onDate={setSelectedDate} onMinimum={setMinimum} />}
       <dl className={styles.summary}>
         <div><dt>{t("analytics.tracked")}</dt><dd>{number.format(data.total)}</dd></div>
-        <div><dt>{t("analytics.active24h")}</dt><dd>{data.historyCharacters ? <>{number.format(data.active24h)} <small>{number.format(100 * data.active24h / data.total)} %</small></> : "—"}</dd></div>
+        <div><dt>{t("analytics.active24h")}</dt><dd>{data.historyCharacters ? <>{number.format(data.active24h)} <small>{percent(data.active24h, data.total)}</small></> : "—"}</dd></div>
         <div><dt>{t("analytics.new24h")}</dt><dd>{data.new24h == null ? "—" : number.format(data.new24h)}</dd></div>
         <div><dt>{t("analytics.levelsGained24h")}</dt><dd>{data.levelsGained24h == null ? "—" : number.format(data.levelsGained24h)}</dd></div>
         <div><dt>{t("analytics.medianLevel")}</dt><dd>{data.medianLevel === null ? "—" : number.format(data.medianLevel)}</dd></div>

@@ -93,6 +93,9 @@ export function readForeverRecordsRequest(get: (key: string) => string | null) {
   return { board, filters, search, page, request: request.toString() };
 }
 
+/** The best geared characters: the page Characters opens on. */
+export const foreverBestGearedOptions = () => foreverRecordsOptions(readForeverRecordsRequest(() => null).request);
+
 export function foreverRecordsOptions(request: string) {
   return queryOptions({
     queryKey: ["forever", "records", request],

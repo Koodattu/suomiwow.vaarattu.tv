@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNow, useTranslations } from "next-intl";
-import { foreverDaysUntil, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverGuildBossKill, type ForeverKillEvent, type ForeverKillLog, type ForeverRaidProgress } from "@/lib/forever-api";
+import { foreverDaysUntil, foreverGuildPath, formatForeverDate, type ForeverBossCredit, type ForeverGuildBossKill, type ForeverKillEvent, type ForeverKillLog, type ForeverRaidProgress, type ForeverRaids } from "@/lib/forever-api";
 import { ForeverDate } from "./ForeverShared";
 import { GuildBadge, RaidIcon } from "./ForeverIcons";
 import styles from "./boards.module.css";
@@ -90,6 +90,9 @@ export function GuildName({ guild, size = 22 }: { guild: ForeverBossCredit["guil
   return <Link className={styles.guildName} href={guildPath(guild)}><GuildBadge crest={guild.crest} faction={guild.faction} size={size} /><span>{guild.name}</span></Link>;
 }
 
+export const currentRaids = (data: ForeverRaids) => data.raids.filter(raid => !raid.legacy);
+export const currentBosses = (data: ForeverRaids) => currentRaids(data).reduce((sum, raid) => sum + raid.bossCount, 0);
+
 export function BossCredit({ credit }: { credit: ForeverBossCredit | null }) {
   const t = useTranslations("forever.raids");
   if (!credit) return <span className={styles.muted}>{t("notKilled")}</span>;
@@ -107,15 +110,6 @@ export function RaidOpens({ opensAt }: { opensAt: string }) {
   return <span className={styles.status} title={t("opens", { date: formatForeverDate(opensAt) })}>
     {days <= 0 ? t("opensToday") : t("opensIn", { count: days })}
   </span>;
-}
-
-export function RaidMeta({ raid }: { raid: Pick<ForeverRaidProgress, "size" | "bossCount" | "opensAt" | "legacy"> }) {
-  const t = useTranslations("forever.raids"), now = useNow({ updateInterval: 60_000 });
-  const parts = [raid.size ? t("players", { count: raid.size }) : null, t("bossCount", { count: raid.bossCount }), raid.legacy ? t("legacy") : null].filter(Boolean);
-  return <p className={styles.raidMeta}>
-    <span>{parts.join(" · ")}</span>
-    {raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" && <RaidOpens opensAt={raid.opensAt} />}
-  </p>;
 }
 
 /** One raid's bosses: their icons and, from the first kill on, when each died. */
@@ -146,13 +140,11 @@ export function RaidCard({ raid, cleared, bosses }: {
 export function KillFeed({ kills }: { kills: ForeverKillEvent[] }) {
   const t = useTranslations("forever.raids");
   if (!kills.length) return <p className={styles.quiet}>{t("noRecent")}</p>;
-  return <ol className={styles.feed}>{kills.map(kill => <li key={`${kill.instance}/${kill.boss}/${kill.at}`} className={styles.kill} data-clear={kill.clear || undefined}>
+  return <ol className={styles.feed}>{kills.map(kill => <li key={`${kill.instance}/${kill.boss}/${kill.at}`} className={styles.kill} data-raid={kill.raidKey} data-clear={kill.clear || undefined}>
     <ForeverDate value={kill.at} compact />
     <RaidIcon boss={!kill.clear} icon={kill.icon} size={30} />
-    <div className={styles.killTitle}>
-      <strong>{kill.clear ? t("fullClear") : kill.boss}</strong><small>{kill.instance}</small>
-      <GuildName guild={kill.guild} size={18} />
-      {kill.log && <a className={styles.logLink} href={logUrl(kill.log)} target="_blank" rel="noopener noreferrer">{t("viewLog")}</a>}
-    </div>
+    <span className={styles.killTitle}><strong>{kill.clear ? t("fullClear") : kill.boss}</strong><small>{kill.instance}</small></span>
+    <GuildName guild={kill.guild} size={20} />
+    {kill.log && <a className={styles.logLink} href={logUrl(kill.log)} target="_blank" rel="noopener noreferrer">{t("viewLog")}</a>}
   </li>)}</ol>;
 }

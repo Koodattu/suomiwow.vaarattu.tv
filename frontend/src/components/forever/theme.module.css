@@ -1,0 +1,61 @@
+@font-face {
+  font-family: "Forever Display";
+  src: url("/LifeCraft_Font.ttf") format("truetype");
+  font-display: swap;
+}
+/* The face has no accented letters; these are composed from its own shapes. */
+@font-face {
+  font-family: "Forever Display";
+  src: url("/LifeCraft_Accents.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+C0-FF;
+}
+
+/* The Forever emblem's three colours. Its blue (#026280) carries the page: deep on the ground and surfaces, itself on buttons,
+   light on links. Its warm white is for headings and text. Its sand (#c1aa8a) is the accent: the current choice, the figure
+   that ranks, and small echoes of the emblem's ring. */
+.theme {
+  --ink: #051a24;
+  --surface: linear-gradient(180deg, #0b3344, #092936);
+  --raised: #13495d;
+  --well: #03131a99;
+  --head: #0b3344;
+  --pop: #0e3a4c;
+  --line: #bfe6f424;
+  --plate: linear-gradient(180deg, #056886, #02536d);
+  --plate-hover: linear-gradient(180deg, #087697, #046a88);
+  --plate-quiet: linear-gradient(180deg, #124b60, #0e3e50);
+  --row-line: #bfe6f414;
+  --row-hover: #5cc3e61f;
+
+  --heading: #fbeedd;
+  --text: #f0eae0;
+  --soft: #c4d2d6;
+  --muted: #97b0b9;
+  --faint: #8aa6b0;
+  --sand: #d8c3a3;
+  --bronze: #a8906d;
+  --gold: #f0d3a0;
+  --gold-fill: linear-gradient(180deg, #f6e2c0, #d9bd92 55%, #c1aa8a);
+  --on-gold: #10242c;
+  --teal: #6cc8e8;
+  --teal-bright: #d8f3fc;
+  --teal-wash: #5cc3e624;
+  --teal-line: #5cc3e64d;
+  --focus: #f0d3a0;
+  --lift: inset 0 1px #ffffff12, 0 6px 18px #0003;
+
+  --sans: var(--font-geist-sans), Arial, sans-serif;
+  /* Titles, raid, guild and character names, and the largest figures; everything else is --sans. */
+  --display: "Forever Display", var(--sans);
+  color: var(--text);
+  font-family: var(--sans);
+}
+
+/* Sliders in the emblem's colours; `--at` is how far along the handle is, for browsers that cannot fill the track themselves. */
+.theme input[type="range"] { appearance: none; background: none; cursor: pointer; }
+.theme input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--teal) var(--at, 0%), #03131acc 0); box-shadow: 0 0 0 1px var(--line); }
+.theme input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--teal); }
+.theme input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: #03131acc; box-shadow: 0 0 0 1px var(--line); }
+.theme input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--teal); }
+.theme input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--teal); }

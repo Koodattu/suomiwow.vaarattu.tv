@@ -107,6 +107,14 @@ export interface ForeverRaids { raids: ForeverRaidProgress[]; /** Every guild by
   recent: ForeverKillEvent[]; trackedCharacters: number }
 export const foreverRecordBoards = ["itemLevel", "epicsEquipped", "achievements", "questsCompleted", "mounts", "exalted", "battlegroundsWon", "honorableKills", "duelsWon", "totalKills"] as const;
 export type ForeverRecordBoard = typeof foreverRecordBoards[number];
+/** Every character leaderboard in tab order; the first is the default. Leveling has its own data, the rest are records boards. */
+export const foreverCharacterBoards = ["itemLevel", "epicsEquipped", "leveling", "achievements", "questsCompleted", "mounts", "exalted", "battlegroundsWon", "honorableKills", "duelsWon", "totalKills"] as const;
+export type ForeverCharacterBoard = typeof foreverCharacterBoards[number];
+/** The board an address asks for, or the default one. */
+export const readForeverCharacterBoard = (requested: string | null): ForeverCharacterBoard =>
+  foreverCharacterBoards.find(board => board === requested) ?? foreverCharacterBoards[0];
+export const foreverCharacterBoardPath = (board: ForeverCharacterBoard) =>
+  board === foreverCharacterBoards[0] ? "/forever/characters" : `/forever/characters?board=${board}`;
 export type ForeverRecordRow = {
   id: string; region: string; slug: string; name: string; className: string | null; race: string | null; faction: string | null;
   ruleset: string | null; level: number | null; avatarUrl: string | null; guild: { name: string; slug: string } | null;

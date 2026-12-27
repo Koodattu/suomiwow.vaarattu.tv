@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildForeverAnalytics, foreverAnalytics, foreverAnalyticsCache, latestLevel60s } from "../src/features/forever/forever-analytics";
 
-test("the hub shows the five newest observed crossings using the first cap sighting", () => {
+test("the hub shows the ten newest observed crossings using the first cap sighting", () => {
   const at = (level: number, time: number) => ({ level, observedAt: new Date(time) });
   const capped = (slug: string, ...history: ReturnType<typeof at>[]) => ({ slug, level: 60, history });
   const results = latestLevel60s([
@@ -17,9 +17,10 @@ test("the hub shows the five newest observed crossings using the first cap sight
     capped("a", at(60, 50), at(59, 11), at(60, 98)),
     capped("newest", at(55, 50), at(60, 80)),
     capped("older", at(40, 5), at(60, 30)),
-    capped("dropped", at(30, 1), at(60, 15)),
+    ...[15, 14, 13, 12, 11, 10].map(time => capped(`early-${time}`, at(30, 1), at(60, time))),
   ], 100);
-  assert.deepEqual(results.map(row => [row.slug, Date.parse(row.observedAt)]), [["newest", 80], ["a", 50], ["b", 50], ["older", 30], ["oldest", 20]]);
+  assert.deepEqual(results.map(row => [row.slug, Date.parse(row.observedAt)]), [["newest", 80], ["a", 50], ["b", 50], ["older", 30], ["oldest", 20],
+    ["early-15", 15], ["early-14", 14], ["early-13", 13], ["early-12", 12], ["early-11", 11]]);
 });
 
 const now = Date.parse("2026-11-08T12:00:00Z"), hour = 3_600_000;

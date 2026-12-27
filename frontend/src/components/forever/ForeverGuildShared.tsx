@@ -2,14 +2,23 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import type { CSSProperties } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { FiArrowLeft } from "react-icons/fi";
 import { guildDirectoryQuery, readGuildDirectoryQuery } from "@/lib/forever-guilds";
-import ForeverHeader from "./ForeverHeader";
+import { ClassIcon } from "./ForeverIcons";
+import { classColor } from "./ForeverShared";
+import styles from "./guilds.module.css";
 
-export function GuildHeader({ name }: { name?: string }) {
-  const t = useTranslations("forever");
-  return <ForeverHeader title={name || t("guilds.title")} />;
+/** How many play each class, as a bar in its colour. */
+export function ClassBars({ classes }: { classes: { name: string; count: number }[] }) {
+  const format = useFormatter(), max = Math.max(1, ...classes.map(row => row.count));
+  return <ul className={styles.classes}>{classes.map(row => <li key={row.name} style={{ "--class-color": classColor(row.name) } as CSSProperties}>
+    <ClassIcon className={row.name} size={22} />
+    <span className={styles.className}>{row.name}</span>
+    <span className={styles.classBar} aria-hidden="true"><i style={{ width: `${row.count / max * 100}%` }} /></span>
+    <b>{format.number(row.count)}</b>
+  </li>)}</ul>;
 }
 
 export const guildPageSize = 50;
