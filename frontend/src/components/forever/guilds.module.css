@@ -68,6 +68,10 @@
 .dashboard { display: grid; grid-template-columns: fit-content(52%) minmax(0, 290px) minmax(0, 370px); justify-content: space-between; gap: 24px 48px; margin-top: 18px; }
 /* The three end on one line. */
 .dashboard > section { display: grid; grid-template-rows: auto 1fr; }
+/* While loading, the raids keep the width they are about to need. */
+@media (min-width: 1361px) {
+  [aria-busy] > .dashboard > :first-child { min-width: min(648px, 45vw); }
+}
 /* One raid: its picture, its name and count over its bosses, and right beside them its two ranks, in columns shared by all raids. */
 .raidRows { display: grid; grid-template-columns: 62px minmax(0, auto) auto; align-content: space-between; gap: 14px; }
 .raidRows li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; row-gap: 6px; }

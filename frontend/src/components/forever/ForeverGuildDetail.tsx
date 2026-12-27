@@ -231,7 +231,7 @@ export default function ForeverGuildDetail({ segment }: { segment: string }) {
       <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} loading />
       {/* The same panels as the loaded page, in the same order, with their content still to come. */}
       <div className={styles.dashboard}>{[t("guilds.raidProgress"), t("guilds.classes60"), t("guilds.topGeared")].map(title =>
-        <Section key={title} bare as="h3" title={title}><SkeletonLines lines={6} /></Section>)}</div>
+        <Section key={title} bare as="h3" title={title}><SkeletonLines lines={9} /></Section>)}</div>
       <section className={styles.rosterSection} aria-label={t("guilds.roster")}>
         <div className={world.sectionHeading}><h3>{t("guilds.roster")}</h3></div>
         <div className={world.card}><SkeletonLines lines={8} /></div>
