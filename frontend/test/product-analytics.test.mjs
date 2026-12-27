@@ -56,10 +56,15 @@ test("first-party handler rebuilds the upstream request and binds the site", asy
     "content-type": "application/json", "user-agent": "Fixture", "x-real-ip": "2001:db8::1",
   });
   assert.deepEqual(JSON.parse(event.body), { ...start, site_id: "cecef3a04d4d", hostname: "suomiwow.vaarattu.tv" });
-  const qa = proxy("qa");
-  await qa.send(view, { host: "localhost:3000", origin: "http://localhost:3000" });
-  assert.deepEqual(JSON.parse(qa.events[0].body), { ...view, site_id: "0562e59641c3", hostname: "suomiwow-qa.koodattu.dev" });
-  assert.equal(qa.events[0].headers.has("x-real-ip"), false);
+});
+
+test("retired QA mode and localhost never forward analytics", async () => {
+  for (const mode of ["qa", "production"]) {
+    const local = proxy(mode);
+    const res = await local.send(view, { host: "localhost:3000", origin: "http://localhost:3000" });
+    assert.equal(res.status, 403);
+    assert.deepEqual(local.events, []);
+  }
 });
 
 test("proxy rejects raw data, misrouting, privacy signals, unknown fields and malformed requests before forwarding", async () => {
@@ -90,7 +95,7 @@ test("upstream failures are bounded, opaque and never retried", async () => {
   }
 });
 
-function browser({ mode = "qa", saved = null, origin = "http://localhost:3000", privacy = {}, respond, initialQuery = "?q=Marker", width = 1280 } = {}) {
+function browser({ mode = "production", saved = null, origin = "https://suomiwow.vaarattu.tv", privacy = {}, respond, initialQuery = "?q=Marker", width = 1280 } = {}) {
   const events = [], requests = [], api = {};
   const location = new URL(origin + "/search" + initialQuery + "#Marker");
   const document = { documentElement: { lang: "fi" }, title: "Marker", visibilityState: "visible", referrer: "https://discord.com/Marker?Marker" };
@@ -182,7 +187,8 @@ test("first visible view writes nothing, opt-out persists and re-enabling remove
 test("opt-out, privacy signals, config, automation and callback gates fail closed", () => {
   const production = "https://suomiwow.vaarattu.tv";
   for (const options of [{ saved: "no" }, { saved: "true" }, { mode: null }, { mode: "invalid" },
-    { mode: "production" }, { origin: production }, { origin: "https://preview.example" },
+    { mode: "qa", origin: "http://localhost:3000" }, { mode: "qa", origin: production },
+    { origin: "http://localhost:3000" }, { origin: "https://preview.example" },
     { origin: production, mode: "production", privacy: { webdriver: true } },
     { privacy: { doNotTrack: "1" } }, { privacy: { globalPrivacyControl: true } }]) {
     const b = browser(options);

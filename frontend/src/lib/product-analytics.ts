@@ -27,10 +27,9 @@ export function publicRoute(path: string) {
   return templates.find(([pattern]) => pattern.test(path))?.[1] ?? null;
 }
 
-export type Mode = "production" | "qa" | null;
+export type Mode = "production" | null;
 export function configured(mode: Mode) {
-  return mode === "production" ? location.origin === "https://suomiwow.vaarattu.tv"
-    : mode === "qa" && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  return mode === "production" && location.origin === "https://suomiwow.vaarattu.tv";
 }
 
 export const preferenceKey = "suomiwow:optional-analytics:v1";
@@ -280,7 +279,7 @@ function transport(mode: Mode) {
     }
   }
   function send(pathname: string, event?: { event_name: Name; properties: string }) {
-    if (!configured(mode) || (mode === "production" && navigator.webdriver) || queue.length >= 12) return;
+    if (!configured(mode) || navigator.webdriver || queue.length >= 12) return;
     const body = JSON.stringify({ pathname, type: event ? "custom_event" : "pageview", ...event });
     if (body.length > 512) return;
     queue.push(body);
@@ -288,7 +287,7 @@ function transport(mode: Mode) {
   }
   function vital(event: NonNullable<ReturnType<typeof performanceEvent>> |
     { type: "custom_event"; pathname: string; event_name: "layout_stability"; properties: string }) {
-    if (!configured(mode) || (mode === "production" && navigator.webdriver) || choice() !== "yes") return;
+    if (!configured(mode) || navigator.webdriver || choice() !== "yes") return;
     // CLS and INP often finalize while leaving. Never put them behind the event queue.
     const controller = new AbortController();
     independent.add(controller);
@@ -296,7 +295,7 @@ function transport(mode: Mode) {
   }
   // This private counter never goes through the Rybbit transport or its queue.
   function profile(surface: Surface, key: string, via: string) {
-    if (mode !== "production" || !configured(mode) || navigator.webdriver || choice() !== "yes") return;
+    if (!configured(mode) || navigator.webdriver || choice() !== "yes") return;
     if (!["guild", "character", "forever_guild", "forever_character"].includes(surface)) return;
     if (surface === "character" ? !/^[1-9]\d{0,14}:[1-9]\d?$/.test(key) : !/^[a-f0-9]{24}$/.test(key)) return;
     const controller = new AbortController();

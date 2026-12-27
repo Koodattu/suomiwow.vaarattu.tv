@@ -61,7 +61,7 @@ export default function RootShell({
   initialPreferences,
   children,
 }: Readonly<{
-  analyticsMode: "qa" | "production" | null;
+  analyticsMode: "production" | null;
   initialLocale: Locale;
   initialMessages: AbstractIntlMessages;
   initialPreferences: Preferences;

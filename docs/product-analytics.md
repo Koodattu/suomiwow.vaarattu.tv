@@ -12,8 +12,7 @@ Monday–Sunday cycle and at season changes. Revisit coverage for new routes.
 [Journeys](https://analytics.koodattu.dev/1/journeys) ·
 [Funnels](https://analytics.koodattu.dev/1/funnels) ·
 [Goals](https://analytics.koodattu.dev/1/goals) ·
-[Performance](https://analytics.koodattu.dev/1/performance) ·
-[QA dashboard](https://analytics.koodattu.dev/2/dashboards/1)
+[Performance](https://analytics.koodattu.dev/1/performance)
 
 The dashboard counts observations within its selected dates. Use the separate
 closed-session method below for cohort comparisons. Saved funnels are Search
@@ -242,28 +241,20 @@ substitute zeros for missing samples or divide by all SPA views.
 
 ## Acceptance fixture
 
-On 19 December 2026 at 20:14:17–18 UTC, a fresh English Chromium tab on
-loopback opened /search with an invented query and one synthetic guild.
-Activate its result with the local profile and raids APIs stubbed. Expect
+From frontend, run `node --test test/product-analytics.test.mjs`. The tests
+simulate the production origin and intercept fetch in memory. Localhost
+cannot forward events. Never send test traffic to the production site.
+
+For a synthetic search and guild selection, expect
 /search, landing_source(unknown), A, B(1_5), C(guild), /guilds/:realm/:name,
-content_shown(guild, ready), D(guild). Eight 200 responses and eight stored
-rows verified in one QA session, search steps 1/1/1/1 and other funnels zero.
-QA bot filtering was temporarily disabled and restored by the operator.
-An earlier automated run closed before the last response and produced seven
-bot rows. Wait for every response before teardown. With interception only,
-repeat the query with no results and go back. Expect two more A/B pairs
+content_shown(guild, ready), D(guild). Wait for every response before teardown.
+Repeat the query with no results and go back. Expect two more A/B pairs
 and no extra view until navigating away. Verify opt-out across tabs and
 reload, then reactivate and check the current screen only.
 
-The follow-up first-party QA check on 19 December at 20:30:45–46 UTC
-returned eight 204 responses and eight bot rows with filtering restored.
-At 20:38:04–06 UTC a /tools/rclc fixture had one view, one landing_source,
-two task_started and two task_finished (invalid then valid file), one
-suggestions_started and one suggestions_shown. LCP 140 ms, INP 16 ms and
-CLS 0.048 brought the stored total to 11 bot-classified rows. Only the first
-nine responses were observable in the departing tab. Check storage before
-inferring loss. Real Chrome with uBlock Lite Optimal also delivered both
-home events through the first-party path, verified by the operator.
+For /tools/rclc, check one view, one landing_source, two task_started and
+two task_finished (invalid then valid file), one suggestions_started and
+one suggestions_shown. Check LCP, INP and CLS separately.
 
 ## Privacy and release
 
@@ -299,18 +290,16 @@ events including bots expire after 90 days, bot observations after 30 days.
 Allow up to 30 more days in local backups. Indefinite coarse monthly totals
 require both ten-count thresholds. No public dashboard or raw exports.
 
-Set frontend runtime SUOMIWOW_ANALYTICS to qa only on a loopback fixture
-server (0562e59641c3, label suomiwow-qa.koodattu.dev, seven days, no rollups).
-After QA use production only in the frontend runtime environment of the
-production Compose service (cecef3a04d4d, https://suomiwow.vaarattu.tv).
+Only the production frontend at https://suomiwow.vaarattu.tv sends events
+to the production Rybbit site (cecef3a04d4d).
 Use SUOMIWOW_ANALYTICS=production in the project .env on the SuomiWoW host.
 The normal main deployment runs docker compose -f docker-compose.prod.yml
 up --build -d. For a setting-only change run docker compose -f
 docker-compose.prod.yml up -d --no-deps --force-recreate frontend and
 restart the nginx service to resolve the new container. Missing or
 mismatched settings stay off. Nginx has report-only CSP. Keep connect-src
-restricted to self. Verify the same-origin POST returns 204 and inspect stored
-QA rows separately. A 204 alone does not establish storage. Compare aggregate traffic and
+restricted to self. Verify a real same-origin visit returns 204 and check
+the dashboard for delivery. A 204 alone does not establish storage. Compare aggregate traffic and
 failures the same day. Budget one POST per fact, under 512 bytes of body,
 unsampled. At 10k views × 6 facts allow 30.72 MB/day before headers. Operator
 checks actual disk and ingest lag weekly.
@@ -318,6 +307,6 @@ checks actual disk and ingest lag weekly.
 On privacy, duplication or performance regression, disable ingestion at
 the collector for already open clients, unset the variable and recreate the
 frontend. Verify silence on reload and contain exposed data. Never replay.
-Repeat QA after changing the contract. No production sends in tests. Version 1 originally sent directly to Rybbit.
+Repeat the acceptance fixture after changing the contract. Version 1 originally sent directly to Rybbit.
 Annotate the switch to first-party delivery in trend comparisons. Older open
 clients may still send directly until reloaded.

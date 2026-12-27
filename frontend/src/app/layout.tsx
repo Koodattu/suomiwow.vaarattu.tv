@@ -19,7 +19,7 @@ export default async function RootLayout({
 
   return (
     <html lang={locale}>
-      <RootShell analyticsMode={mode === "qa" || mode === "production" ? mode : null} initialLocale={locale} initialMessages={messages} initialPreferences={preferences}>
+      <RootShell analyticsMode={mode === "production" ? mode : null} initialLocale={locale} initialMessages={messages} initialPreferences={preferences}>
         {children}
       </RootShell>
     </html>
