@@ -130,7 +130,7 @@ test("analytics coverage and audience accounting", { skip: !uri }, async t => {
       await flushAnalytics();
       assert.equal(await RequestLog.countDocuments(), 8, "telemetry must not count as API usage");
     });
-    await t.test("profile counts are separate, publish only at ten visitors and follow current visibility", async () => {
+    await t.test("profile counts are separate, rank at five visitors, disclose details at ten and follow current visibility", async () => {
       const id = () => new mongoose.Types.ObjectId();
       const guild = id(), retail = id(), character = id(), fresh = id();
       await ForeverGuild.collection.insertOne({ _id: guild, name: "Example", slug: "example", region: "eu", status: "approved", roster: [] });
@@ -148,12 +148,16 @@ test("analytics coverage and audience accounting", { skip: !uri }, async t => {
       for (const headers of [{ dnt: "1" }, { "sec-gpc": "1" }, { "user-agent": "Googlebot/2.1" }])
         assert.equal((await submit(view, 1, headers)).status, 204);
       assert.equal(await ProfileView.countDocuments(), 0);
-      for (let i = 1; i <= 9; i++) assert.equal((await submit(view, i)).status, 204);
+      for (let i = 1; i <= 4; i++) assert.equal((await submit(view, i)).status, 204);
       await submit(view, 1);
       await submit({ ...view, eventId: randomUUID() }, 1);
-      assert.equal(await ProfileView.countDocuments(), 10);
+      assert.equal(await ProfileView.countDocuments(), 5);
       const group = async () => (await audienceReport(7)).profiles.groups.find(g => g.surface === "forever_guild")!.entries;
       assert.deepEqual(await group(), []);
+      await submit(view, 5);
+      assert.deepEqual(await group(), [{ label: "Example · EU", visitors: 5, views: 6, previous: null, paths: [] }]);
+      for (let i = 6; i <= 9; i++) await submit(view, i);
+      assert.deepEqual((await group())[0].paths, []);
       await submit(view, 10);
       assert.deepEqual(await group(), [{ label: "Example · EU", visitors: 10, views: 11, previous: null, paths: [{ source: "directory", visitors: 10 }] }]);
       for (const [surface, key] of [["character", "57123:2"], ["guild", String(retail)], ["forever_character", String(character)]]) {
@@ -161,6 +165,8 @@ test("analytics coverage and audience accounting", { skip: !uri }, async t => {
       }
       const result = await audienceReport(7);
       assert.equal(result.pageViews, 3);
+      assert.equal(result.profiles.threshold, 5);
+      assert.equal(result.profiles.detailThreshold, 10);
       assert.deepEqual(result.profiles.groups.map(g => g.entries[0]?.visitors), [10, 10, 10, 10]);
       assert.equal((await ProfileView.distinct("visitor")).length, 40);
       const stored = await ProfileView.findOne().lean();
@@ -168,7 +174,9 @@ test("analytics coverage and audience accounting", { skip: !uri }, async t => {
       assert.ok((await ProfileView.collection.indexes()).some(index => index.expireAfterSeconds === 90 * 86400));
       await ProfileView.updateMany({ profile: guild }, { timestamp: new Date(Date.now() - 8 * 86400000) });
       assert.deepEqual(await group(), []);
-      for (let i = 1; i <= 10; i++) await submit({ ...view, eventId: randomUUID() }, i);
+      for (let i = 1; i <= 9; i++) await submit({ ...view, eventId: randomUUID() }, i);
+      assert.deepEqual(await group(), [{ label: "Example · EU", visitors: 9, views: 9, previous: null, paths: [] }]);
+      await submit({ ...view, eventId: randomUUID() }, 10);
       assert.deepEqual(await group(), [{ label: "Example · EU", visitors: 10, views: 10, previous: 10, paths: [{ source: "directory", visitors: 10 }] }]);
       await ForeverGuild.updateOne({ _id: guild }, { hidden: true });
       await Character.updateOne({ _id: fresh }, { wclProfileHidden: true });

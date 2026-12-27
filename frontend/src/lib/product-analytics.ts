@@ -83,6 +83,8 @@ const channels = new Map<string, string>([
   ["https://raider.io", "raiderio"], ["https://raiderio.com", "raiderio"],
   ["https://www.warcraftlogs.com", "warcraftlogs"],
 ] as const);
+const campaignChannels = new Set(["discord", "twitch", "youtube", "reddit", "facebook", "x"]);
+const campaigns = ["forever", "raids", "announcement", "community"] as const;
 const actions = {
   directory_filter: ["/guilds", "/forever/guilds"], directory_page: ["/forever/guilds"],
   directory_sort: ["/forever/guilds"], roster_filter: [foreverProfiles.guild, profiles.guild],
@@ -94,6 +96,10 @@ const actions = {
 type Action = keyof typeof actions;
 const guildOrder = ["sizeDesc", "sizeAsc", "activeDesc", "new60Desc", "level60Desc", "itemLevelDesc", "progressDesc", "foundedAsc", "nameAsc", "nameDesc"] as const;
 const schema = {
+  layout_stability: {
+    viewport: ["narrow", "medium", "wide", "unknown"], rating: ["good", "needs_improvement", "poor"],
+    moved: ["table", "nav", "header", "footer", "main", "media", "other", "unknown", "none"],
+  },
   discovery_action: { action: Object.keys(actions) as Action[] },
   directory_selection: { position: ["1_10", "11_20", "21_50", "51_plus"], sort: guildOrder, filtered: [true, false] },
   forever_search_started: {},
@@ -101,7 +107,7 @@ const schema = {
   forever_search_results: { result: ["ready", "empty"], ...timing },
   forever_search_selected: { kind, via: ["suggestion", "results"] },
   forever_search_loaded: { kind, via: ["suggestion", "results"] },
-  landing_source: { source: ["search", "community", "other", "unknown"], channel: [...channels.values(), "other", "unknown"] },
+  landing_source: { source: ["search", "community", "other", "unknown"], channel: [...channels.values(), "other", "unknown"], campaign: ["none", ...campaigns] },
   guild_link_opened: { destination: ["raiderio", "warcraftlogs"] },
   ranking_mode_viewed: { mode: ranking },
   ranking_results_shown: { mode: ranking, result: ["ready", "empty"], ...timing },
@@ -144,6 +150,21 @@ export function eventProperties<N extends Name>(name: N, properties: Properties<
 
 const vitalLimits = { lcp: 120000, inp: 60000, cls: 100 };
 
+type ShiftEntry = PerformanceEntry & { value?: number; sources?: { node?: Element | null }[] };
+
+function movedArea(entries: PerformanceEntry[]): Properties<"layout_stability">["moved"] {
+  // A shifted element is a symptom, not necessarily what triggered the shift.
+  let largest: ShiftEntry | undefined;
+  for (const entry of entries as ShiftEntry[]) {
+    if ((entry.value ?? 0) > (largest?.value ?? 0)) largest = entry;
+  }
+  const node = largest?.sources?.find(source => source.node)?.node;
+  if (!node?.closest) return "unknown";
+  const tag = node.closest("table,nav,header,footer,main,img,video,canvas,iframe")?.tagName.toLowerCase();
+  if (tag === "table" || tag === "nav" || tag === "header" || tag === "footer" || tag === "main") return tag;
+  return tag ? "media" : "other";
+}
+
 function performanceEvent(pathname: string, key: string, value: unknown) {
   if (key !== "lcp" && key !== "inp" && key !== "cls") return null;
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > vitalLimits[key]) return null;
@@ -172,8 +193,12 @@ export function validateEvent(input: unknown) {
   if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) return null;
   const { schema_version, locale, ...fields } = decoded;
   if (schema_version !== 1) return null;
-  // Older open tabs send only the broad source.
-  if (name === "landing_source" && !Object.hasOwn(fields, "channel")) fields.channel = "unknown";
+  if (name === "landing_source") {
+    // Older tabs omit campaign and sometimes channel.
+    if (!Object.hasOwn(fields, "channel")) fields.channel = "unknown";
+    if (!Object.hasOwn(fields, "campaign")) fields.campaign = "none";
+    if (fields.campaign !== "none" && (fields.source !== "community" || !campaignChannels.has(fields.channel))) return null;
+  }
   const safe = eventProperties(name as Name, fields, locale);
   if (!safe) return null;
   if (name === "discovery_action" && !actions[fields.action as Action].includes(pathname)) return null;
@@ -197,17 +222,23 @@ export function validateEvent(input: unknown) {
   return { pathname, type, event_name: name, properties: safe };
 }
 
-function source() {
-  if (!document.referrer) return { source: "unknown", channel: "unknown" } as const;
+function source(params: URLSearchParams): Properties<"landing_source"> | null {
+  let origin;
   try {
-    const { origin } = new URL(document.referrer);
-    if (origin === location.origin) return null;
-    const channel = channels.get(origin);
-    if (!channel) return { source: "other", channel: "other" } as const;
-    return { source: ["google", "bing", "duckduckgo"].includes(channel) ? "search" : "community", channel } as const;
+    if (document.referrer) origin = new URL(document.referrer).origin;
   } catch {
-    return { source: "unknown", channel: "unknown" } as const;
+    // Invalid referrers carry no attribution.
   }
+  if (origin === location.origin) return null;
+  const tags = params.getAll("utm_source");
+  const names = params.getAll("utm_campaign");
+  const campaign = campaigns.find(value => value === names[0]);
+  if (tags.length === 1 && names.length === 1 && campaignChannels.has(tags[0]) && campaign)
+    return { source: "community", channel: tags[0], campaign };
+  if (!origin) return { source: "unknown", channel: "unknown", campaign: "none" };
+  const channel = channels.get(origin);
+  if (!channel) return { source: "other", channel: "other", campaign: "none" };
+  return { source: ["google", "bing", "duckduckgo"].includes(channel) ? "search" : "community", channel, campaign: "none" };
 }
 
 // Only validated, bounded payloads enter the short FIFO. No retry or offline persistence.
@@ -255,7 +286,8 @@ function transport(mode: Mode) {
     queue.push(body);
     if (!active) void drain();
   }
-  function vital(event: NonNullable<ReturnType<typeof performanceEvent>>) {
+  function vital(event: NonNullable<ReturnType<typeof performanceEvent>> |
+    { type: "custom_event"; pathname: string; event_name: "layout_stability"; properties: string }) {
     if (!configured(mode) || (mode === "production" && navigator.webdriver) || choice() !== "yes") return;
     // CLS and INP often finalize while leaving. Never put them behind the event queue.
     const controller = new AbortController();
@@ -311,6 +343,7 @@ export function createJourney(mode: Mode) {
   const sink = transport(mode);
   let page: Page | undefined;
   let documentPath: string | undefined;
+  let viewport: Properties<"layout_stability">["viewport"] = "unknown";
   const reported = new Set<string>();
   let landing = true;
   let selection: { path: string; kind: Kind; expires: number; suggestion: boolean; forever: boolean } | undefined;
@@ -335,7 +368,9 @@ export function createJourney(mode: Mode) {
 
   // Restrict document metrics to uninterrupted eligible landings. Later SPA
   // screens can have different privacy rules and are not separate page loads.
-  function reportVital({ name, value, navigationType }: { name: string; value: number; navigationType: string }) {
+  function reportVital({ name, value, navigationType, entries = [] }: {
+    name: string; value: number; navigationType: string; entries?: PerformanceEntry[];
+  }) {
     if (!documentPath || location.pathname !== documentPath || choice() !== "yes" ||
       navigationType === "soft-navigation" || reported.has(name)) return;
     const route = eligiblePath(documentPath, new URLSearchParams(location.search));
@@ -344,6 +379,13 @@ export function createJourney(mode: Mode) {
     if (!event) return;
     reported.add(name);
     sink.vital(event);
+    if (name === "CLS") {
+      const properties = eventProperties("layout_stability", {
+        viewport, rating: value <= 0.1 ? "good" : value <= 0.25 ? "needs_improvement" : "poor",
+        moved: value === 0 ? "none" : movedArea(entries),
+      }, document.documentElement.lang);
+      if (properties) sink.vital({ type: "custom_event", pathname: route, event_name: "layout_stability", properties });
+    }
   }
 
   function track<N extends Name>(name: N, props: Properties<N>) {
@@ -385,9 +427,12 @@ export function createJourney(mode: Mode) {
       if (landing) {
         landing = false;
         const initial = performance.getEntriesByType("navigation")[0];
-        if (initial && new URL(initial.name).pathname === path) {
+        const url = initial && new URL(initial.name);
+        if (url && url.pathname === path && eligiblePath(path, url.searchParams)) {
           documentPath = path;
-          const channel = source();
+          const width = window.innerWidth;
+          viewport = !width ? "unknown" : width < 640 ? "narrow" : width < 1024 ? "medium" : "wide";
+          const channel = source(url.searchParams);
           if (channel) track("landing_source", channel);
         }
       }

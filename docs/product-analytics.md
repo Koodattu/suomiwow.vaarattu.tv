@@ -56,8 +56,9 @@ rate limited and validated, but can be fabricated.
 
 The existing admin-only audience endpoint resolves current public names
 after grouping. Each group lists up to 25 by estimated visitors then loads.
-Each profile, arrival category and previous period independently needs ten
-estimated visitors. Sources overlap. Entry means first eligible view, and
+From 27 December 2026 a profile needs five estimated visitors. Each arrival
+category still needs ten. Comparisons require ten in both periods.
+Sources overlap. Entry means first eligible view, and
 search requires a matched selection. Use 7, 14 or 30 days for a comparison
 with the preceding interval. Longer UI ranges cap at 90 days without a
 comparison. Check coverage before comparing partial periods. Names reflect
@@ -150,7 +151,8 @@ forever_guild and forever_character on the corresponding templates.
 
 | Fact | Once per | Additional properties |
 | --- | --- | --- |
-| landing_source | Eligible initial document path only, when enabled. Exact approved origins classified locally. Internal referrals omitted. | source = search, community, other or unknown, channel as below |
+| landing_source | Eligible initial document path only, when enabled. Exact approved origins classified locally. Internal referrals omitted. | source = search, community, other or unknown, channel and campaign as below |
+| layout_stability | Once per reported document CLS, including zero | viewport, rating and moved as below |
 | content_failed | First failure before a result | surface |
 | content_shown | First settled display per instrumented surface visit | surface, result = ready or empty, latency, recovered boolean |
 | progress_detail_opened | First open raid modal on home, including loading | none |
@@ -202,11 +204,20 @@ adding more entry links. For handoffs count sessions clicking each destination
 over sessions viewing a guild list or profile. This is a navigation proxy,
 not confirmation the destination loaded or was available for every guild.
 
-Channel is derived from exact referring origins only. Search includes google,
+Without an approved campaign, channel comes from exact referring origins. Search includes google,
 bing and duckduckgo. Community includes discord, twitch, raiderio,
 warcraftlogs, reddit, facebook, youtube and x. Other and unknown retain those respective labels. Older clients
-without channel use unknown. No approved campaigns are registered. Ignore
-all link parameters and never infer direct traffic from missing sources.
+without channel use unknown. For shared links use, for example,
+https://suomiwow.vaarattu.tv/forever?utm_source=discord&utm_campaign=forever
+or https://suomiwow.vaarattu.tv/forever/raids?utm_source=twitch&utm_campaign=raids.
+Use exactly one utm_source (discord, twitch, youtube, reddit, facebook or x)
+and one utm_campaign (forever, raids, announcement or community). Only these
+lowercase pairs override the referrer on an external or unattributed initial
+navigation. Internal referrals remain excluded. Other pairs, duplicates and
+unrelated parameters have no effect. No raw parameters leave the browser
+through analytics. In Rybbit filter landing_source by campaign, then channel.
+Treat a tag as link distribution, since links can be forwarded. Untagged
+traffic has campaign none. Never infer direct traffic from missing sources.
 Use the first landing_source on the entry view only. Show missing separately.
 
 Native performance rows carry a single field. LCP and INP round to whole
@@ -216,7 +227,15 @@ on the initial eligible document only, one sample per metric. Stop after a
 pathname change, opt-out or excluded detour. No IDs, navigation URLs, elements
 or timing entries leave the page. Final values often arrive at visibility
 loss. Send directly to the same endpoint with keepalive and omitted credentials.
-Report p75 by initial path and device with sample counts. Compare samples
+A separate layout_stability event uses the same exit-safe transport. Group by
+page template and initial viewport width in CSS pixels (narrow under 640,
+medium 640–1023, wide 1024 and above, or unknown). Divide poor by all layout
+samples in that group. A score up to 0.1 is good, up to 0.25 needs_improvement,
+and higher is poor. For poor samples inspect moved, the broad area of the
+first available affected element in the largest reported shift. It can be
+table, nav, header, footer, main, media, other, unknown or none (zero score).
+Reproduce locally before deciding what caused movement. No selectors, text,
+raw entries or pixel sizes are sent. Report p75 by initial path and device with sample counts. Compare samples
 against eligible document landings where known. SPA transitions, exits,
 unsupported browsers and absent interactions (INP) limit coverage. Never
 substitute zeros for missing samples or divide by all SPA views.
@@ -260,7 +279,7 @@ suomiwow:optional-analytics:v1 = no to local storage, aborts in-flight work
 and drops queued events across open tabs. It cannot retract delivered events.
 Re-enabling or clearing the preference restores the default. DNT, GPC,
 storage access errors and a previous refusal override collection. No Rybbit payload
-contains titles, raw URLs, parameters, referrers, personal identifiers, free
+contains titles, raw URLs, raw parameters, referrers, personal identifiers, free
 text or error details. No SDK, cookies, user linking, replay or heartbeat.
 The browser sends one same-origin JSON POST to /api/product-events. Nginx
 accepts up to 512 bytes, limits each restored address to 5 requests/second

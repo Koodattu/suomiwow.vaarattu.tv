@@ -922,6 +922,7 @@ export interface AnalyticsDaily {
 export interface AnalyticsAudience {
   profiles?: {
     threshold: number;
+    detailThreshold?: number;
     groups: Array<{
       surface: "guild" | "character" | "forever_guild" | "forever_character";
       entries: Array<{
