@@ -99,9 +99,9 @@
 .guild { color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
 a.guild:hover { color: var(--teal-bright); }
 .guildMeta { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.factionIcon { width: 16px; height: 16px; object-fit: contain; filter: brightness(1.5) saturate(1.2); }
+.factionIcon { flex-shrink: 0; width: 18px; height: 18px; }
 .faction { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; margin-top: 4px; }
-.faction img { width: 15px; height: 15px; object-fit: contain; }
+.faction img { width: 18px; height: 18px; }
 .levelCell { text-align: right; white-space: nowrap; }
 /* The day decides the ranking among level 60s; the clock time under it only breaks ties. */
 .finishCell time { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; white-space: pre; }

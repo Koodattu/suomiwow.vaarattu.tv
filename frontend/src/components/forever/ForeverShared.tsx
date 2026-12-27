@@ -173,15 +173,15 @@ export function Portrait({ character }: { character: Pick<ForeverCharacter, "ava
 export function Faction({ name }: { name?: string }) {
   const t = useTranslations("forever");
   if (name !== "Horde" && name !== "Alliance") return null;
-  return <span className={styles.faction}><Image src={`/custom_components/${name.toLowerCase()}_circle.png`} width={16} height={16} alt="" />{t(`factions.${name.toLowerCase()}`)}</span>;
+  return <span className={styles.faction}><Image src={`/forever/${name.toLowerCase()}.svg`} width={18} height={18} alt="" />{t(`factions.${name.toLowerCase()}`)}</span>;
 }
 
-/** A faction crest with its name for screen readers and on hover. */
+/** A faction logo with its name for screen readers and on hover. */
 export function FactionIcon({ name }: { name?: string | null }) {
   const t = useTranslations("forever");
   if (name !== "Horde" && name !== "Alliance") return null;
   const label = t(`factions.${name.toLowerCase()}`);
-  return <Image className={styles.factionIcon} src={`/custom_components/${name.toLowerCase()}_circle.png`} width={14} height={14} alt={label} title={label} />;
+  return <Image className={styles.factionIcon} src={`/forever/${name.toLowerCase()}.svg`} width={18} height={18} alt={label} title={label} />;
 }
 
 type TableCharacter = { name: string; avatarUrl?: string | null; className?: string | null; race?: string | null; spec?: ForeverSpec | null };

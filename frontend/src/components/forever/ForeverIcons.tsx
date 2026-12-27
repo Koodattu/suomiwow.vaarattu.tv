@@ -54,7 +54,7 @@ const CREST_SIZE = 128;
 // Without the faction circle only the banner is drawn, which hangs this far below the middle.
 const BANNER_DROP = 5.5;
 /**
- * The guild's in-game crest; guilds without one show their faction emblem. As in the retail pages, the
+ * The guild's in-game crest; guilds without one show their faction logo. As in the retail pages, the
  * crest is always drawn at 128px, where its layer offsets are tuned, and scaled down to the requested size.
  */
 export function GuildBadge({ crest, faction, size = 32 }: { crest?: GuildCrestData | null; faction?: string | null; size?: number }) {
@@ -64,7 +64,7 @@ export function GuildBadge({ crest, faction, size = 32 }: { crest?: GuildCrestDa
       <GuildCrest crest={crest} faction={faction ?? undefined} size={CREST_SIZE} drawFactionCircle={circle} />
     </span>
       : faction === "Horde" || faction === "Alliance"
-        ? <Image src={`/custom_components/${faction.toLowerCase()}_circle.png`} width={size} height={size} alt="" />
+        ? <Image src={`/forever/${faction.toLowerCase()}.svg`} width={size} height={size} alt="" />
         : <span className={styles.crestEmpty} />}
   </span>;
 }
