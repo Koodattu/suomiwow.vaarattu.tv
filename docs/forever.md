@@ -702,12 +702,14 @@ and its sand only for the current choice, the figure that ranks and small echoes
 everything else is the site's sans. LifeCraft has no accented letters, so `public/LifeCraft_Accents.ttf` adds them, composed
 from its own shapes. `Section` in `ForeverShared.tsx` is every titled part of a page: the title stands above the card, never
 in it. Pages opened from the navigation have no visible title of their own. `ForeverPlace.tsx` draws places on a leaderboard,
-the first three in the emblem's outline. Character rows fade in from their class colour (`rowColour`), and each raid's
+the first three in the emblem's outline. Outside tables, short lists are rows straight on the page (`tintRows` in `forever.module.css`).
+Character rows are lit across by their class colour (`rowColour`), and each raid's
 colour is set by `data-raid` in `forever.module.css`.
 
-The hub opens with one row: what the site is, the search, and the totals as buttons to their sections. The raid race
-follows, over all raids and in each, from the same request as `/forever/raids`. Then come links to every character board,
-three lists of ten (best geared, latest guild kills, latest level-60 milestones) and the classes at 60. Milestones require an earlier
+The hub opens with the emblem, what the site is, the search, and the totals, each in its own colour and linking to its section, then links to
+every character board. The raid race follows in four columns, over all raids and in each, from the same request as
+`/forever/raids`. Under it stand four lists of ten rows: best geared, latest guild kills, latest level-60 milestones, and the
+classes and factions at 60. Milestones require an earlier
 observation below 60 and are ordered by the first observation at 60. A search with no matches offers the suggestion form
 for missing entries. The subpages share a bar with
 the brand, centered Characters/Guilds/Raids/Analytics/Namegame navigation, and

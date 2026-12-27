@@ -21,6 +21,9 @@
 .headerMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 7px; color: var(--muted); font-size: 12px; }
 .headerMeta strong { color: var(--text); font-weight: 600; }
 .board { min-width: 0; border-radius: 12px; background: var(--surface); box-shadow: var(--lift); scroll-margin-top: calc(var(--bar-height, 0px) + 12px); }
+/* Rows straight on the page, each lit from the left in its class's or raid's colour (`--row-colour`). */
+.tintRows { display: grid; gap: 3px; }
+.tintRows > li { border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--row-colour, transparent) var(--row-share, 20%), transparent), color-mix(in srgb, var(--row-colour, transparent) var(--row-end, 5%), transparent)), #0b334480; }
 /* A table with its search, filters and pages. Only the table has a surface; the controls stand on the page. */
 .tableBoard { min-width: 0; scroll-margin-top: calc(var(--bar-height, 0px) + 12px); }
 .tableBoard .boardFoot { padding: 12px 0 0; }
@@ -64,10 +67,12 @@
 .table { min-width: 900px; width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 .table th { height: 34px; padding: 9px 16px; color: var(--muted); font: 600 12px/1.2 var(--sans); border-bottom: 1px solid var(--row-line); white-space: nowrap; }
 .table td { padding: 8px 16px; border-bottom: 1px solid var(--row-line); }
-/* Each character's row starts in its class colour. */
-.table tbody tr { background-image: linear-gradient(90deg, color-mix(in srgb, var(--row-colour, transparent) 20%, transparent), transparent 36%); }
+/* Each character's row takes its class colour: strong at the edge, gone soon after the name. */
+.table tbody tr { --row-glow: linear-gradient(90deg, color-mix(in srgb, var(--row-colour, transparent) var(--glow, 75%), transparent), color-mix(in srgb, var(--row-colour, transparent) 34%, transparent) 28px, color-mix(in srgb, var(--row-colour, transparent) 17%, transparent) 76px, color-mix(in srgb, var(--row-colour, transparent) 6%, transparent) 190px, transparent 340px); background-image: var(--row-glow); }
 .table tbody tr:is(:hover, :focus-within) { background-color: var(--row-hover); }
 /* The rank and its heading share one centre line, medal or number. */
+.table .rankCell > span { color: var(--text); }
+.table .rankCell > [data-place] { color: var(--on-gold); }
 .table .rankCell { width: 78px; padding-inline: 8px; text-align: center; }
 .characterCell { width: 24%; min-width: 230px; }
 .identity { display: flex; align-items: center; gap: 12px; min-width: 0; text-decoration: none; }
@@ -286,7 +291,9 @@ a.guild:hover { color: var(--teal-bright); }
   .adminFacts { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 @media (max-width: 1100px) {
-  .table .characterCell { position: sticky; left: 0; z-index: 1; background: var(--head); }
+  .table .characterCell { position: sticky; left: 0; z-index: 1; background: var(--row-glow), var(--head); }
+  /* After a rank, the glow goes on where that column left it. */
+  .table .rankCell + .characterCell { background: var(--row-glow) -78px 0 / calc(100% + 78px) 100% no-repeat, var(--head); }
 }
 @media (max-width: 540px) {
   .compactForm h2 { font-size: 13px; }
@@ -340,11 +347,11 @@ a.guild:hover { color: var(--teal-bright); }
   .table { display: block; min-width: 0; }
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .table tbody { display: block; }
-  .table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-bottom: 1px solid var(--row-line); }
+  .table tbody tr { --glow: 45%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-bottom: 1px solid var(--row-line); }
   .table tbody tr::before { content: ""; order: 3; flex-basis: 100%; height: 0; }
   .table td { display: block; padding: 0; border: 0; text-align: left; }
   .table .rankCell { order: 0; width: auto; }
-  .table .characterCell { order: 1; flex: 1 1 0; width: auto; min-width: 0; max-width: none; position: static; background: none; }
+  .table :is(.characterCell, .rankCell + .characterCell) { order: 1; flex: 1 1 0; width: auto; min-width: 0; max-width: none; position: static; background: none; }
   .table .primaryCell { order: 2; text-align: right; }
   .table td:not(.rankCell, .characterCell, .primaryCell, .guildCell, .phoneCell) { display: none; }
   .table :is(.guildCell, .phoneCell) { order: 4; font-size: 12px; }

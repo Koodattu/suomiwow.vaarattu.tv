@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useNow, useTranslations } from "next-intl";
-import { FiAward } from "react-icons/fi";
+import { GiTrophyCup } from "react-icons/gi";
 import { ForeverErrorMessage, Section, Skeleton, SkeletonLines, TableSkeleton } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
 import ForeverPlace from "@/components/forever/ForeverPlace";
@@ -28,7 +28,7 @@ function RaidTabs({ data, current }: { data: ForeverRaids; current: string | nul
   const [first] = data.overall;
   return <nav className={styles.raidTabs} aria-label={t("pick")}>
     <Link href="/forever/raids" scroll={false} aria-current={current === null ? "page" : undefined}>
-      <span className={styles.overallIcon}><FiAward aria-hidden="true" /></span>
+      <span className={styles.overallIcon}><GiTrophyCup aria-hidden="true" /></span>
       <span className={styles.raidTabText}>
         <strong>{t("overall")}</strong>
         <small>{first ? t("leader", { guild: first.guild.name, killed: first.killed, total: currentBosses(data) }) : t("noKillsShort")}</small>
@@ -90,7 +90,7 @@ function Standings({ raid }: { raid: ForeverRaidProgress }) {
   </div>;
   return <StandingList rows={raid.guilds}>{(row, index) => <Standing key={row.guild.slug} rank={index + 1} guild={row.guild} raids={[raid]}>
     {row.clearedAt ? <>{t("cleared")} <KillTime at={row.clearedAt} approximate={row.clearApproximate} /></>
-      : <>{t("latestProgress")} <KillTime at={row.reachedAt} approximate={row.approximate} /></>}
+      : <>{t(row.killed === raid.bossCount ? "cleared" : "latestProgress")} <KillTime at={row.reachedAt} approximate={row.approximate} /></>}
   </Standing>}</StandingList>;
 }
 

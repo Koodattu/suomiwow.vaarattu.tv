@@ -24,7 +24,7 @@ type Overview = NonNullable<PublicForeverGuildDetail["overview"]>;
 // Record figures each member row shows, headed by their leaderboard icon.
 const rosterStats = ["achievements", "honorableKills", "epicsEquipped"] as const;
 
-/** One compact bar: back, crest, name and facts, key numbers, outbound links. While loading, unknown values are placeholders. */
+/** One line on the page itself: back, crest, name and facts, key numbers, outbound links. While loading, unknown values are placeholders. */
 function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail; backId: string; loading: boolean }) {
   const t = useTranslations("forever"), locale = useLocale();
   const journey = useJourney();
@@ -76,36 +76,41 @@ function GuildHero({ guild, backId, loading }: { guild: PublicForeverGuildDetail
 function RaidPanel({ raids }: { raids: Overview["raids"] }) {
   const journey = useJourney();
   const t = useTranslations("forever"), now = useNow({ updateInterval: 60_000 });
-  return <Section as="h3" title={t("guilds.raidProgress")} aside={<Link className={world.more} href="/forever/raids">{t("hub.allRaids")}<FiArrowRight aria-hidden="true" /></Link>}>
-    {raids.length ? <ul className={styles.raidRows}>{raids.map(raid => { const bosses = guildBosses(raid.bosses); return <li key={raid.key}>
-      <RaidIcon icon={raid.icon} size={40} />
-      <Link onNavigate={() => journey?.discover("guild_raid")} className={styles.raidName} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>
-        <strong>{raid.instance}</strong>
-        <small>
-          <span>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={raid.clearApproximate} compact /></>
-            : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
-            : raid.size ? t("raids.players", { count: raid.size }) : null}</span>
-          {raid.rank && <b>{t("guilds.rankFinland", { place: raid.rank })}</b>}
-          {raid.worldRank && <b title={t("guilds.worldRankSource")}>{t("guilds.rankWorld", { place: raid.worldRank })}</b>}
-        </small>
-      </Link>
-      <BossIcons bosses={bosses} />
-      <BossCount bosses={bosses} />
-    </li>; })}</ul> : <p className={styles.quiet}>{t("guilds.noRaids")}</p>}
+  return <Section bare as="h3" title={t("guilds.raidProgress")} aside={<Link className={world.more} href="/forever/raids">{t("hub.allRaids")}<FiArrowRight aria-hidden="true" /></Link>}>
+    {raids.length ? <ul className={styles.raidRows}>{raids.map(raid => {
+      const bosses = guildBosses(raid.bosses);
+      // A raid with one boss has no clear of its own: its kill is the clear.
+      const latest = raid.bosses.flatMap(boss => boss.kill ?? []).sort((a, b) => b.at.localeCompare(a.at))[0];
+      return <li key={raid.key}>
+        <RaidIcon icon={raid.icon} size={62} />
+        <div className={styles.raidFacts}>
+          <Link onNavigate={() => journey?.discover("guild_raid")} href={`/forever/raids?raid=${encodeURIComponent(raid.key)}`}>{raid.instance}</Link>
+          <BossCount bosses={bosses} />
+          <small>{raid.clearedAt ? <>{t("raids.cleared")} <KillTime at={raid.clearedAt} approximate={raid.clearApproximate} compact /></>
+              : raid.opensAt && raidStatus(raid, now.getTime()) === "upcoming" ? <RaidOpens opensAt={raid.opensAt} />
+              : latest && <>{t(raid.killed === raid.bossCount ? "raids.cleared" : "raids.latestProgress")} <KillTime at={latest.at} approximate={latest.approximate} compact /></>}</small>
+        </div>
+        <BossIcons bosses={bosses} />
+        <dl className={styles.raidRanks}>
+          {raid.rank && <div><dt>{t("guilds.finland")}</dt><dd>{t("guilds.placing", { place: raid.rank })}</dd></div>}
+          {raid.worldRank && <div title={t("guilds.worldRankSource")}><dt>{t("guilds.world")}</dt><dd>{t("guilds.placing", { place: raid.worldRank })}</dd></div>}
+        </dl>
+      </li>;
+    })}</ul> : <p className={styles.quiet}>{t("guilds.noRaids")}</p>}
   </Section>;
 }
 
 function ClassPanel({ overview }: { overview: Overview }) {
   const t = useTranslations("forever");
-  return <Section as="h3" title={t("guilds.classes60")}>
+  return <Section bare as="h3" title={t("guilds.classes60")}>
     {overview.classes60.length ? <ClassBars classes={overview.classes60} /> : <p className={styles.quiet}>{t("guilds.noLevel60")}</p>}
   </Section>;
 }
 
 function GearPanel({ overview, slug }: { overview: Overview; slug: string }) {
   const t = useTranslations("forever"), locale = useLocale();
-  return <Section as="h3" title={t("guilds.topGeared")} aside={<Link className={world.more} href={`/forever/characters?guild=${encodeURIComponent(slug)}`}>{t("hub.leaderboard")}<FiArrowRight aria-hidden="true" /></Link>}>
-    {overview.topGeared.length ? <ol className={styles.rowLinks}>{overview.topGeared.map((row, index) => <li key={row.id}>
+  return <Section bare as="h3" title={t("guilds.topGeared")} aside={<Link className={world.more} href={`/forever/characters?guild=${encodeURIComponent(slug)}`}>{t("hub.leaderboard")}<FiArrowRight aria-hidden="true" /></Link>}>
+    {overview.topGeared.length ? <ol className={styles.gearRows}>{overview.topGeared.map((row, index) => <li key={row.id} style={rowColour(classColor(row.className ?? undefined))}>
       <Link className={styles.gearRow} href={foreverCharacterPath({ slug: row.slug, region: row.region, _id: row.id })}>
         <ForeverPlace place={index + 1} />
         <Portrait character={{ avatarUrl: row.avatarUrl, className: row.className ?? undefined }} />
@@ -226,7 +231,7 @@ export default function ForeverGuildDetail({ segment }: { segment: string }) {
       <GuildHero guild={guild} backId={guild.region === "eu" ? guild.slug : guild._id} loading />
       {/* The same panels as the loaded page, in the same order, with their content still to come. */}
       <div className={styles.dashboard}>{[t("guilds.raidProgress"), t("guilds.classes60"), t("guilds.topGeared")].map(title =>
-        <Section key={title} as="h3" title={title}><SkeletonLines lines={6} /></Section>)}</div>
+        <Section key={title} bare as="h3" title={title}><SkeletonLines lines={6} /></Section>)}</div>
       <section className={styles.rosterSection} aria-label={t("guilds.roster")}>
         <div className={world.sectionHeading}><h3>{t("guilds.roster")}</h3></div>
         <div className={world.card}><SkeletonLines lines={8} /></div>

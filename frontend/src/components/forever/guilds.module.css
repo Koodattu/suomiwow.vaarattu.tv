@@ -46,9 +46,9 @@
 .empty { padding: 48px 16px; text-align: center; }
 .empty h2 { color: var(--soft); font-size: 16px; font-weight: 500; margin-bottom: 16px; }
 
-/* Guild profile: one compact bar with back, crest, name, key numbers and outbound links. */
-.hero { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px 18px; padding: 12px 18px; border-radius: 12px; background: radial-gradient(ellipse 55% 160% at 6% 40%, #026280a6, transparent 80%), var(--surface); box-shadow: var(--lift); }
-.back { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--soft); transition: color .15s, background .15s; }
+/* Guild profile: one line on the page with back, crest, name, key numbers and outbound links. */
+.hero { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px 18px; }
+.back { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 -8px; border-radius: 8px; color: var(--soft); transition: color .15s, background .15s; }
 .back:hover { color: var(--teal-bright); background: #ffffff12; }
 .back svg { width: 18px; height: 18px; }
 .heroName { min-width: 0; }
@@ -60,31 +60,36 @@
 .heroStats dt { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .heroStats dd { color: var(--heading); font: 600 21px/1.2 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .heroLinks { display: flex; gap: 6px; }
-.heroLinks a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #ffffff0d; transition: background .15s, transform .15s; }
+.heroLinks a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; transition: background .15s, transform .15s; }
 .heroLinks a:hover { background: #ffffff1f; transform: translateY(-1px); }
 .heroLinks img { width: 28px; height: 28px; object-fit: contain; }
 
-/* Raids get the width their longest row of bosses needs. */
-.dashboard { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, .8fr) minmax(0, 1fr); gap: 22px 14px; margin-top: 20px; }
-/* One raid: name, boss icons and count in columns shared by all raids. */
-.raidRows { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 18px 10px; }
-.raidRows li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
-.raidRows li > :last-child { justify-self: end; }
-.raidName { display: grid; gap: 2px; min-width: 0; }
-.raidName strong { color: var(--heading); font: 400 18px/1.15 var(--display); transition: color .15s; }
-.raidName:hover strong { color: var(--teal-bright); }
-.raidName small { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--muted); font-size: 12px; }
-.raidName small b { color: var(--sand); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A low overview above the roster. The raids lead; classes and gear are no wider than they need. */
+.dashboard { display: grid; grid-template-columns: fit-content(52%) minmax(0, 290px) minmax(0, 370px); justify-content: space-between; gap: 24px 48px; margin-top: 18px; }
+/* The three end on one line. */
+.dashboard > section { display: grid; grid-template-rows: auto 1fr; }
+/* One raid: its picture, its name and count over its bosses, and right beside them its two ranks, in columns shared by all raids. */
+.raidRows { display: grid; grid-template-columns: 62px minmax(0, auto) auto; align-content: space-between; gap: 14px; }
+.raidRows li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; row-gap: 6px; }
+.raidRows li > :first-child { grid-row: span 2; }
+.raidRows li > :nth-child(3) { grid-column: 2; grid-row: 2; }
+.raidFacts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.raidFacts a { color: var(--heading); font: 400 22px/1.1 var(--display); transition: color .15s; }
+.raidFacts a:hover { color: var(--teal-bright); }
+.raidFacts small { color: var(--muted); font-size: 12px; }
+.raidRanks { display: grid; grid-template-columns: repeat(2, minmax(76px, auto)); grid-column: 3; grid-row: 1 / span 2; gap: 14px; margin-left: 14px; }
+.raidRanks dt { color: var(--soft); font-size: 12px; }
+.raidRanks dd { color: var(--sand); font: 600 26px/1.15 var(--sans); font-variant-numeric: tabular-nums; }
 /* Panel rows are whole links: the entire row highlights on hover. */
-.rowLinks { display: grid; gap: 1px; margin-inline: -8px; }
-.gearRow { display: grid; grid-template-columns: 30px 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 8px; color: inherit; transition: background .15s; }
+.gearRows { composes: tintRows from "./forever.module.css"; }
+.gearRow { display: grid; grid-template-columns: 30px 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 100%; min-height: 44px; padding: 3px 12px 3px 6px; border-radius: 8px; color: inherit; transition: background .15s; }
 .gearRow > span:nth-child(2) { width: 34px; height: 34px; }
 .gearRow:hover, .gearRow:focus-visible { background: var(--row-hover); }
 .gearRow:hover strong { filter: brightness(1.2); }
-.classes { display: grid; gap: 4px; }
-.classes li { display: grid; grid-template-columns: auto 68px minmax(0, 1fr) minmax(28px, auto); align-items: center; gap: 10px; font-size: 13px; }
+.classes { display: grid; gap: 2px; align-content: space-between; }
+.classes li { display: grid; grid-template-columns: auto 68px minmax(0, 1fr) minmax(28px, auto); align-items: center; gap: 10px; font-size: 13px; line-height: 17px; }
 .className { color: var(--class-color); font-weight: 600; }
-.classBar { height: 10px; overflow: hidden; border-radius: 3px; background: var(--well); }
+.classBar { height: 8px; overflow: hidden; border-radius: 3px; background: var(--well); }
 .classBar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(180deg, color-mix(in srgb, var(--class-color) 88%, #fff), color-mix(in srgb, var(--class-color) 78%, #000)); }
 .classes b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .gearRow b { color: var(--gold); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -105,6 +110,7 @@
 @media (max-width: 1360px) {
   .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard > :first-child { grid-column: 1 / -1; }
+  .raidRows { justify-content: start; }
 }
 /* The Guild Master leaves first; the guild's own page names them. */
 @media (max-width: 1310px) {
@@ -114,7 +120,7 @@
 /* The key numbers move below the name. */
 @media (max-width: 1000px) {
   .hero { grid-template-columns: auto auto minmax(0, 1fr) auto; }
-  .heroStats { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; gap: 6px 22px; padding-left: 6px; }
+  .heroStats { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; gap: 6px 22px; }
 }
 @media (max-width: 1130px) {
   .columnHeadings, .guildRow { grid-template-columns: minmax(180px, 2fr) 84px 72px 78px 84px minmax(60px, 1fr) 290px; }
@@ -134,17 +140,18 @@
   .guildRow .number small { white-space: normal; }
   .guildRow:target { box-shadow: none; background: var(--teal-wash); }
 }
-@media (max-width: 800px) {
-  /* The boss icons move below the raid's name. */
-  .raidRows { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 12px; }
-  .raidRows li { row-gap: 6px; }
-  .raidRows li > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
-}
 @media (max-width: 760px) {
   .table { min-width: 0; }
 }
 @media (max-width: 640px) {
   .dashboard { grid-template-columns: minmax(0, 1fr); }
+  .raidRows li > :nth-child(3) { grid-column: 2 / -1; }
+  .raidRows { grid-template-columns: 46px minmax(0, 1fr) auto; column-gap: 10px; }
+  .raidRows li > :first-child { align-self: start; }
+  .raidFacts { column-gap: 8px; }
+  .raidFacts a { font-size: 20px; }
+  .raidRanks { grid-template-columns: repeat(2, minmax(56px, auto)); grid-row: 1; gap: 8px; margin-left: 0; }
+  .raidRanks dd { font-size: 20px; }
   .hero { grid-template-columns: auto auto minmax(0, 1fr); gap: 8px 12px; }
   /* Below the name, which needs the width. */
   .heroLinks { grid-column: 3; grid-row: 2; }
@@ -153,6 +160,6 @@
   .heroStats:has(> :nth-child(5)) { grid-template-columns: repeat(3, auto); }
   .heroStats dt { white-space: normal; }
 }
-@media (prefers-reduced-motion: reduce) { .guildRow, .guildIdentity strong, .raidName strong, .memberText a, .memberText strong, .back, .heroLinks a, .gearRow { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .guildRow, .guildIdentity strong, .raidFacts a, .memberText a, .memberText strong, .back, .heroLinks a, .gearRow { transition: none; } }
 /* Hover lands instantly; only leaving fades, so moving across rows and tabs never trails the pointer. */
-.guildRow:hover, .guildRow:hover .guildIdentity strong, .columnHeadings button:hover, .back:hover, .heroLinks a:hover, .gearRow:hover, .raidName:hover strong { transition-duration: 0s; }
+.guildRow:hover, .guildRow:hover .guildIdentity strong, .columnHeadings button:hover, .back:hover, .heroLinks a:hover, .gearRow:hover, .raidFacts a:hover { transition-duration: 0s; }

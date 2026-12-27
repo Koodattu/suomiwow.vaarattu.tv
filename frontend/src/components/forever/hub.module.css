@@ -1,46 +1,58 @@
 /* Forever home. Links highlight on hover, never underline. */
-.hub { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.hub { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
 .error { display: flex; align-items: center; gap: 12px; }
 .quiet { color: var(--muted); font-size: 14px; line-height: 1.45; }
 
-/* One line: what this is, the search, and the totals as buttons into their sections. */
-.top { display: grid; grid-template-columns: auto minmax(260px, 1fr) auto; align-items: center; gap: 12px 28px; }
-.welcome h1 { margin: 0; color: var(--heading); font: 400 34px/1.05 var(--display); white-space: nowrap; }
-.welcome p { margin: 4px 0 0; color: var(--soft); font-size: 14px; line-height: 1.35; }
-.top form input { height: 52px; font-size: 16px; }
-.figures { display: grid; grid-template-columns: repeat(4, auto); gap: 8px; }
-.figures a { display: grid; grid-template-columns: 22px auto; align-items: center; gap: 1px 12px; min-width: 164px; min-height: 52px; padding: 6px 16px 6px 14px; border-radius: 9px; background: var(--plate-quiet); box-shadow: inset 0 1px #ffffff14, 0 2px 6px #0004; transition: background .15s; }
-.figures a:hover { background: var(--plate-hover); }
-.figures svg { grid-row: span 2; width: 22px; height: 22px; color: var(--teal-bright); }
-.figures strong { color: var(--heading); font-size: 19px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* What this is on the left; the search and the totals, buttons into their sections, on the right. */
+.top { margin-bottom: -18px; display: grid; grid-template-columns: minmax(max-content, 1fr) 300px auto; align-items: center; gap: 12px; }
+.welcome { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 16px; padding-right: 16px; }
+/* The emblem's file has empty edges. */
+.welcome img { grid-row: span 2; width: auto; max-width: none; height: 76px; margin-inline: -12px -8px; }
+.welcome h1 { align-self: end; margin: 0; color: var(--heading); font: 400 34px/1.05 var(--display); white-space: nowrap; }
+.welcome p { align-self: start; margin: 0; color: var(--soft); font-size: 14px; line-height: 1.35; }
+.top form input { height: 48px; }
+.figures { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; }
+.figures a { display: grid; grid-template-columns: 20px auto; align-items: center; gap: 0 10px; min-height: 48px; padding: 5px 14px 5px 12px; border-radius: 8px; transition: filter .15s;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--row-colour) 50%, #0b3344), color-mix(in srgb, var(--row-colour) 24%, #0b3344)); }
+.figures a:hover { filter: brightness(1.18); }
+.figures svg { grid-row: span 2; width: 20px; height: 20px; color: var(--teal-bright); }
+.figures strong { color: var(--heading); font-size: 18px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .figures small { color: var(--soft); font-size: 12px; white-space: nowrap; }
 .figures small::first-letter { text-transform: uppercase; }
-
-/* The race over all raids, then each raid's. */
-.raids { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.raids > li { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-content: start; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; box-shadow: var(--lift);
-  background: radial-gradient(ellipse 120% 90% at 0% 0%, var(--banner), transparent 85%), var(--surface); transition: filter .15s; }
-.raids > li:has(.raidText:hover) { filter: brightness(1.12); transition-duration: 0s; }
-.raids > li > :first-child { width: 48px; height: 48px; }
-.raidText { display: grid; gap: 3px; min-width: 0; }
-/* The raid's name opens the raid from anywhere on its card; guilds stand above it with links of their own. */
-.raidText::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
-.raidText strong { color: var(--heading); font: 400 25px/1.05 var(--display); overflow-wrap: anywhere; text-shadow: 0 2px 6px #0009; }
-.raidText small { color: var(--soft); font-size: 13px; }
-.raidNote { display: flex; align-items: center; justify-content: space-between; gap: 10px; grid-column: 1 / -1; color: var(--soft); font-size: 14px; }
-.raidNote a { position: relative; z-index: 1; }
-.leaders { grid-column: 1 / -1; display: grid; gap: 2px; }
-.leaders li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 34px; }
-.leaders a { position: relative; z-index: 1; justify-self: start; font-size: 14px; }
-.leaders small { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.boardLinks { margin: 0; }
-/* Quieter than the board tabs they lead to, so the raids above keep the eye. */
+.hub .boardLinks { margin: 0; }
+/* Quieter than the board tabs they lead to. */
 .boardLinks a:not(:hover) { background: var(--plate-quiet); }
 
-/* Three lists of ten whose rows line up. Each row starts in its class's or raid's colour. */
-.columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-.rows, .kills ol { display: grid; gap: 3px; }
-:is(.rows, .kills ol) > li { border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--row-colour, transparent) 20%, transparent), transparent 36%), #0b334480; }
+/* The race over all raids, then each raid's: its name on the page, its first guilds in rows of its colour. */
+.raids { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.raids > li { min-width: 0; }
+/* Over all raids: the emblem's blue, bright enough to stand off the page. */
+.raids > li:not([data-raid]) { --banner: #0b86ae; }
+.raidTitle { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.raidTitle > :first-child { width: 44px; height: 44px; }
+.raidTitle > span:nth-child(2) { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.raidTitle strong { color: var(--heading); font: 400 25px/1.05 var(--display); overflow-wrap: anywhere; transition: color .15s; }
+.raidTitle small { color: var(--soft); font-size: 13px; }
+.raidTitle > svg { flex-shrink: 0; width: 16px; height: 16px; margin-right: 2px; color: var(--teal); }
+.raidTitle:hover :is(strong, svg) { color: var(--teal-bright); transition-duration: 0s; }
+.raidNote { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--soft); font-size: 14px; }
+/* Raid colours are darker than class colours, so their rows take more of them. */
+.leaders li, .hub .kills ol > li { --row-share: 50%; --row-end: 14%; }
+.leaders { composes: tintRows from "./forever.module.css"; --row-colour: var(--banner); }
+.leaders li { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px 4px 8px; transition: background-color .15s; }
+.leaders li:hover { background-color: var(--row-hover); transition-duration: 0s; }
+.leaders a { justify-self: start; font-size: 14px; }
+/* The whole row opens the guild. */
+.leaders a::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.leaders small { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Four lists of ten whose rows line up, under the four races. */
+.columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 20px; }
+/* Headings share a row, so one that wraps moves every list and not only its own. */
+.columns > section { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+.columns > section > header { align-items: end; column-gap: 8px; }
+.columns > section > :not(header) { align-self: start; }
+.rows { composes: tintRows from "./forever.module.css"; }
 .rows a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 12px 4px 8px; border-radius: 8px; transition: background .15s; }
 .rows a:hover { background: var(--row-hover); transition-duration: 0s; }
 .rows a > span:has(> img) { width: 38px; height: 38px; }
@@ -50,40 +62,53 @@
 .rows b { color: var(--gold); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .kills ol > li { min-height: 52px; padding: 4px 12px 4px 8px; border: 0; }
 
-.classes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
-.classes li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 8px 10px; border-radius: 9px; background: #0b334480; }
-.classes li > img { grid-row: span 2; }
-.classes li > span { color: var(--row-colour); font-size: 13px; font-weight: 600; line-height: 1.2; }
-.classes b { color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.classes li > i { grid-column: 1 / -1; height: 5px; margin-top: 7px; overflow: hidden; border-radius: 3px; background: var(--well); }
-.classes i > i { display: block; height: 100%; border-radius: 3px; background: var(--row-colour); }
+/* A share of the most played class, and the two factions' shares of everyone. */
+.share { display: grid; flex: 1; gap: 6px; min-width: 0; }
+.share strong { color: var(--row-colour); font-size: 14px; font-weight: 600; line-height: 1.1; }
+.share > i, .factions > i { display: flex; height: 6px; overflow: hidden; border-radius: 3px; background: var(--well); }
+.share i > i { background: var(--row-colour); border-radius: 3px; }
+.rows .share + b { min-width: 48px; color: var(--text); font-size: 15px; text-align: right; }
+.factions { display: grid; grid-template-columns: auto auto; align-content: center; justify-content: stretch; gap: 6px 12px; min-height: 52px; padding: 4px 12px; font-size: 13px; }
+.factions > span { display: inline-flex; align-items: center; gap: 6px; color: var(--soft); }
+.factions > span:nth-child(2) { justify-self: end; }
+.factions b { color: var(--text); font-size: 14px; }
+.factions > i { grid-column: 1 / -1; }
 
-@media (max-width: 1400px) {
-  .top { grid-template-columns: auto minmax(260px, 1fr); }
+/* All of it in view in a browser window on a Full HD screen. */
+@media (min-width: 1401px) and (max-height: 1100px) {
+  .hub { gap: 28px; margin-bottom: -32px; }
+  .top { margin-bottom: -16px; }
+  .welcome img { height: 62px; }
+  .boardLinks a { gap: 3px; padding-block: 7px 6px; }
+  .raidTitle { margin-bottom: 8px; }
+  .leaders li { min-height: 34px; padding-block: 1px; }
+  .rows a, .kills ol > li, .factions { min-height: 38px; padding-block: 1px; }
+  .kills ol > li { grid-template-rows: 18px 18px; row-gap: 0; line-height: 1.25; }
+  .rows a > span:has(> img) { width: 32px; height: 32px; }
+  .rowText { gap: 0; }
+  .rowText strong { font-size: 14px; line-height: 1.25; }
+  .share { gap: 4px; }
+}
+@media (max-width: 1350px) {
+  .top { grid-template-columns: minmax(max-content, 1fr) minmax(240px, 360px); }
   .figures { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .figures a { min-width: 0; }
 }
-@media (max-width: 1250px) {
-  .raids { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .columns > :nth-child(3) { grid-column: 1 / -1; }
-}
-@media (max-width: 1000px) { .classes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 800px) {
-  .columns { grid-template-columns: minmax(0, 1fr); }
-  .columns > :nth-child(3) { grid-column: auto; }
-}
+@media (min-width: 1401px) and (max-width: 1500px) { .columns h2 { font-size: 20px; } }
+@media (max-width: 1400px) { .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .raids { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
-  .raids { grid-template-columns: minmax(0, 1fr); }
+  .hub { gap: 28px; }
+  .top { margin-bottom: -12px; }
+  .raids, .columns { grid-template-columns: minmax(0, 1fr); }
   .leaders li:nth-child(n + 4) { display: none; }
-  .hub { gap: 22px; }
   .top { grid-template-columns: minmax(0, 1fr); }
+  .welcome { padding: 0; }
+  .welcome img { height: 64px; }
   .welcome h1 { font-size: 30px; }
-  .top form input { height: 46px; }
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .figures a { padding-inline: 12px; }
   .figures small { white-space: normal; }
 }
-@media (prefers-reduced-motion: reduce) { .figures a, .raids > li, .rows a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .figures a, .raidTitle strong, .leaders li, .rows a { transition: none; } }
 /* Hover lands instantly; only leaving fades. */
 .figures a:hover { transition-duration: 0s; }

@@ -137,10 +137,10 @@ export function RaidCard({ raid, cleared, bosses }: {
   </section>;
 }
 
-export function KillFeed({ kills }: { kills: ForeverKillEvent[] }) {
+export function KillFeed({ kills, className }: { kills: ForeverKillEvent[]; className?: string }) {
   const t = useTranslations("forever.raids");
   if (!kills.length) return <p className={styles.quiet}>{t("noRecent")}</p>;
-  return <ol className={styles.feed}>{kills.map(kill => <li key={`${kill.instance}/${kill.boss}/${kill.at}`} className={styles.kill} data-raid={kill.raidKey} data-clear={kill.clear || undefined}>
+  return <ol className={className ? `${styles.feed} ${className}` : styles.feed}>{kills.map(kill => <li key={`${kill.instance}/${kill.boss}/${kill.at}`} className={styles.kill} data-raid={kill.raidKey} data-clear={kill.clear || undefined}>
     <ForeverDate value={kill.at} compact />
     <RaidIcon boss={!kill.clear} icon={kill.icon} size={30} />
     <span className={styles.killTitle}><strong>{kill.clear ? t("fullClear") : kill.boss}</strong><small>{kill.instance}</small></span>

@@ -14,7 +14,7 @@ import styles from "./guilds.module.css";
 export function ClassBars({ classes }: { classes: { name: string; count: number }[] }) {
   const format = useFormatter(), max = Math.max(1, ...classes.map(row => row.count));
   return <ul className={styles.classes}>{classes.map(row => <li key={row.name} style={{ "--class-color": classColor(row.name) } as CSSProperties}>
-    <ClassIcon className={row.name} size={22} />
+    <ClassIcon className={row.name} size={20} />
     <span className={styles.className}>{row.name}</span>
     <span className={styles.classBar} aria-hidden="true"><i style={{ width: `${row.count / max * 100}%` }} /></span>
     <b>{format.number(row.count)}</b>
