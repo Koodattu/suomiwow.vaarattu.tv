@@ -238,7 +238,7 @@ function DiscoveryMap({ data }: { data: Discovery }) {
     </div>
 
     <aside className={styles.panel}>
-      <div className={styles.search}><FilterSearch label={t("hub.search")} placeholder={t("hub.placeholder")} value={query} onChange={setQuery} /></div>
+      <FilterSearch label={t("hub.search")} placeholder={t("hub.placeholder")} value={query} onChange={setQuery} />
       {results && <div className={styles.section}>
         {results.length ? <ul className={styles.list}>{results.map(place => <li key={`${place.guild}:${place.member}`}>
           {placeButton(place, place.member === null ? t("guild") : place.guild === START ? startLabel : guilds[place.guild].name)}</li>)}</ul>

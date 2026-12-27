@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { FiArrowDown, FiArrowUp } from "react-icons/fi";
 import { guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { classColor, FactionIcon, FilterBar, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, TableSkeleton } from "@/components/forever/ForeverShared";
+import { classColor, FactionIcon, FilterBar, FilterSearch, FilterSelect, ForeverDate, ForeverErrorMessage, ForeverPager, TableSkeleton } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon } from "@/components/forever/ForeverIcons";
 import { foreverGuildPath } from "@/lib/forever-api";
 import { emptyGuildFilters, filterForeverGuilds, type ForeverDirectoryGuild, guildDirectoryQuery, readGuildDirectoryQuery, guildSorts, type GuildSort } from "@/lib/forever-guilds";
@@ -87,53 +87,53 @@ function GuildDirectory() {
     results.current?.scrollIntoView({ block: "start" });
     results.current?.focus({ preventScroll: true });
   }
-  return <section className={styles.directory} aria-label={t("guilds.title")}>
+  return <section className={`${world.tableBoard} ${styles.directory}`} aria-label={t("guilds.title")}>
     <FilterBar active={active} onClear={filtered ? () => update(emptyGuildFilters) : undefined}
       search={<FilterSearch label={t("guilds.search")} value={state.search} onChange={search => update({ search })} />}
       end={query.data && <>
         <span role="status">{t(filtered ? "guilds.count" : "guilds.totalCount", { count: guilds.length, total: query.data.guilds.length })}</span>
         <ForeverPager page={currentPage} pages={pageCount} onPage={changePage} label={t("guilds.pages")} />
       </>}>
-      {(["ruleset", "faction"] as const).map(field => <label key={field}>{t(field)}
-        <select className={world.select} value={state[field]} onChange={event => update({ [field]: event.target.value })}>
-          <option value="">{t("all")}</option>
-          {[...new Set([...(query.data?.guilds ?? []).map(guild => guild[field] || "unknown"), ...(state[field] ? [state[field]] : [])])].sort().map(value =>
-            <option key={value} value={value}>{value === "unknown" ? t("statistics.unknown") : field === "faction" && ["Horde", "Alliance"].includes(value) ? t(`factions.${value.toLowerCase()}`) : value}</option>)}
-        </select>
-      </label>)}
+      {(["ruleset", "faction"] as const).map(field => <FilterSelect key={field} label={t(field)} value={state[field]} onChange={value => update({ [field]: value })}>
+        <option value="">{t("all")}</option>
+        {[...new Set([...(query.data?.guilds ?? []).map(guild => guild[field] || "unknown"), ...(state[field] ? [state[field]] : [])])].sort().map(value =>
+          <option key={value} value={value}>{value === "unknown" ? t("statistics.unknown") : field === "faction" && ["Horde", "Alliance"].includes(value) ? t(`factions.${value.toLowerCase()}`) : value}</option>)}
+      </FilterSelect>)}
       {/* The headings sort where there is room for them. */}
-      <label className={styles.sortSelect}>{t("guilds.sort")}<select className={world.select} value={state.sort} onChange={event => update({ sort: event.target.value as GuildSort })}>
+      <FilterSelect className={styles.sortSelect} label={t("guilds.sort")} value={state.sort} onChange={value => update({ sort: value as GuildSort })}>
         {guildSorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
-      </select></label>
+      </FilterSelect>
     </FilterBar>
     {query.error && <div className={styles.error}><ForeverErrorMessage error={query.error} /><button className={world.button} disabled={query.isFetching} onClick={() => void query.refetch()}>{t(query.isFetching ? "loading" : "progress.tryAgain")}</button></div>}
     {query.isPending && <TableSkeleton />}
     {query.data && <div className={styles.directoryResults} ref={results} tabIndex={-1}>
       {guilds.length ? <>
-        <ColumnHeadings sort={state.sort} onSort={sort => update({ sort })} />
-        <ul className={styles.guildList}>
-          {guilds.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map((guild, index) => <li key={guild._id}>
-            <Link onNavigate={() => journey?.directorySelection((currentPage - 1) * guildPageSize + index + 1, state.sort, filtered)}
-              id={guildAnchor(guild)} className={styles.guildRow} href={`${foreverGuildPath(guild)}${directoryQuery}`}>
-              <span className={styles.guildIdentity}>
-                <GuildBadge crest={guild.crest} faction={guild.faction} size={36} />
-                <span><strong>{guild.name}</strong><small><FactionIcon name={guild.faction} />{guild.lastFetchedAt ? guild.ruleset || t("statistics.unknown") : t("guilds.awaitingRosterShort")}</small></span>
-              </span>
-              <span className={styles.master} style={{ color: classColor(guild.guildMaster?.className ?? undefined) }}>{guild.guildMaster?.name ?? "—"}</span>
-              <span className={styles.number} data-label={t("guilds.members")}><strong>{guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—"}</strong>
-                {guild.lastFetchedAt && <small>{t("guilds.level60Count", { count: guild.level60 })}</small>}</span>
-              <span className={styles.number} data-label={t("guilds.activeShort")} title={t("guilds.activeHint")}><strong>{guild.lastFetchedAt ? guild.active7d.toLocaleString(locale) : "—"}</strong></span>
-              <span className={styles.number} data-label={t("guilds.new60Short")} title={t("guilds.new60Hint")}><strong>{guild.lastFetchedAt ? guild.new60.toLocaleString(locale) : "—"}</strong></span>
-              <span className={styles.number} data-label={t("guilds.itemLevelShort")}><strong className={styles.gold}>{guild.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—"}</strong></span>
-              <ClassMix classes={guild.classes60} />
-              <span className={styles.raidProgress}>{raids.map((raid, index) => <span key={raid.key} title={raid.instance} data-done={guild.progress[index] > 0 || undefined} data-complete={guild.progress[index] === raid.bossCount || undefined}>
-                <RaidIcon icon={raid.icon} size={18} /><span className="sr-only">{raid.instance} </span>{t("raids.bosses", { killed: guild.progress[index] ?? 0, total: raid.bossCount })}
-                {guild.placings[index] && <small>{t("guilds.placing", { place: guild.placings[index] })}</small>}
-              </span>)}</span>
-              <span className={`${styles.number} ${styles.founded}`} data-label={t("guilds.founded")}>{guild.foundedAt ? <ForeverDate value={guild.foundedAt} compact="date" /> : "—"}</span>
-            </Link>
-          </li>)}
-        </ul>
+        <div className={styles.guildTable}>
+          <ColumnHeadings sort={state.sort} onSort={sort => update({ sort })} />
+          <ul className={styles.guildList}>
+            {guilds.slice((currentPage - 1) * guildPageSize, currentPage * guildPageSize).map((guild, index) => <li key={guild._id}>
+              <Link onNavigate={() => journey?.directorySelection((currentPage - 1) * guildPageSize + index + 1, state.sort, filtered)}
+                id={guildAnchor(guild)} className={styles.guildRow} href={`${foreverGuildPath(guild)}${directoryQuery}`}>
+                <span className={styles.guildIdentity}>
+                  <GuildBadge crest={guild.crest} faction={guild.faction} size={36} />
+                  <span><strong>{guild.name}</strong><small><FactionIcon name={guild.faction} />{guild.lastFetchedAt ? guild.ruleset || t("statistics.unknown") : t("guilds.awaitingRosterShort")}</small></span>
+                </span>
+                <span className={styles.master} style={{ color: classColor(guild.guildMaster?.className ?? undefined) }}>{guild.guildMaster?.name ?? "—"}</span>
+                <span className={styles.number} data-label={t("guilds.members")}><strong>{guild.lastFetchedAt ? guild.rosterCount.toLocaleString(locale) : "—"}</strong>
+                  {guild.lastFetchedAt && <small>{t("guilds.level60Count", { count: guild.level60 })}</small>}</span>
+                <span className={styles.number} data-label={t("guilds.activeShort")} title={t("guilds.activeHint")}><strong>{guild.lastFetchedAt ? guild.active7d.toLocaleString(locale) : "—"}</strong></span>
+                <span className={styles.number} data-label={t("guilds.new60Short")} title={t("guilds.new60Hint")}><strong>{guild.lastFetchedAt ? guild.new60.toLocaleString(locale) : "—"}</strong></span>
+                <span className={styles.number} data-label={t("guilds.itemLevelShort")}><strong className={styles.gold}>{guild.averageItemLevel?.toLocaleString(locale, { maximumFractionDigits: 1 }) ?? "—"}</strong></span>
+                <ClassMix classes={guild.classes60} />
+                <span className={styles.raidProgress}>{raids.map((raid, index) => <span key={raid.key} title={raid.instance} data-done={guild.progress[index] > 0 || undefined} data-complete={guild.progress[index] === raid.bossCount || undefined}>
+                  <RaidIcon icon={raid.icon} size={18} /><span className="sr-only">{raid.instance} </span>{t("raids.bosses", { killed: guild.progress[index] ?? 0, total: raid.bossCount })}
+                  {guild.placings[index] && <small>{t("guilds.placing", { place: guild.placings[index] })}</small>}
+                </span>)}</span>
+                <span className={`${styles.number} ${styles.founded}`} data-label={t("guilds.founded")}>{guild.foundedAt ? <ForeverDate value={guild.foundedAt} compact="date" /> : "—"}</span>
+              </Link>
+            </li>)}
+          </ul>
+        </div>
         {pageCount > 1 && <div className={world.boardFoot}><span /><ForeverPager page={currentPage} pages={pageCount} onPage={changePage} label={t("guilds.pages")} /></div>}
       </> : <div className={styles.empty}><h2>{t(filtered ? "guilds.noMatches" : "guilds.empty")}</h2>
         {filtered && <button className={world.button} onClick={() => update(emptyGuildFilters)}>{t("clearFilters")}</button>}

@@ -7,7 +7,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useTranslations } from "next-intl";
 import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 import ForeverPlace from "@/components/forever/ForeverPlace";
-import { FilterSearch, ForeverErrorMessage, Section, useCurrentTabInView } from "@/components/forever/ForeverShared";
+import { FilterSearch, FilterSelect, ForeverErrorMessage, Section, useCurrentTabInView } from "@/components/forever/ForeverShared";
 import { namegameOptions, namegameOverviewOptions, readNamegameRequest } from "@/lib/forever-namegame-query";
 import world from "@/components/forever/forever.module.css";
 import styles from "./namegame.module.css";
@@ -81,40 +81,36 @@ function NamegameBoard() {
       {["", ...(data?.categories ?? (category ? [category] : []))].map(key => <Link key={key} scroll={false} aria-current={key === category ? "page" : undefined}
         href={key ? `/forever/namegame?category=${key}` : "/forever/namegame?view=all"}>{t(key ? `namegame.categories.${key}` : "namegame.overall")}</Link>)}
     </nav>
-    <div className={world.card}>
-      <div className={`${world.filterBar} ${styles.controls}`}>
-        <FilterSearch label={t("namegame.search")} value={search} placeholder={t("namegame.searchPlaceholder")} onChange={value => updateQuery({ search: value, page: "1" })} />
-        <label>{t("namegame.sort")}
-          <select className={world.select} value={sort} onChange={event => updateQuery({ sort: event.target.value, page: "1" }, true)}>
-            {["score-desc", "score-asc", "name"].map(value => <option key={value} value={value}>{t(`namegame.sorts.${value}`)}</option>)}
-          </select>
-        </label>
-        {(search || sort !== "score-desc") && <button className={world.clearButton} onClick={reset}>{t("clearFilters")}</button>}
+    <div className={world.filterBar}>
+      <FilterSearch label={t("namegame.search")} value={search} placeholder={t("namegame.searchPlaceholder")} onChange={value => updateQuery({ search: value, page: "1" })} />
+      <FilterSelect label={t("namegame.sort")} value={sort} onChange={value => updateQuery({ sort: value, page: "1" }, true)}>
+        {["score-desc", "score-asc", "name"].map(value => <option key={value} value={value}>{t(`namegame.sorts.${value}`)}</option>)}
+      </FilterSelect>
+      {(search || sort !== "score-desc") && <button className={world.clearButton} onClick={reset}>{t("clearFilters")}</button>}
+    </div>
+    <div ref={results} tabIndex={-1} className={styles.results}>
+      <div className={styles.summary}>
+        <span role="status" aria-live="polite">{updating ? t("loading") : data ? t("namegame.range", { start: data.total ? (data.page - 1) * data.pageSize + 1 : 0, end: Math.min(data.page * data.pageSize, data.total), count: data.total }) : ""}</span>
       </div>
-      <div ref={results} tabIndex={-1} className={styles.results}>
-        <div className={styles.summary}>
-          <span role="status" aria-live="polite">{updating ? t("loading") : data ? t("namegame.range", { start: data.total ? (data.page - 1) * data.pageSize + 1 : 0, end: Math.min(data.page * data.pageSize, data.total), count: data.total }) : ""}</span>
-        </div>
-        {board.error && <div className={styles.error}><ForeverErrorMessage error={board.error} /><button className={world.button} onClick={() => void board.refetch()}>{t("progress.tryAgain")}</button></div>}
-        {board.isPending && <div className={styles.grid} aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <div key={i} className={styles.skeleton} />)}</div>}
-        {data && <div aria-busy={updating}>
-          {data.names.length ? <ol className={styles.grid} aria-label={t("namegame.title")}>
-            {data.names.map(entry => <li key={entry.rank} className={styles.row}>
-              <span className={styles.rank} aria-label={t("namegame.rank", { rank: entry.rank })}>{entry.rank}</span>
-              <div className={styles.identity}><strong>{entry.name}</strong></div>
-              <b className={styles.score} aria-label={t("namegame.points", { score: entry.score })}>{entry.score}</b>
-            </li>)}
-          </ol> : <div className={styles.empty}><p>{t(search ? "namegame.noMatches" : category ? "namegame.emptyCategory" : "namegame.empty")}</p>{search && <button className={world.button} onClick={reset}>{t("clearFilters")}</button>}</div>}
-          {pageCount > 1 && <nav className={styles.pages} aria-label={t("namegame.pages")}>
-            <button className={world.button} disabled={currentPage === 1 || board.isPlaceholderData || search !== debouncedSearch} onClick={() => changePage(currentPage - 1)} aria-label={t("previous")}>←</button>
-            {pageNumbers.map((value, index) => <Fragment key={value}>
-              {index > 0 && value - pageNumbers[index - 1] > 1 && <span aria-hidden="true">…</span>}
-              <button className={`${world.button} ${styles.pageButton}`} aria-label={t("page", { page: value })} aria-current={currentPage === value ? "page" : undefined} disabled={board.isPlaceholderData || search !== debouncedSearch} onClick={() => changePage(value)}>{value}</button>
-            </Fragment>)}
-            <button className={world.button} disabled={currentPage >= pageCount || board.isPlaceholderData || search !== debouncedSearch} onClick={() => changePage(currentPage + 1)} aria-label={t("next")}>→</button>
-          </nav>}
-        </div>}
-      </div>
+      {board.error && <div className={styles.error}><ForeverErrorMessage error={board.error} /><button className={world.button} onClick={() => void board.refetch()}>{t("progress.tryAgain")}</button></div>}
+      {board.isPending && <div className={`${world.card} ${styles.grid}`} aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <div key={i} className={styles.skeleton} />)}</div>}
+      {data && <div aria-busy={updating}>
+        {data.names.length ? <ol className={`${world.card} ${styles.grid}`} aria-label={t("namegame.title")}>
+          {data.names.map(entry => <li key={entry.rank} className={styles.row}>
+            <span className={styles.rank} aria-label={t("namegame.rank", { rank: entry.rank })}>{entry.rank}</span>
+            <div className={styles.identity}><strong>{entry.name}</strong></div>
+            <b className={styles.score} aria-label={t("namegame.points", { score: entry.score })}>{entry.score}</b>
+          </li>)}
+        </ol> : <div className={styles.empty}><p>{t(search ? "namegame.noMatches" : category ? "namegame.emptyCategory" : "namegame.empty")}</p>{search && <button className={world.button} onClick={reset}>{t("clearFilters")}</button>}</div>}
+        {pageCount > 1 && <nav className={styles.pages} aria-label={t("namegame.pages")}>
+          <button className={world.button} disabled={currentPage === 1 || board.isPlaceholderData || search !== debouncedSearch} onClick={() => changePage(currentPage - 1)} aria-label={t("previous")}>←</button>
+          {pageNumbers.map((value, index) => <Fragment key={value}>
+            {index > 0 && value - pageNumbers[index - 1] > 1 && <span aria-hidden="true">…</span>}
+            <button className={`${world.button} ${styles.pageButton}`} aria-label={t("page", { page: value })} aria-current={currentPage === value ? "page" : undefined} disabled={board.isPlaceholderData || search !== debouncedSearch} onClick={() => changePage(value)}>{value}</button>
+          </Fragment>)}
+          <button className={world.button} disabled={currentPage >= pageCount || board.isPlaceholderData || search !== debouncedSearch} onClick={() => changePage(currentPage + 1)} aria-label={t("next")}>→</button>
+        </nav>}
+      </div>}
     </div>
   </>;
 }

@@ -8,7 +8,7 @@
 
 /* Directory */
 /* Same surface, controls and rows as the character boards. */
-.directory { border-radius: 12px; background: var(--surface); box-shadow: var(--lift); }
+.guildTable { overflow: clip; border-radius: 12px; background: var(--surface); box-shadow: var(--lift); }
 .directoryResults { scroll-margin-top: calc(var(--bar-height) + 12px); }
 .directoryResults:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .columnHeadings, .guildRow { display: grid; grid-template-columns: minmax(200px, 2fr) minmax(110px, 1fr) 84px 72px 78px 84px minmax(110px, 1fr) minmax(304px, 1.2fr) 84px; align-items: center; gap: 18px; padding: 8px 16px; }
@@ -123,7 +123,7 @@
 /* Too narrow for the columns: each guild becomes a card with its figures in one row, sorted from the filter bar. */
 @media (max-width: 1000px) {
   .columnHeadings { display: none; }
-  .directory .sortSelect { display: grid; }
+  .directory .sortSelect { display: flex; }
   .guildRow { grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 10px 12px; padding: 12px; }
   .guildIdentity, .raidProgress, .classMix { grid-column: 1 / -1; }
   .raidProgress { justify-content: start; grid-auto-columns: auto; gap: 16px; }

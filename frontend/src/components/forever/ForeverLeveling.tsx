@@ -8,7 +8,7 @@ import { foreverCharacterPath, formatForeverDate } from "@/lib/forever-api";
 import { emptyForeverFilters, foreverLevelingOptions, readForeverLevelingRequest } from "@/lib/forever-leveling-query";
 import ForeverPlace from "@/components/forever/ForeverPlace";
 import { boardHref, useBoardAddress } from "@/components/forever/useBoardAddress";
-import { CharacterIdentity, classColor, FilterBar, FilterSearch, ForeverPager, ForeverUpdated, ForeverErrorMessage, GuildColumn, openRow, ProfessionSkills, rowColour, StreamerLink, TableSkeleton, TalentSplit } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, classColor, FilterBar, FilterSearch, FilterSelect, ForeverPager, ForeverUpdated, ForeverErrorMessage, GuildColumn, openRow, ProfessionSkills, rowColour, StreamerLink, TableSkeleton, TalentSplit } from "@/components/forever/ForeverShared";
 import styles from "@/components/forever/forever.module.css";
 
 // Same order as the records filters.
@@ -35,25 +35,21 @@ export default function ForeverLeveling() {
     if (pastEnd) router.replace(boardHref(pathname, params.toString(), { page: pages }), { scroll: false });
   }, [pastEnd, pages, pathname, params, router]);
   return <div>
-    <section ref={top} className={styles.board} aria-label={t("title")} aria-busy={board.isFetching}>
+    <section ref={top} className={styles.tableBoard} aria-label={t("title")} aria-busy={board.isFetching}>
       <FilterBar active={active} onClear={filtered ? () => { setInput(""); update(emptyForeverFilters); } : undefined}
         search={<FilterSearch label={t("records.search")} placeholder={t("searchCharacters")} value={input} onChange={setInput} />}
         end={data && <>
           <span role="status">{filtered ? t("records.count", { count: data.total, total: data.totalRanked }) : t("analytics.characterCount", { count: data.total })}</span>
           <ForeverPager page={page} pages={pages} onPage={page => update({ page })} label={t("pagination")} />
         </>}>
-        {filterFields.map((field) => <label key={field}>{t(field)}
-          <select className={styles.select} value={filters[field]} onChange={event => update({ [field]: event.target.value })}>
-            <option value="">{t("all")}</option>
-            {Array.from(new Set([...(data?.filterOptions?.[field] || []), ...(filters[field] ? [filters[field]] : [])])).map((value) => <option key={value} value={value}>{field === "faction" && ["Horde", "Alliance"].includes(value) ? t(`factions.${value.toLowerCase()}`) : value}</option>)}
-          </select>
-        </label>)}
-        <label>{t("stream")}
-          <select className={styles.select} value={filters.twitch} onChange={event => update({ twitch: event.target.value })}>
-            <option value="">{t("all")}</option>
-            <option value="only">{t("twitchOnly")}</option>
-          </select>
-        </label>
+        {filterFields.map((field) => <FilterSelect key={field} label={t(field)} value={filters[field]} onChange={value => update({ [field]: value })}>
+          <option value="">{t("all")}</option>
+          {Array.from(new Set([...(data?.filterOptions?.[field] || []), ...(filters[field] ? [filters[field]] : [])])).map((value) => <option key={value} value={value}>{field === "faction" && ["Horde", "Alliance"].includes(value) ? t(`factions.${value.toLowerCase()}`) : value}</option>)}
+        </FilterSelect>)}
+        <FilterSelect label={t("stream")} value={filters.twitch} onChange={value => update({ twitch: value })}>
+          <option value="">{t("all")}</option>
+          <option value="only">{t("twitchOnly")}</option>
+        </FilterSelect>
       </FilterBar>
       {board.error && <ForeverErrorMessage error={board.error} />}
       {board.isPending && <TableSkeleton />}

@@ -88,11 +88,27 @@ export function FilterBar({ search, active, onClear, end, children }: {
   </div>;
 }
 
-/** The labelled name search that starts every filter bar. */
-export function FilterSearch({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
-  return <label className={styles.barSearch}><span>{label}</span>
-    <span className={styles.searchField}><FiSearch aria-hidden="true" />
-      <input className={styles.input} type="search" maxLength={100} autoComplete="off" value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} /></span>
+/** The name search that starts every filter bar; its label is the text inside it. */
+export function FilterSearch({ label, value, onChange, placeholder = label }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  return <span className={styles.barSearch}><FiSearch aria-hidden="true" />
+    <input type="search" maxLength={100} autoComplete="off" aria-label={label} value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} />
+  </span>;
+}
+
+/** A dropdown with its label inside the same field. */
+export function FilterSelect({ label, value, onChange, className, children }: {
+  label: string; value: string; onChange: (value: string) => void; className?: string; children: ReactNode;
+}) {
+  const select = useRef<HTMLSelectElement>(null);
+  // The label is part of the field, so a click on it opens the list too.
+  const openList = (event: MouseEvent) => {
+    if (event.target === select.current || !select.current?.showPicker) return;
+    event.preventDefault();
+    select.current.focus();
+    select.current.showPicker();
+  };
+  return <label className={className ? `${styles.filterSelect} ${className}` : styles.filterSelect} onClick={openList}>{label}
+    <select ref={select} value={value} onChange={event => onChange(event.target.value)}>{children}</select>
   </label>;
 }
 

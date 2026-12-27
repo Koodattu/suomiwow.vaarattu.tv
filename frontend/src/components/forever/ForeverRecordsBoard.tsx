@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
-import { CharacterIdentity, classColor, FilterBar, FilterSearch, ForeverErrorMessage, ForeverPager, ForeverUpdated, GuildColumn, openRow, ProfessionSkills, rowColour, TableSkeleton, TalentSplit } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, classColor, FilterBar, FilterSearch, FilterSelect, ForeverErrorMessage, ForeverPager, ForeverUpdated, GuildColumn, openRow, ProfessionSkills, rowColour, TableSkeleton, TalentSplit } from "@/components/forever/ForeverShared";
 import { recordBoardIcons } from "@/components/forever/ForeverIcons";
 import { useBoardAddress } from "@/components/forever/useBoardAddress";
 import ForeverPlace from "@/components/forever/ForeverPlace";
@@ -29,21 +29,21 @@ export default function ForeverRecordsBoard() {
   const value = (amount: number) => figure(board, amount);
   const stats = statBoards.filter(key => key !== board);
   const active = Object.values(filters).filter(Boolean).length, filtered = active > 0 || !!search;
-  return <section ref={top} className={world.board} aria-label={t(`records.boards.${board}`)}>
+  return <section ref={top} className={world.tableBoard} aria-label={t(`records.boards.${board}`)}>
     <FilterBar active={active} onClear={filtered ? () => { setInput(""); update({ className: "", guild: "", ruleset: "", faction: "", search: "" }); } : undefined}
       search={<FilterSearch label={t("records.search")} value={input} onChange={setInput} />}
       end={data && <>
         <span role="status">{filtered ? t("records.count", { count: data.total, total: data.ranked }) : t("analytics.characterCount", { count: data.ranked })}</span>
         <ForeverPager page={data.page} pages={pages} onPage={page => update({ page })} label={t("records.pages")} />
       </>}>
-      <label>{t("className")}<select className={world.select} value={filters.className} onChange={event => update({ className: event.target.value })}>
-        <option value="">{t("all")}</option>{data?.filterOptions.className.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
-      <label>{t("guild")}<select className={world.select} value={filters.guild} onChange={event => update({ guild: event.target.value })}>
-        <option value="">{t("all")}</option>{data?.filterOptions.guild.map(guild => <option key={guild.slug} value={guild.slug}>{guild.name}</option>)}</select></label>
-      <label>{t("ruleset")}<select className={world.select} value={filters.ruleset} onChange={event => update({ ruleset: event.target.value })}>
-        <option value="">{t("all")}</option>{data?.filterOptions.ruleset.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
-      <label>{t("faction")}<select className={world.select} value={filters.faction} onChange={event => update({ faction: event.target.value })}>
-        <option value="">{t("all")}</option>{data?.filterOptions.faction.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+      <FilterSelect label={t("className")} value={filters.className} onChange={value => update({ className: value })}>
+        <option value="">{t("all")}</option>{data?.filterOptions.className.map(name => <option key={name} value={name}>{name}</option>)}</FilterSelect>
+      <FilterSelect label={t("guild")} value={filters.guild} onChange={value => update({ guild: value })}>
+        <option value="">{t("all")}</option>{data?.filterOptions.guild.map(guild => <option key={guild.slug} value={guild.slug}>{guild.name}</option>)}</FilterSelect>
+      <FilterSelect label={t("ruleset")} value={filters.ruleset} onChange={value => update({ ruleset: value })}>
+        <option value="">{t("all")}</option>{data?.filterOptions.ruleset.map(name => <option key={name} value={name}>{name}</option>)}</FilterSelect>
+      <FilterSelect label={t("faction")} value={filters.faction} onChange={value => update({ faction: value })}>
+        <option value="">{t("all")}</option>{data?.filterOptions.faction.map(name => <option key={name} value={name}>{name}</option>)}</FilterSelect>
     </FilterBar>
     {query.error && <div className={`${styles.errorRow} ${styles.boardError}`}><ForeverErrorMessage error={query.error} /></div>}
     {query.isPending && <TableSkeleton />}

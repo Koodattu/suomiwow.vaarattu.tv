@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useNow, useTranslations } from "next-intl";
 import { ClassBars, GuildDirectoryBackLink, guildPageSize } from "@/components/forever/ForeverGuildShared";
-import { CharacterIdentity, classColor, Faction, FilterBar, FilterSearch, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, ProfessionSkills, rowColour, Section, Skeleton, SkeletonLines, TalentSplit } from "@/components/forever/ForeverShared";
+import { CharacterIdentity, classColor, Faction, FilterBar, FilterSearch, FilterSelect, ForeverDate, ForeverErrorMessage, ForeverPager, ForeverUpdated, openRow, Portrait, ProfessionSkills, rowColour, Section, Skeleton, SkeletonLines, TalentSplit } from "@/components/forever/ForeverShared";
 import { GuildBadge, RaidIcon, recordBoardIcons, SpecIcon } from "@/components/forever/ForeverIcons";
 import { BossCount, BossIcons, guildBosses, KillTime, RaidOpens, raidStatus } from "@/components/forever/ForeverRaidParts";
 import { ForeverApiError, foreverCharacterPath, foreverGuildPath, foreverRaiderIoUrl, foreverRouteIdentity } from "@/lib/forever-api";
@@ -135,19 +135,19 @@ function Roster({ guild }: { guild: PublicForeverGuildDetail }) {
   const reset = () => { setSearch(""); setClassName(""); setPage(1); };
   return <section ref={top} className={styles.rosterSection} aria-labelledby="forever-guild-roster">
     <div className={world.sectionHeading}><h3 id="forever-guild-roster">{t("guilds.roster")}</h3></div>
-    <div className={world.board}>
+    <div className={world.tableBoard}>
       <FilterBar active={className ? 1 : 0} onClear={search || className ? reset : undefined}
         search={<FilterSearch label={t("guilds.searchRoster")} value={search} onChange={value => { journey?.discover("roster_filter"); setSearch(value); setPage(1); }} />}
         end={<>
           <span role="status">{search || className ? t("guilds.rosterCount", { count: roster.length, total: guild.rosterCount }) : t("rosterCount", { count: guild.rosterCount })}</span>
           <ForeverPager page={currentPage} pages={pageCount} onPage={value => { journey?.discover("roster_page"); setPage(value); }} label={t("guilds.pages")} />
         </>}>
-        <label>{t("className")}<select className={world.select} value={className} onChange={event => { journey?.discover("roster_filter"); setClassName(event.target.value); setPage(1); }}>
+        <FilterSelect label={t("className")} value={className} onChange={value => { journey?.discover("roster_filter"); setClassName(value); setPage(1); }}>
           <option value="">{t("all")}</option>{classes.map(name => <option key={name} value={name}>{name}</option>)}
-        </select></label>
-        <label>{t("guilds.sort")}<select className={world.select} value={sort} onChange={event => { journey?.discover("roster_sort"); setSort(event.target.value as RosterSort); setPage(1); }}>
+        </FilterSelect>
+        <FilterSelect label={t("guilds.sort")} value={sort} onChange={value => { journey?.discover("roster_sort"); setSort(value as RosterSort); setPage(1); }}>
           {sorts.map(value => <option key={value} value={value}>{t(`guilds.sorts.${value}`)}</option>)}
-        </select></label>
+        </FilterSelect>
       </FilterBar>
       {roster.length ? <div className={world.tableScroll} tabIndex={0} role="region" aria-label={t("guilds.rosterScroll")}>
         <table className={`${world.table} ${styles.table}`}>
@@ -229,7 +229,7 @@ export default function ForeverGuildDetail({ segment }: { segment: string }) {
         <Section key={title} as="h3" title={title}><SkeletonLines lines={6} /></Section>)}</div>
       <section className={styles.rosterSection} aria-label={t("guilds.roster")}>
         <div className={world.sectionHeading}><h3>{t("guilds.roster")}</h3></div>
-        <div className={world.board}><SkeletonLines lines={8} /></div>
+        <div className={world.card}><SkeletonLines lines={8} /></div>
       </section>
     </div>}
     {guild && !loading && <>
