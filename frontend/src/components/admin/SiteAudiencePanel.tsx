@@ -23,7 +23,9 @@ export default function SiteAudiencePanel({ days }: { days: number }) {
       </details>
       {data.profiles && <details className="mt-4" open>
         <summary className="cursor-pointer text-sm font-medium text-white">{t("popularity")}</summary>
-        <p className="mt-2 text-sm text-slate-400">{t("profileMethod", { count: data.profiles.threshold })}</p>
+        <p className="mt-2 text-sm text-slate-400">{t("profileMethod", {
+          count: data.profiles.threshold, details: data.profiles.detailThreshold ?? data.profiles.threshold,
+        })}</p>
         <div className="mt-3 grid gap-4 xl:grid-cols-2">
           {data.profiles.groups.map(({ surface, entries }) => <section key={surface} className="min-w-0">
             <h3 className="text-sm font-semibold text-slate-200">{t(`profiles.${surface}`)}</h3>

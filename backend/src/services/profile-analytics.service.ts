@@ -6,7 +6,8 @@ import { foreverVisibility } from "../features/forever/forever-visibility";
 
 const surfaces = ["guild", "character", "forever_guild", "forever_character"] as const;
 type Surface = (typeof surfaces)[number];
-const threshold = 10;
+const threshold = 5;
+const detailThreshold = 10;
 const sources = ["entry", "directory", "search", "guild", "character", "standings", "other"] as const;
 const schema = new Schema({
   _id: String, timestamp: { type: Date, required: true }, surface: { type: String, enum: surfaces, required: true },
@@ -82,10 +83,10 @@ export async function profileReport(since: Date) {
       row.name && [row.name, "realm" in row && row.realm, row.region?.toUpperCase()].filter(Boolean).join(" · ")]));
     const entries = ranked.flatMap(({ profile, visitors, prior, views, sources: counts }) => {
       const label = labels.get(profile);
-      const paths = sources.flatMap((source, i) => counts[i] >= threshold ? [{ source, visitors: counts[i] }] : []);
-      return label ? [{ label, visitors, previous: prior >= threshold ? prior : null, views, paths }] : [];
+      const paths = sources.flatMap((source, i) => counts[i] >= detailThreshold ? [{ source, visitors: counts[i] }] : []);
+      return label ? [{ label, visitors, previous: visitors >= detailThreshold && prior >= detailThreshold ? prior : null, views, paths }] : [];
     });
     return { surface, entries: entries.slice(0, 25) };
   }));
-  return { threshold, groups };
+  return { threshold, detailThreshold, groups };
 }

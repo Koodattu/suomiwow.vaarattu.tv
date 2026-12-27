@@ -90,17 +90,17 @@ test("upstream failures are bounded, opaque and never retried", async () => {
   }
 });
 
-function browser({ mode = "qa", saved = null, origin = "http://localhost:3000", privacy = {}, respond } = {}) {
+function browser({ mode = "qa", saved = null, origin = "http://localhost:3000", privacy = {}, respond, initialQuery = "?q=Marker", width = 1280 } = {}) {
   const events = [], requests = [], api = {};
-  const location = new URL(origin + "/search?q=Marker#Marker");
+  const location = new URL(origin + "/search" + initialQuery + "#Marker");
   const document = { documentElement: { lang: "fi" }, title: "Marker", visibilityState: "visible", referrer: "https://discord.com/Marker?Marker" };
   let now = 0;
   runInNewContext(code, {
     exports: api, require: () => types, crypto, location, document, navigator: privacy, URL, URLSearchParams, AbortController,
     setTimeout: (callback, ms) => setTimeout(callback, ms).unref(), clearTimeout,
     localStorage: { getItem: () => saved, setItem: (_, value) => { saved = value; }, removeItem: () => { saved = null; } },
-    window: { dispatchEvent() {} }, Event,
-    performance: { now: () => now, getEntriesByType: () => [{ name: origin + "/search?q=Marker" }] },
+    window: { innerWidth: width, dispatchEvent() {} }, Event,
+    performance: { now: () => now, getEntriesByType: () => [{ name: origin + "/search" + initialQuery }] },
     fetch: async (url, options) => {
       requests.push({ url, options });
       const body = JSON.parse(options.body);
@@ -141,7 +141,7 @@ test("schema rejects unknown, extra, missing and out-of-range values for both JS
     search_started: {}, search_results_shown: { result_bucket: "zero", ...timing }, search_failed: {},
     search_result_selected: { kind: "character" }, search_detail_loaded: { kind: "guild" },
     content_shown: { surface: "progress", result: "ready", ...timing }, content_failed: { surface: "pickems" },
-    progress_detail_opened: {}, collectibles_explored: {}, landing_source: { source: "unknown", channel: "unknown" },
+    progress_detail_opened: {}, collectibles_explored: {}, landing_source: { source: "unknown", channel: "unknown", campaign: "none" },
     ranking_mode_viewed: { mode: "mechanics" }, ranking_results_shown: { mode: "rankings", result: "empty", ...timing },
     ranking_failed: { mode: "combined" }, task_started: { task: "pickems_submit" },
     task_finished: { task: "ccg_pack", result: "success", latency: "gte_3s" }, guild_link_opened: { destination: "raiderio" },
@@ -295,12 +295,70 @@ test("source detail uses exact origins, ignores unregistered campaigns and accep
   b.location.search = "?utm_source=discord&utm_campaign=Marker";
   b.visit("/search");
   await settle();
-  assert.deepEqual(b.events[1].properties, { schema_version: 1, locale: "fi", source: "other", channel: "other" });
+  assert.deepEqual(b.events[1].properties, { schema_version: 1, locale: "fi", source: "other", channel: "other", campaign: "none" });
   const p = proxy();
   const response = await p.send({ ...start, event_name: "landing_source",
     properties: JSON.stringify({ schema_version: 1, locale: "fi", source: "search" }) });
   assert.equal(response.status, 204);
   assert.equal(JSON.parse(JSON.parse(p.events[0].body).properties).channel, "unknown");
+});
+
+test("approved external links attribute the initial document only and never forward arbitrary tags", async () => {
+  const b = browser({ initialQuery: "?utm_source=discord&utm_campaign=forever&utm_content=Marker" });
+  b.document.referrer = "";
+  b.visit("/search");
+  b.visit("/forever");
+  await settle();
+  assert.deepEqual(b.names(), ["/search", "landing_source", "/forever"]);
+  assert.deepEqual(b.events[1].properties, {
+    schema_version: 1, locale: "fi", source: "community", channel: "discord", campaign: "forever",
+  });
+  const p = proxy();
+  assert.equal((await p.send(b.requests[1].options.body)).status, 204);
+  assert.doesNotMatch(p.events[0].body, /Marker|utm_/);
+  for (const props of [{ campaign: "Marker" }, { channel: "google" }, { source: "search" }]) {
+    assert.equal((await p.send({ ...start, event_name: "landing_source",
+      properties: JSON.stringify({ ...b.events[1].properties, ...props }) })).status, 400);
+  }
+  for (const initialQuery of ["?utm_source=discord", "?utm_source=discord&utm_campaign=Marker",
+    "?utm_source=twitch&utm_source=discord&utm_campaign=forever", "?utm_source=Marker&utm_campaign=forever",
+    "?utm_source=discord&utm_campaign=forever&utm_campaign=raids"]) {
+    const app = browser({ initialQuery });
+    app.document.referrer = "https://www.google.fi/Marker";
+    app.visit("/search");
+    await settle();
+    assert.equal(app.events[1].properties.channel, "google");
+    assert.doesNotMatch(app.requests[1].options.body, /Marker|discord|twitch|forever/);
+  }
+  const internal = browser({ initialQuery: "?utm_source=twitch&utm_campaign=raids" });
+  internal.document.referrer = internal.location.origin + "/guilds";
+  internal.visit("/search");
+  await settle();
+  assert.deepEqual(internal.names(), ["/search"]);
+});
+
+test("CLS includes a bounded layout summary even on exit, without exact dimensions or DOM data", async () => {
+  const p = proxy();
+  for (const [width, value, viewport, rating] of [
+    [639, 0.1, "narrow", "good"], [640, 0.25, "medium", "needs_improvement"], [1024, 0.251, "wide", "poor"],
+  ]) {
+    const app = browser({ width });
+    app.visit("/search");
+    app.journey.leave();
+    const entries = [
+      { value: 0.01, sources: [{ node: { closest: () => ({ tagName: "NAV" }) } }] },
+      { value: 0.09, sources: [{ node: { id: "Marker", closest: () => ({ tagName: "TABLE" }) } }] },
+    ];
+    app.journey.reportVital({ name: "CLS", value, entries });
+    app.journey.reportVital({ name: "CLS", value: 1 });
+    const details = app.requests.filter(r => r.options.keepalive && r.options.body.includes("layout_stability"));
+    assert.equal(details.length, 1);
+    const raw = JSON.parse(details[0].options.body);
+    assert.deepEqual(JSON.parse(raw.properties), { schema_version: 1, locale: "fi", viewport, rating, moved: "table" });
+    assert.equal((await p.send(raw)).status, 204);
+    assert.doesNotMatch(p.events.at(-1).body, /Marker|639|640|1024/);
+    assert.equal((await p.send({ ...raw, properties: JSON.stringify({ ...JSON.parse(raw.properties), moved: "Marker" }) })).status, 400);
+  }
 });
 
 test("document vitals survive page exit, reject invalid fields, and respect opt-out and excluded detours", async () => {
@@ -315,12 +373,15 @@ test("document vitals survive page exit, reject invalid fields, and respect opt-
   b.journey.reportVital({ name: "INP", value: 78 });
   const bodies = b.requests.filter(r => r.options.keepalive).map(r => JSON.parse(r.options.body));
   const performance = { type: "performance", pathname: "/search" };
-  assert.deepEqual(bodies, [{ ...performance, lcp: 1205 }, { ...performance, cls: 0.123 }, { ...performance, inp: 78 }]);
+  assert.deepEqual(bodies, [{ ...performance, lcp: 1205 }, { ...performance, cls: 0.123 },
+    { type: "custom_event", pathname: "/search", event_name: "layout_stability",
+      properties: JSON.stringify({ schema_version: 1, locale: "fi", viewport: "wide", rating: "needs_improvement", moved: "unknown" }) },
+    { ...performance, inp: 78 }]);
   const p = proxy();
   for (const body of bodies) assert.equal((await p.send(body)).status, 204);
   for (const props of [{ lcp: -1 }, { inp: 1e9 }, { cls: "Marker" }, { inp: 1, cls: 1 }, { id: "Marker" }])
     assert.equal((await p.send({ ...performance, ...props })).status, 400);
-  assert.equal(p.events.length, 3);
+  assert.equal(p.events.length, 4);
   for (const action of ["opt-out", "private", "other"]) {
     const app = browser();
     app.visit("/search");
