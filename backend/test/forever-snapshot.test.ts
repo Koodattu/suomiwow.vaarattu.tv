@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
+import { mongo } from "mongoose";
 import { ForeverSnapshotCache } from "../src/features/forever/forever-snapshot";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "../src/features/forever/forever-leaderboard.models";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
@@ -23,13 +24,14 @@ function setup(t: TestContext) {
   revision = 0;
   namegameRevision = 0;
   clearForeverVisibilityCache();
-  mockSnapshotStorage(t, { cache: ForeverLeaderboardCache, leases: ForeverLeaderboardLease });
+  const storage = mockSnapshotStorage(t, { cache: ForeverLeaderboardCache, leases: ForeverLeaderboardLease });
   t.mock.method(ForeverWorker, "findById", () => ({ select: () => ({ lean: async () => ({ leaderboardRevision: revision, namegameRevision }) }) }));
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: new Date("2026-11-16T10:00:00Z") });
   // Raid and record pages read profile details; no profiles have been fetched in these scenarios.
   const empty = { select() { return this; }, lean: async () => [] };
   t.mock.method(ForeverCharacterDetail, "find", () => empty);
   t.mock.method(ForeverItem, "find", () => empty);
+  return storage;
 }
 
 test("startup prepares all three public pages and refreshes them through an idle period", async t => {
@@ -120,6 +122,23 @@ test("a replacement API reuses the persisted snapshot and cold concurrent reads 
   const replacement = new ForeverSnapshotCache("forever:test:v1", async () => assert.fail("replacement rebuilt a fresh shared snapshot"));
   t.after(() => replacement.stop());
   assert.deepEqual(await replacement.get(), { version: 1 });
+});
+
+test("a snapshot larger than MongoDB's document limit fits in storage and reaches a separate API intact", async t => {
+  const { entries } = setup(t);
+  const data = {
+    rows: Array.from({ length: 18_000 }, (_, rank) => ({ rank, name: "Ä".repeat(512) })),
+    id: new mongo.ObjectId(), seen: new Date("2026-12-31T22:00:00Z"),
+  };
+  const limit = 16 * 1024 * 1024;
+  assert.ok(mongo.BSON.calculateObjectSize(data) > limit);
+  const worker = new ForeverSnapshotCache("forever:test:v1", async () => data);
+  const api = new ForeverSnapshotCache("forever:test:v1", async () => assert.fail("API rebuilt the worker snapshot"));
+  t.after(() => Promise.all([worker.stop(), api.stop()]));
+  await worker.get(true);
+  const [entry] = entries.values();
+  assert.ok(mongo.BSON.calculateObjectSize(entry) < limit, "the entire cache document must fit in MongoDB");
+  assert.deepEqual(await api.get(), data);
 });
 
 test("build duration does not postpone the next refresh until the expiry boundary", async t => {

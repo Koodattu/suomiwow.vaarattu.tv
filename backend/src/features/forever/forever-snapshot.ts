@@ -1,10 +1,32 @@
+import { promisify } from "node:util";
+import { gzip, gunzip } from "node:zlib";
+import { mongo } from "mongoose";
 import { SharedSnapshotCacheService } from "../../services/shared-snapshot-cache.service";
 import logger from "../../utils/logger";
 import { ForeverWorker } from "./forever.models";
 import { ForeverLeaderboardCache, ForeverLeaderboardLease } from "./forever-leaderboard.models";
 
 const FRESH_MS = 60_000;
+const MIB = 1024 * 1024;
+const compress = promisify(gzip);
+const decompress = promisify(gunzip);
 type Snapshot<T> = { generatedAt: string; sourceRevision?: number; builtAt?: number; data: T };
+type StoredSnapshot<T> = Snapshot<T> | { gzip: Uint8Array | mongo.Binary };
+
+// Keep one atomic cache entry below MongoDB's 16 MiB limit. BSON preserves dates and ObjectIds.
+async function encode<T>(snapshot: Snapshot<T>): Promise<StoredSnapshot<T>> {
+  const size = mongo.BSON.calculateObjectSize(snapshot);
+  if (size < 8 * MIB) return snapshot;
+  // The BSON serializer's default scratch buffer is itself only 17 MiB.
+  mongo.BSON.setInternalBufferSize(Math.ceil(size / MIB) * MIB);
+  return { gzip: await compress(mongo.BSON.serialize(snapshot), { level: 1 }) };
+}
+
+async function decode<T>(stored: StoredSnapshot<T>): Promise<Snapshot<T>> {
+  if (!("gzip" in stored)) return stored;
+  const bytes = stored.gzip instanceof mongo.Binary ? stored.gzip.value() : stored.gzip;
+  return mongo.BSON.deserialize(await decompress(bytes)) as Snapshot<T>;
+}
 
 /** Public page snapshots share storage and moderation revisions with the leaderboard. */
 export class ForeverSnapshotCache<T> {
@@ -22,7 +44,8 @@ export class ForeverSnapshotCache<T> {
   async get(warm = false): Promise<T> {
     // Never reuse a pre-moderation snapshot, including while an older build is in flight.
     const worker = await ForeverWorker.findById("armory").select(this.revisionField ? `leaderboardRevision ${this.revisionField}` : "leaderboardRevision").lean();
-    const key = `${this.keyPrefix}:${worker?.leaderboardRevision || 0}`;
+    // Older processes cannot decode compressed entries during a rolling deployment.
+    const key = `${this.keyPrefix}:gzip1:${worker?.leaderboardRevision || 0}`;
     const age = this.local?.key === key ? Date.now() - Date.parse(this.local.snapshot.generatedAt) : Infinity;
     if (age < (warm ? this.freshMs / 2 : this.freshMs)) return this.local!.snapshot.data;
     const promise = this.load(key, worker, warm);
@@ -38,16 +61,20 @@ export class ForeverSnapshotCache<T> {
     let promise = this.pending.get(key);
     if (!promise) {
       const sourceRevision = this.revisionField ? worker?.[this.revisionField] ?? 0 : undefined;
-      promise = this.shared.get<Snapshot<T>>(key, async loadPrevious => {
+      let built: Snapshot<T> | undefined;
+      promise = this.shared.get<StoredSnapshot<T>>(key, async loadPrevious => {
         // Only revision-tracked pages can reuse the snapshot they replace; the rest never read it.
-        const previous = warm && sourceRevision !== undefined ? await loadPrevious() : undefined;
+        const stored = warm && sourceRevision !== undefined ? await loadPrevious() : undefined;
+        const previous = stored && await decode(stored);
         // Periodically reconcile direct database repairs and mixed-version deployments.
         const reusable = !!previous && previous.sourceRevision === sourceRevision
           && Date.parse(previous.generatedAt) > Date.now() - this.freshMs
           && (previous.builtAt ?? 0) > Date.now() - 15 * 60_000;
         const data = reusable ? previous.data : await this.build();
-        return { generatedAt: new Date().toISOString(), ...(sourceRevision !== undefined ? { sourceRevision, builtAt: reusable ? previous.builtAt : Date.now() } : {}), data };
-      }, this.freshMs, warm).then(snapshot => {
+        built = { generatedAt: new Date().toISOString(), ...(sourceRevision !== undefined ? { sourceRevision, builtAt: reusable ? previous.builtAt : Date.now() } : {}), data };
+        return encode(built);
+      }, this.freshMs, warm).then(async stored => {
+        const snapshot = built ?? await decode(stored);
         this.local = { key, snapshot };
         return snapshot;
       }).finally(() => { this.pending.delete(key); });
