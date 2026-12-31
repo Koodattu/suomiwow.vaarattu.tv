@@ -697,6 +697,10 @@ const startServer = async () => {
       }));
     }
 
+    // Let nginx retire idle upstream connections first (60s). A reset during reuse
+    // can lose a POST that the proxy cannot safely retry, such as opening a pack.
+    for (const server of httpServers) server.keepAliveTimeout = 65_000;
+
     if (isWorkerProcess) {
       foreverWorker.start();
       foreverTwitchWorker.start();

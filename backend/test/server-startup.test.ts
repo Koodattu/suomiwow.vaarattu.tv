@@ -180,6 +180,8 @@ for (const mode of ["api", "both"] as const) {
 
     const health = await fetch(`${server.url}/health${mode === "api" ? "?strict=true" : ""}`);
     assert.equal(health.status, 200, "pending warmup must not prevent HTTP service or API-only readiness");
+    const timeout = health.headers.get("keep-alive")?.match(/timeout=(\d+)/);
+    assert.ok(timeout && Number(timeout[1]) > 60, "the API must keep idle connections open longer than nginx reuses them");
     assert.equal((await health.json() as { startupStatus: string }).startupStatus, mode === "api" ? "ready" : "initializing");
     const pending = await fetch(`${server.url}/health/startup`).then((response) => response.json()) as { completedTasks: string[] };
     assert.ok(!pending.completedTasks.includes("Warm mechanic caches"));
