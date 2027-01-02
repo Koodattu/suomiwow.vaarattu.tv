@@ -607,6 +607,8 @@ progress of smaller guilds still shows what Blizzard's data does. Verified on 10
 
 1. **Same name.** Every ten minutes each of these guilds is looked up by name and ruleset (the Forever sites' servers are the
    rulesets). 23 of 399 had a page on 10 December. A linked guild's reports are listed every ten minutes.
+   Each request lists up to 100 reports for each of at most 90 guild or uploader IDs to stay below the
+   50,000 query complexity limit. A failed batch leaves the guilds due for another attempt.
 2. **Other pages.** Some guilds log elsewhere: EL Forever under "Exploding Labrats", Kartelli under its Anniversary page on
    Spineshatter, and some raiders without a guild. When Blizzard shows a guild's kill that no log explains, two things are
    looked up: guilds of that name on EU Classic realms, and the recent logs of all those raiders, up to 40. A report at least

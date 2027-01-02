@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import mongoose from "mongoose";
+import warcraftLogsService from "../src/services/warcraftlogs.service";
 import { ForeverCharacter, ForeverGuild, ForeverWorker } from "../src/features/forever/forever.models";
 import { ForeverAccountSignal, ForeverCharacterDetail, ForeverLogGuild, ForeverLogKill, ForeverLogReport } from "../src/features/forever/forever-details.models";
 import { initializeForever } from "../src/features/forever/forever.worker";
@@ -14,6 +15,44 @@ import { publicGuildDetail } from "../src/features/forever/forever-guilds";
 const uri = process.env.FOREVER_TEST_MONGODB_URI;
 const MINUTE = 60_000, opened = Date.parse("2026-12-09T23:00:00Z");
 const BANDALAR = 3337, GLOOMLURKER = 3338, ONYXIA = 251084;
+
+test("large report lists stay within WCL complexity and retry incomplete listings", { skip: !uri }, async t => {
+  await mongoose.connect(uri!, { dbName: `forever_test_${randomUUID().replace(/-/g, "")}`, serverSelectionTimeoutMS: 5000 });
+  t.after(async () => {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  const now = new Date();
+  await ForeverWorker.create({ _id: "logs", nextRequestAt: now, logGuildsMatchedAt: now, logsSearchedAt: now,
+    logRanksReadAt: now, logCatalogCheckedAt: now, logRecoveryCheckedAt: now });
+  const ids = Array.from({ length: 103 }, (_, i) => i + 1);
+  await ForeverLogGuild.create({ _id: "many", ids, uploaders: ids, nextListAt: now });
+  let limited = true;
+  t.mock.method(warcraftLogsService, "query", async (query: string) => {
+    const sources = [...query.matchAll(/(\w+): reports\((guildID|userID): (\d+), limit: (\d+)\)/g)];
+    assert.ok(sources.length);
+    const complexity = 1 + sources.reduce((sum, [, , , , limit]) => sum + 5 * Number(limit), 0);
+    assert.ok(complexity <= 50_000, `WCL query complexity ${complexity} exceeds 50000`);
+    const reportData: Record<string, { data: ListedReport[] }> = {};
+    for (const [, alias, kind, id, limit] of sources) {
+      assert.equal(limit, "100");
+      if (limited && kind === "userID" && id === "103") throw new LogsRateLimited();
+      reportData[alias] = { data: [{ code: kind + id, endTime: now.getTime(), zone: null }] };
+    }
+    return { reportData };
+  });
+
+  const logs = new ForeverLogsRunner();
+  await logs.tick();
+  assert.equal((await ForeverWorker.findById("logs").lean())?.errorCode, "rate_limited");
+  assert.deepEqual((await ForeverLogGuild.findById("many").lean())?.nextListAt, now);
+  limited = false;
+  await ForeverWorker.updateOne({ _id: "logs" }, { $set: { nextRequestAt: now } });
+  await logs.tick();
+  assert.deepEqual((await ForeverLogReport.distinct("_id")).sort(), ids.flatMap(id => ["guildID" + id, "userID" + id]).sort());
+  assert.ok(await ForeverLogGuild.exists({ _id: "many", nextListAt: { $gt: now } }));
+  assert.ok(await ForeverWorker.exists({ _id: "logs", lastSuccessAt: { $gte: now }, errorCode: null }));
+});
 
 test("raid kills from logs and Blizzard become guild progress (isolated replica-set database)", { skip: !uri }, async t => {
   // The logs worker and the raid catalog both start from the real opening, so the clock does too.

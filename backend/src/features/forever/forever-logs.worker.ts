@@ -27,6 +27,9 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const MATCH_INTERVAL = 10 * MINUTE;
 const NAMES_PER_REQUEST = 100;
 const GUILDS_PER_TURN = 25;
+// One guild can have many WCL pages and uploaders. At 500 complexity per
+// 100-report list, 90 lists leave room below the 50,000 per-query limit.
+const REPORT_LISTS_PER_REQUEST = 90;
 const READS_PER_TURN = 5;
 const LIST_INTERVAL = 10 * MINUTE;
 // Without new events for this long, a report is taken as finished.
@@ -108,6 +111,17 @@ async function euRealms(site: Site): Promise<string[]> {
   return realms;
 }
 const REPORTS = "data { code endTime zone { id } }";
+async function listReports(source: "guildID" | "userID", ids: number[]): Promise<ListedReport[][]> {
+  const lists: ListedReport[][] = [];
+  for (let start = 0; start < ids.length; start += REPORT_LISTS_PER_REQUEST) {
+    const batch = ids.slice(start, start + REPORT_LISTS_PER_REQUEST);
+    const reports = await each<{ data: ListedReport[] }>("reportData",
+      batch.map(id => `reports(${source}: ${id}, limit: 100) { ${REPORTS} }`), source === "guildID" ? batch.length + 1 : 2);
+    for (const list of reports) lists.push(list?.data ?? []);
+  }
+  return lists;
+}
+
 const warcraftLogs: LogsSource = {
   async encounters() {
     const zones = await each<{ id: number; encounters: { id: number; name: string }[] }>("worldData",
@@ -118,14 +132,8 @@ const warcraftLogs: LogsSource = {
   async guildIds(guilds) {
     return (await each<{ id: number }>("guildData", guilds.map(guild => `guild(${identity(guild)}) { id }`), 4)).map(guild => guild?.id ?? null);
   },
-  async guildReports(ids) {
-    return (await each<{ data: ListedReport[] }>("reportData", ids.map(id => `reports(guildID: ${id}, limit: 100) { ${REPORTS} }`),
-      ids.length + 1)).map(reports => reports?.data ?? []);
-  },
-  async uploaderReports(ids) {
-    return (await each<{ data: ListedReport[] }>("reportData", ids.map(id => `reports(userID: ${id}, limit: 100) { ${REPORTS} }`), 2))
-      .map(reports => reports?.data ?? []);
-  },
+  guildReports: ids => listReports("guildID", ids),
+  uploaderReports: ids => listReports("userID", ids),
   async classicGuildIds(name) {
     const ids = new Set<number>();
     for (const site of CLASSIC_SITES) {
