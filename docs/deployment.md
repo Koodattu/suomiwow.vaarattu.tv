@@ -25,8 +25,20 @@ single forwarded hop. Keep the API and worker ports internal to the proxy.
 
 The backend refreshes the official Google common-crawler and Bingbot ranges
 hourly. A failed refresh can use the last successful list for up to 48 hours.
-Unverified crawler claims and anonymous profile sweeps are labeled for reporting
-only. The daily breakdown starts with the first classified requests after rollout.
+The backend labels unverified crawler claims and anonymous sweeps of retail
+character and Forever character or guild profiles for reporting only.
+The daily breakdown starts with the first classified requests after rollout.
+
+On 2 January 2027 a distributed crawl inflated Forever audience and profile
+counts. Nginx returns 403 on `/forever` and its subpages for Lightpanda and
+the ten desktop user agents in `$forever_crawler`. It returns 204 without
+forwarding their activity, profile or product events anywhere on the site.
+Direct API reads still reach the backend.
+
+The desktop signatures can also match real older browsers. Review 403s on
+Forever pages in the proxy log before expanding or retiring the list.
+Run `python scripts/test-nginx.py` after changing it. The filter only affects
+new traffic. Exclude the incident from audience comparisons.
 
 ## Deployment overview
 

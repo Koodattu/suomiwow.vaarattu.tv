@@ -59,6 +59,38 @@ def main():
                 test "$(get "http://127.0.0.1:8002$route")" = '127.0.0.3|127.0.0.3|https|3000'
             done
             test "$(status http://127.0.0.1/characters/realm/name)" = 301
+            check_agent() {
+                actual=$(wget -SO /dev/null -U "$1" "http://127.0.0.1:8002$2" $4 2>&1 | awk '/HTTP\\// {print $2; exit}')
+                if [ "$actual" != "$3" ]; then
+                    echo "$1 $2 expected $3, got $actual" >&2
+                    exit 1
+                fi
+            }
+            win='Mozilla/5.0 (Windows NT 10.0; Win64; x64'
+            mac='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7'
+            chrome=') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/'
+            safari='.0.0.0 Safari/537.36'
+            for agent in Lightpanda/1.0 "$win${chrome}118$safari" \
+                "$win${chrome}119$safari" "$win${chrome}120$safari" \
+                "$mac${chrome}119$safari" "$mac${chrome}120$safari" \
+                "$win${chrome}119$safari Edg/119.0.0.0" "$win${chrome}120$safari Edg/120.0.0.0" \
+                "$win; rv:120.0) Gecko/20100101 Firefox/120.0" "$win; rv:121.0) Gecko/20100101 Firefox/121.0" \
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:121.0) Gecko/20100101 Firefox/121.0"; do
+                check_agent "$agent" /forever 403
+                check_agent "$agent" '/forever/characters/sample?tab=gear' 403
+                check_agent "$agent" /forever/guilds/sample 403
+                check_agent "$agent" /forevermore 200
+                check_agent "$agent" /api/auth/me 200
+                for route in /api/telemetry/activity /api/telemetry/profile /api/product-events; do
+                    check_agent "$agent" "$route" 204 --post-data={}
+                done
+            done
+            for agent in "$win${chrome}159$safari" "$mac${chrome}118$safari" "$win${chrome}119$safari Extra" Googlebot/2.1; do
+                check_agent "$agent" /forever/characters/sample 200
+                for route in /api/telemetry/activity /api/telemetry/profile /api/product-events; do
+                    check_agent "$agent" "$route" 200 --post-data={}
+                done
+            done
             echo "Client addresses, proxy routes, HTTP redirects and probe rules passed."
         """
         image = (NGINX / "Dockerfile").read_text().splitlines()[0].split()[1]

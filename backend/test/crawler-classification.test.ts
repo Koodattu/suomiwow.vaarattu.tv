@@ -46,6 +46,25 @@ test("anonymous profile sweeps are suspected only after enough distinct clients 
   assert.equal(classifier.classify(read(16), start + 4 * 3_600_000), "other");
 });
 
+test("Forever profile sweeps include direct API requests and same-site page referrals", () => {
+  for (const section of ["characters", "guilds"]) {
+    const classifier = new CrawlerClassifier();
+    for (let i = 0; i < 16; i++) {
+      const profile = `/forever/${section}/sample-${i}`;
+      const source = i % 2 ? { path: `/api${profile}` } :
+        { path: "/api/auth/me", referer: `https://suomiwow.vaarattu.tv${profile}?tab=gear` };
+      assert.equal(classifier.classify({ ...browser, ...source, anonymousIdentity: String(i) }), i === 15 ? "suspected" : "other");
+    }
+    for (const path of [`/api/forever/${section}`, `/api/forever/${section}/sample/refresh`]) {
+      assert.equal(classifier.classify({ ...browser, path }), "other");
+    }
+  }
+});
+
+test("Lightpanda is a crawler without waiting for a sweep", () => {
+  assert.equal(new CrawlerClassifier().classify({ ...browser, agent: "Lightpanda/1.0" }), "suspected");
+});
+
 test("a single reader, a popular profile, and ordinary mixed browsing stay unclassified as crawlers", () => {
   for (const pattern of ["single reader", "popular profile", "mixed browsing"]) {
     const classifier = new CrawlerClassifier();

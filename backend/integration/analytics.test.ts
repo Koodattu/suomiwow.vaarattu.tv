@@ -115,14 +115,15 @@ test("analytics coverage and audience accounting", { skip: !uri }, async t => {
     await t.test("automation, privacy signals, invalid paths and foreign origins cannot inflate human audience", async () => {
       await event({}, { "user-agent": "Googlebot/2.1" });
       await event({ automated: true });
+      await event({}, { "user-agent": "Lightpanda/1.0" });
       await event({}, { dnt: "1" }); await event({}, { "sec-gpc": "1" });
       assert.equal((await event({}, { origin: "https://other.example" })).status, 403);
       for (const path of ["/admin", "/admin/forever", "/ccg/overlay", "/?token=secret", "//external.example", "/api/guilds"]) assert.equal((await event({ path })).status, 400);
       assert.equal((await event({ eventId: "------------------------------------" })).status, 400);
       const report = await audienceReport(7);
-      assert.equal(report.pageViews, 3); assert.equal(report.excludedAutomatedViews, 2);
+      assert.equal(report.pageViews, 3); assert.equal(report.excludedAutomatedViews, 3);
       assert.equal(report.visitors, 2); assert.equal(report.signedInUsers, 1);
-      assert.equal(await SiteEvent.countDocuments(), 7);
+      assert.equal(await SiteEvent.countDocuments(), 8);
       assert.ok((await SiteEvent.collection.indexes()).some(index => index.expireAfterSeconds === 90 * 86400));
       const stored = await SiteEvent.findOne().lean();
       assert.ok(!JSON.stringify(stored).includes(agent));
@@ -145,7 +146,7 @@ test("analytics coverage and audience accounting", { skip: !uri }, async t => {
       assert.equal((await submit({ ...view, name: "Marker" })).status, 400);
       assert.equal((await submit({ ...view, key: "Marker" })).status, 400);
       assert.equal((await submit(view, 1, { origin: "https://invalid.example" })).status, 403);
-      for (const headers of [{ dnt: "1" }, { "sec-gpc": "1" }, { "user-agent": "Googlebot/2.1" }])
+      for (const headers of [{ dnt: "1" }, { "sec-gpc": "1" }, { "user-agent": "Googlebot/2.1" }, { "user-agent": "Lightpanda/1.0" }])
         assert.equal((await submit(view, 1, headers)).status, 204);
       assert.equal(await ProfileView.countDocuments(), 0);
       for (let i = 1; i <= 4; i++) assert.equal((await submit(view, i)).status, 204);

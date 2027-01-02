@@ -25,7 +25,7 @@ export async function initializeSiteAnalytics() {
 }
 
 export function isAutomatedAgent(agent: string): boolean {
-  return !agent || /bot\b|crawler|spider|headless|curl\/|wget\/|^node$|python|httpclient|uptime|monitor|facebookexternalhit|discordbot/i.test(agent);
+  return !agent || /bot\b|crawler|spider|headless|^lightpanda(?:\/|$)|curl\/|wget\/|^node$|python|httpclient|uptime|monitor|facebookexternalhit|discordbot/i.test(agent);
 }
 
 // Cookie-free estimates: network/browser changes can still split or merge visitors.

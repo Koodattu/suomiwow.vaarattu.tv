@@ -27,6 +27,11 @@ type RequestSignals = {
   anonymousIdentity?: string;
 };
 
+function profilePath(url: string, prefix: string): string | undefined {
+  if (url.slice(0, prefix.length).toLowerCase() !== prefix) return;
+  return /^\/(characters\/[^/?#]+\/[^/?#]+|forever\/(?:characters|guilds)\/[^/?#]+)\/?(?:[?#]|$)/i.exec(url.slice(prefix.length))?.[1];
+}
+
 function readNetworks(data: unknown): BlockList {
   if (!data || typeof data !== "object" || !("prefixes" in data) || !Array.isArray(data.prefixes) || !data.prefixes.length) {
     throw new Error("Missing crawler prefixes");
@@ -71,7 +76,7 @@ export class CrawlerClassifier {
     }
     // Known link previews and uptime checks are accounted for as other API traffic.
     if (/Discordbot|Twitterbot|Slackbot|facebookexternalhit|UptimeRobot/i.test(agent)) return "other";
-    if (/bot\b|crawler|spider|headless/i.test(agent)) return "suspected";
+    if (/bot\b|crawler|spider|headless|^lightpanda(?:\/|$)/i.test(agent)) return "suspected";
     if (!anonymousIdentity || !agent || agent.length > 512) return "other";
 
     // Look for one agent sweeping many profiles from many clients with little other traffic.
@@ -85,8 +90,7 @@ export class CrawlerClassifier {
     }
     group.requests++;
     if (method !== "GET") return "other";
-    const profile = /^\/api\/characters(\/[^/?#]+\/[^/?#]+)\/?(?:[?#]|$)/i.exec(path)?.[1]
-      ?? /^https:\/\/suomiwow\.vaarattu\.tv\/characters(\/[^/?#]+\/[^/?#]+)\/?(?:[?#]|$)/i.exec(referer ?? "")?.[1];
+    const profile = profilePath(path, "/api") ?? profilePath(referer ?? "", "https://suomiwow.vaarattu.tv");
     if (!profile || profile.length > 256) return "other";
     group.profileReads++;
     if (group.profiles.size < 16) group.profiles.add(profile.toLowerCase());
